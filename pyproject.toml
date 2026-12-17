@@ -7,7 +7,7 @@ name = "abtem-ase-tem-tool"
 version = "1.5.0"
 description = "ASE Electron Microscopy Workbench — abTEM TEM + diffraction + sweep inside ASE GUI (modular package)"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "abTEM ASE TEM tool" }]
 keywords = ["TEM", "abTEM", "ASE", "electron microscopy", "diffraction", "multislice"]
@@ -29,13 +29,13 @@ windows-build = ["PyInstaller==6.11.1", "pyinstaller-hooks-contrib==2024.10", "s
 electron-microscopy-workbench = "emworkbench.desktop:main"
 
 [project.scripts]
-emw-qt = "emw_qt.app:main"
+emw = "emworkbench.desktop:main"
 abtem-specimen = "abtem_ase_workbench.specimen.widget:main"
 abtem-ase-gui = "abtem_ase_workbench.launcher:main"
 
 [tool.setuptools]
 py-modules = ["abtem_tem", "abtem_tem_backend", "abtem_2d_database", "run_gui"]
-packages = ["abtem_ase_workbench", "abtem_ase_workbench.specimen", "emworkbench", "emw_qt"]
+packages = ["abtem_ase_workbench", "abtem_ase_workbench.specimen", "abtem_ase_workbench.core", "abtem_ase_workbench.application", "abtem_ase_workbench.gui_qt", "emworkbench"]
 
 [tool.pytest.ini_options]
 markers = [
