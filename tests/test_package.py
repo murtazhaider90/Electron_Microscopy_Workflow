@@ -1,9 +1,8 @@
 """Phase-3 refactor gates: the new package API is reachable, and the
 backward-compat shims resolve to the SAME module object as the real package
 module (so monkey-patches and attribute writes are shared)."""
+from pathlib import Path
 import sys
-
-import pytest
 
 
 def test_package_imports():
@@ -107,3 +106,22 @@ def test_export_script_contains_call():
     legacy = build_repro_script(dict(rot=(10.0, 0.0, 0.0)))
     assert "pre_rotation=(10.0, 0.0, 0.0)" in legacy
     assert "view_axes=None" in legacy
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_version_is_the_same_everywhere():
+    import tomllib
+    import abtem_ase_workbench
+    from emworkbench.desktop import version
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert project["version"] == abtem_ase_workbench.__version__ == version()
+    assert f"## [{version()}]" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert f"version: {version()}\n" in (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+
+
+def test_application_icon_is_shipped():
+    png = ROOT / "abtem_ase_workbench/gui_qt/resources/icon.png"
+    assert png.read_bytes().startswith(b"\x89PNG")
+    assert (ROOT / "packaging/windows/app.ico").read_bytes().startswith(b"\0\0\1\0")

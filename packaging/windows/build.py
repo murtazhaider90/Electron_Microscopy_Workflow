@@ -16,12 +16,17 @@ def run(*command):
 
 
 def smoke(executable, report):
+    """Run the product's own check from outside the source tree and read its report."""
     report.unlink(missing_ok=True)
-    subprocess.run([str(executable), "--smoke-test", str(report)],
-                   cwd=report.parent, check=True, timeout=240)
+    # Build servers have no GPU driver, so use the software renderer that Qt ships.
+    process = subprocess.run([str(executable), "--software-opengl", "--smoke-test", str(report)],
+                             cwd=report.parent, timeout=900)
+    if not report.exists():
+        raise RuntimeError(f"Packaged smoke test wrote no report; exit code {process.returncode}")
     result = json.loads(report.read_text(encoding="utf-8"))
-    if result["status"] != "ok" or not result["frozen"] or result["qt_platform"] != "windows":
-        raise RuntimeError(f"Packaged smoke test failed: {result}")
+    if (process.returncode or result["status"] != "ok" or not result["frozen"]
+            or result["qt_platform"] != "windows" or result["image_shape"] != [64, 64]):
+        raise RuntimeError(f"Packaged smoke test failed ({process.returncode}): {result}")
 
 
 def main():
@@ -37,7 +42,10 @@ def main():
     run(sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm",
         "ElectronMicroscopyWorkbench.spec")
     bundle = ROOT / "dist" / "ElectronMicroscopyWorkbench"
-    smoke(bundle / "ElectronMicroscopyWorkbench.exe", release / "bundle-smoke.json")
+    executable = bundle / "ElectronMicroscopyWorkbench.exe"
+    smoke(executable, release / "bundle-smoke.json")
+    # The legacy ASE plugin shares the bundle and needs Tk.
+    subprocess.run([str(executable), "--ase-smoke"], cwd=release, check=True, timeout=300)
     run(args.iscc, f"/DAppVersion={version}", f"/DBundleDir={bundle}",
         f"/DOutputDir={release}", str(ROOT / "packaging/windows/installer.iss"))
     # Verify the installed copy, optional shortcut, uninstall registration and removal.

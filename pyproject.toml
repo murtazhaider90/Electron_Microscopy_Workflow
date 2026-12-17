@@ -1,29 +1,48 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "abtem-ase-tem-tool"
-version = "1.5.0"
-description = "ASE Electron Microscopy Workbench — abTEM TEM + diffraction + sweep inside ASE GUI (modular package)"
+# Keep in step with abtem_ase_workbench/__init__.py; tests/test_package.py checks it.
+version = "2.0.0"
+description = "Desktop workbench for TEM image and electron diffraction simulation, built on ASE and abTEM"
 readme = "README.md"
-requires-python = ">=3.10"
-license = { text = "MIT" }
-authors = [{ name = "abTEM ASE TEM tool" }]
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Electron Microscopy Workbench contributors" }]
 keywords = ["TEM", "abTEM", "ASE", "electron microscopy", "diffraction", "multislice"]
+classifiers = [
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 
+# The lower bounds of ASE and abTEM are the oldest versions the test suite runs on.
 dependencies = [
-    "ase>=3.23",
-    "numpy",
-    "abtem>=1.0",
-    "matplotlib",
+    "ase>=3.29",
+    "abtem>=1.0.10",
+    "numpy>=2",
+    "scipy",
+    "pillow>=10",
+    "matplotlib>=3.8",
+    "platformdirs>=4,<5",
 ]
 
 [project.optional-dependencies]
+qt = ["PySide6>=6.8", "vispy>=0.15"]
 pymatgen = ["pymatgen"]
-qt = ["PySide6>=6.6", "vispy>=0.14", "platformdirs>=4,<5"]
-dev = ["pytest", "pytest-qt>=4.4", "ruff"]
-windows-build = ["PyInstaller==6.11.1", "pyinstaller-hooks-contrib==2024.10", "scikit-image>=0.24"]
+dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.6"]
+windows-build = ["PyInstaller>=6.22,<7", "pyinstaller-hooks-contrib>=2026.11"]
+
+[project.urls]
+Homepage = "https://github.com/murtazhaider90/electron_microscopy_workflow"
+Changelog = "https://github.com/murtazhaider90/electron_microscopy_workflow/blob/main/CHANGELOG.md"
 
 [project.gui-scripts]
 electron-microscopy-workbench = "emworkbench.desktop:main"
@@ -34,12 +53,35 @@ abtem-specimen = "abtem_ase_workbench.specimen.widget:main"
 abtem-ase-gui = "abtem_ase_workbench.launcher:main"
 
 [tool.setuptools]
+# Flat modules kept so that scripts written for earlier versions still import.
 py-modules = ["abtem_tem", "abtem_tem_backend", "abtem_2d_database", "run_gui"]
-packages = ["abtem_ase_workbench", "abtem_ase_workbench.specimen", "abtem_ase_workbench.core", "abtem_ase_workbench.application", "abtem_ase_workbench.gui_qt", "emworkbench"]
+
+[tool.setuptools.packages.find]
+include = ["abtem_ase_workbench*", "emworkbench*"]
+
+[tool.setuptools.package-data]
+"abtem_ase_workbench.gui_qt.resources" = ["*"]
 
 [tool.pytest.ini_options]
 markers = [
     "slow: abTEM physics tests (need abTEM; small grids)",
-    "gui: Tk GUI smoke tests (need a display / Xvfb)",
+    "gui: Qt and Tk GUI tests (need a display / Xvfb)",
 ]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+# Errors and undefined or unused names only; formatting is left alone.
+select = ["E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# Files from before 2.0: unused names are left as they are.
+"abtem_ase_workbench/backend.py" = ["F401"]
+"abtem_ase_workbench/database_2d.py" = ["F841"]
+"abtem_ase_workbench/gui.py" = ["F401"]
+"tests/conftest.py" = ["F401"]
+"tests/test_errors.py" = ["F401"]
+"tests/test_gui_smoke.py" = ["F401"]
+"tests/test_orientation.py" = ["F401"]

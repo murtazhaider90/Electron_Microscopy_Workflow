@@ -1,8 +1,15 @@
 name: Windows distribution
 on:
   pull_request:
+    paths:
+      - '.github/workflows/windows-distribution.yml'
+      - 'packaging/**'
+      - 'ElectronMicroscopyWorkbench.spec'
+      - 'windows_app.py'
+      - 'pyproject.toml'
+      - 'emworkbench/**'
+      - 'abtem_ase_workbench/**'
   push:
-    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -10,7 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,7 +27,7 @@ jobs:
       - name: Install controlled CPU build environment
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -c packaging/windows/constraints.txt ".[desktop,windows-build,dev]"
+          python -m pip install -c packaging/windows/constraints.txt ".[qt,windows-build,dev]"
           python -m pip check
       - name: Check release tag matches application version
         if: startsWith(github.ref, 'refs/tags/')

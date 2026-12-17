@@ -37,7 +37,7 @@ def verify_installer(release, smoke):
                             "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-",
                             f"/DIR={target}", f"/TASKS={tasks}",
                             f"/LOG={release / ('install-' + (tasks or 'default') + '.log')}"],
-                           check=True, timeout=240)
+                           check=True, timeout=900)
             try:
                 assert start.exists(), "Start Menu shortcut missing"
                 assert desktop.exists() == bool(tasks), "Desktop shortcut task incorrect"
@@ -51,7 +51,7 @@ def verify_installer(release, smoke):
                 uninstaller = target / "unins000.exe"
                 if uninstaller.exists():
                     subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES",
-                                    "/NORESTART"], check=True, timeout=240)
+                                    "/NORESTART"], check=True, timeout=900)
             assert not start.exists() and not desktop.exists(), "Shortcuts survived uninstall"
             assert installed() is None, "Uninstall registration survived uninstall"
             assert not (target / "ElectronMicroscopyWorkbench.exe").exists()

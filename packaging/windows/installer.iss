@@ -30,12 +30,14 @@ UninstallDisplayIcon={app}\ElectronMicroscopyWorkbench.exe
 CloseApplications=yes
 RestartApplications=no
 SetupLogging=yes
-#if FileExists("app.ico")
 SetupIconFile=app.ico
-#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
+
+[InstallDelete]
+; Libraries of an earlier version must not mix with the new ones. User data is elsewhere.
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

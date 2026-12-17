@@ -1,0 +1,95 @@
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Tk for the legacy plugin; Mesa and xcb so that Qt and VisPy work under Xvfb.
+  SYSTEM_PACKAGES: >-
+    xvfb tk libgl1 libegl1 libgl1-mesa-dri libglx-mesa0 libopengl0 libxkbcommon-x11-0
+    libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1
+    libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xfixes0
+jobs:
+  test:
+    name: Python ${{ matrix.python }}${{ matrix.oldest && ', oldest engines' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {python: '3.11'}
+          - {python: '3.12', gui: true}
+          - {python: '3.13'}
+          # The oldest engine versions allowed by pyproject.toml.
+          - {python: '3.12', oldest: true}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends $SYSTEM_PACKAGES
+      - name: Install the workbench
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[qt,dev]" ${{ matrix.oldest && 'abtem==1.0.10 ase==3.29.0' || '' }}
+          python -m pip check
+      - name: Lint
+        run: ruff check .
+      - name: Scientific and application tests
+        run: python -m pytest --run-slow
+      - name: All tests, including the windows
+        if: matrix.gui
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" python -m pytest --run-slow --run-gui -rs --junitxml=gui-tests.xml
+      - name: No test may be skipped unexpectedly
+        if: matrix.gui
+        shell: python
+        run: |
+          import sys
+          import xml.etree.ElementTree as tree
+          # ASE cannot write this CIF fixture, whose cell has a zero vector.
+          allowed = {"test_local_import_cif"}
+          cases = list(tree.parse("gui-tests.xml").iter("testcase"))
+          skipped = [f"{c.get('classname')}::{c.get('name')}: {c.find('skipped').get('message')}"
+                     for c in cases if c.find("skipped") is not None and c.get("name") not in allowed]
+          print(f"{len(cases)} tests")
+          sys.exit("Skipped:\n" + "\n".join(skipped) if skipped or not cases else 0)
+  package:
+    name: Wheel and source archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build
+        run: |
+          python -m pip install build
+          python -m build
+      - name: Install the wheel somewhere else and use it
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          clean/bin/emw --version
+          clean/bin/python -c "
+          from importlib.resources import files
+          import abtem_tem_backend, abtem_2d_database, abtem_ase_workbench.core.api
+          assert (files('abtem_ase_workbench.gui_qt') / 'resources/icon.png').is_file()"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-packages
+          path: dist/
+          if-no-files-found: error

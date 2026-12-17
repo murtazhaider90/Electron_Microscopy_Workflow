@@ -31,7 +31,7 @@ python -m pip install --upgrade pip
 if errorlevel 1 goto :fail
 
 echo [3/5] Installing Workbench + PyInstaller...
-python -m pip install -c packaging/windows/constraints.txt ".[desktop,windows-build]"
+python -m pip install -c packaging/windows/constraints.txt ".[qt,windows-build]"
 if errorlevel 1 goto :fail
 
 echo [4/5] Building portable Windows application...
@@ -44,13 +44,13 @@ echo Your executable is:
 echo   %CD%\dist\ElectronMicroscopyWorkbench\ElectronMicroscopyWorkbench.exe
 echo.
 echo Double-click that EXE to open the Workbench. No PowerShell is needed.
-echo You can also drag a CIF/XYZ/POSCAR/etc. file onto the EXE to open it.
+echo You can also drag a structure file or .emw project onto the EXE to open it.
 explorer "%CD%\dist\ElectronMicroscopyWorkbench"
 pause
 exit /b 0
 
 :fail
 echo.
-echo BUILD FAILED. Read the error above, then send it to me if you want help.
+echo BUILD FAILED. Read the error above for the cause.
 pause
 exit /b 1
