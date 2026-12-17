@@ -143,9 +143,11 @@ class TemSettings:
 
 @dataclass(frozen=True)
 class DiffractionSettings:
+    """``log_scale`` is the backend's log1p option, kept for older runs. Intensities
+    are far below 1, so it hardly compresses them; frontends compress for display."""
     max_angle_mrad: float | None = None
     block_direct_beam: bool = True
-    log_scale: bool = True
+    log_scale: bool = False
 
 
 @dataclass(frozen=True, eq=False)

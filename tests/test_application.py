@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 from ase.build import bulk
 
-from abtem_ase_workbench.application import project_store
 from abtem_ase_workbench.application.export import export_replay_bundle, save_oriented_specimen, save_result
 from abtem_ase_workbench.application.jobs import JobService
 from abtem_ase_workbench.application.project_store import (ProjectState, load_project, load_request,

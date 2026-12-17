@@ -207,7 +207,7 @@ def test_run_simulation_equals_direct_backend(mode):
             wave_resolution=96, image_size=96)
     else:
         direct, meta = backend.simulate_diffraction_from_atoms(
-            atoms, view_axes=TILT, voltage=80e3, max_angle=None, block_direct=True, log_scale=True,
+            atoms, view_axes=TILT, voltage=80e3, max_angle=None, block_direct=True, log_scale=False,
             wave_resolution=96, image_size=96)
     np.testing.assert_array_equal(result.image, direct)
     np.testing.assert_array_equal(np.array(result.metadata["ase_view_axes"]), TILT)

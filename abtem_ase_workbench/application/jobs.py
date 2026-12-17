@@ -12,6 +12,8 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 import logging
 import multiprocessing
+import os
+import sys
 import time
 import traceback
 import uuid
@@ -50,14 +52,24 @@ class JobEvent:
     error: WorkbenchError | None = None
 
 
+def _quiet_engine():
+    """Turn off abTEM's console progress bars; the window shows the status."""
+    from .. import backend
+    backend._load_abtem().config.set({"diagnostics.progress_bar": False})
+
+
 def _worker_main(connection, runner):
     """Worker entry point. Must never import a GUI toolkit."""
+    # A windowed Windows build has no console, so these are None and any
+    # library that prints would fail in the middle of a calculation.
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
     if runner is None:
         from ..core.api import run_simulation as runner
-        from .. import backend
         connection.send(("ready",))
         try:  # warm start: pay the engine import before the first Simulate
-            backend._load_abtem()
+            _quiet_engine()
         except RuntimeError:
             pass  # reported properly when a run needs it
     else:
@@ -199,6 +211,12 @@ class JobService:
     def shutdown(self):
         """Stop everything. Safe to call more than once."""
         self.cancel_all()
+        if self._process is not None and self._ready:
+            try:  # an idle worker can leave by itself and clean up after itself
+                self._connection.send(None)
+                self._process.join(1.5)
+            except OSError:
+                pass
         self._stop_worker()
 
     # -- internals ----------------------------------------------------------

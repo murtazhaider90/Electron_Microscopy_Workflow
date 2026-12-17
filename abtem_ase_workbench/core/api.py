@@ -126,6 +126,19 @@ def validate_request(request):
     return report
 
 
+def _load_engine():
+    """Load abTEM with repeatable FFT plans.
+
+    FFTW's default "measure" planning times candidate plans and may pick a
+    different one each run, which changes the last digits and can flip single
+    Poisson counts. "Estimate" always picks the same plan. The mathematics is
+    identical; only run-to-run rounding is removed.
+    """
+    engine = backend._load_abtem()
+    engine.config.set({"fftw.planning_effort": "FFTW_ESTIMATE"})
+    return engine
+
+
 def run_simulation(request, progress=None):
     """Run one request and return a :class:`SimulationResult`.
 
@@ -141,7 +154,7 @@ def run_simulation(request, progress=None):
     try:
         progress("preparing")
         atoms = request.specimen.to_atoms()
-        backend._load_abtem()
+        _load_engine()
         progress("computing")
         run = (backend.simulate_diffraction_from_atoms if request.mode == "diffraction"
                else backend.simulate_tem_from_atoms)
