@@ -16,28 +16,52 @@ and cell lines here. Qt3D requires more custom scientific primitives and is not
 better supported for this ASE workflow. Nothing demonstrated a clear advantage
 over the preferred VisPy renderer, so no renderer substitution is needed.
 
-Atoms are depth-sorted shaded marker glyphs, with line bonds and cell edges. The
-orthographic view deliberately avoids perspective foreshortening: the screen
-projection matches the beam projection used by abTEM. This is a 3D orientation
-viewer, not an independent perspective camera. Drag rotates; Shift-drag or right
-button pans; wheel zooms; click selects; Ctrl-click toggles selection. Closest
-beam-depth atom wins when projected marker regions overlap. Cell and periodic
-bond images come from ASE; neither display operation changes the physical model.
+Atoms are shaded spheres whose size follows the covalent radius, with a real
+depth buffer, so atoms, bonds and cell edges hide each other correctly. The
+orthographic view deliberately avoids perspective: the screen projection is the
+beam projection used by abTEM. Picking uses the same sphere surfaces, so a click
+always selects the atom you see.
 
 ## Install and launch
 
-On Python 3.10 or later (subject to the chosen PySide6 release support):
-
 ```sh
 pip install -e '.[qt,dev]'
-abtem-specimen
+abtem-specimen            # stand-alone specimen editor
 ```
 
-The specimen editor is a separable prototype for the new application shell.
-The current Tk launcher and simulation controls are unchanged. Windows installer
-integration, asynchronous simulation dispatch and instrument controls
-are outside this subsystem. VisPy needs a working OpenGL context (including a
-software Mesa context for CI).
+VisPy needs a working OpenGL context; software Mesa is enough for CI.
+
+## Where things are
+
+| File | Contents |
+| --- | --- |
+| `specimen/model.py` | `Specimen` (structure, view matrix, undo), `View`, and the build recipes. No Qt. |
+| `specimen/widget.py` | `SpecimenCanvas` (VisPy rendering, mouse, overlay) and the small stand-alone `SpecimenEditor` (`abtem-specimen`). |
+| `gui_qt/specimen_view.py` | `SpecimenView`: the specimen half of the main window, with toolbar, readouts and actions. |
+| `gui_qt/specimen_dialogs.py` | Build, import, edit and orientation dialogs, and their help texts. |
+
+## Using the view
+
+- **Orient**: drag to turn the specimen. The side facing you follows the pointer.
+  Arrow keys and the tilt buttons turn it by the step you set.
+- **Select**: click an atom or drag a rectangle; hold Ctrl to add. A rectangle
+  also selects atoms hidden behind others. Selected atoms get a white ring.
+- **Pan**: drag to move the picture. Right-, middle- or Shift-drag pans in every
+  mode, and the wheel zooms about the pointer. F fits the specimen.
+- Below the picture: the kind of boundaries, the nearest zone axis with the angle
+  to it (repeating specimens only), and the beam direction.
+- Structure files can be dropped onto the view. Files with several structures
+  ask which one to load.
+
+Bonds are a distance-based drawing aid. They are off at first for specimens made
+only of metals, and skipped above 20,000 atoms; the line below the picture says so.
+
+## Beam direction on screen
+
+The columns of the view matrix are screen right, screen up and beam, and they
+form a right-handed set. abTEM propagates along +z, so in this view the beam
+points **towards the observer**: atoms drawn in front are near the exit side.
+The overlay therefore says "Viewed along the beam".
 
 ## Canonical scientific contract
 
@@ -70,55 +94,55 @@ rotation. Drag rotation composes Rodrigues matrices; SVD corrects numerical
 orthogonality drift. Neither orientation nor simulation mutates source positions.
 The existing backend retains its finite/slab/crystal rotation policy.
 
-## Editing, builders and history
+## Editing, building and history
 
-The editor exposes open/save, picking and multiple selection, add/delete,
-Cartesian displacement and element changes, cell/PBC, repeat, integer supercells,
-wrap, center/vacuum, zone-axis and reciprocal plane-normal alignment, and exact
-matrix inspection/input. Advanced structure controls are initially collapsed.
-Button help is available on hover, keyboard focus, F1 and the right-click Help
-menu. Form dialogs show scientific meaning and units without Python input.
+- `SpecimenView.set_specimen` starts a new document from a copy and clears the
+  history. A finite cluster without a box gets a cube that allows any tilt, and a
+  visible note says so.
+- `Specimen.edit(label, operation)` works on a copy and commits it only if it
+  succeeds. An edit that changes nothing creates no undo step. Undo restores
+  atoms, selection, view matrix and the record of how the view was chosen.
+- Each structure edit, drag, button press or held arrow key is one undo step.
+  History keeps 100 steps, and fewer for very large structures.
+- `orientation_source` records how the view was set. Zone-axis and plane indices
+  are dropped from it if a cell edit makes them wrong.
+- Numbers in dialogs are rounded for display. Fields you do not touch keep their
+  full precision.
+- Changing cell lengths or angles keeps the cell's orientation, so the lattice
+  does not turn relative to the atoms.
 
-Builders delegate to ASE: bulk, FCC(111), BCC(110), HCP(0001), general Miller
-surface, graphene, MX2, icosahedron, decahedron, octahedron and nanotube. Their
-common parameters have native form fields. Specialist builder parameters remain
-available through the documented `build_specimen(kind, **parameters)` API.
-Finite clusters retain false PBC; nanotubes retain ASE axial PBC; slabs retain
-ASE in-plane periodicity. Adding vacuum never changes PBC.
+Build recipes delegate to ASE and check the atom count (limit 200,000) first:
 
-`Specimen.edit(label, operation)` applies an operation to a candidate copy, then
-commits a snapshot only if it succeeds. Undo/redo restores atoms, selection and
-orientation; new edits invalidate redo. A rotation gesture creates one history
-entry. Pan/zoom are presentation-only and do not enter scientific history. The
-history default is 100 snapshots; large structures may require a smaller bound.
-Observers fire after changes. Selection is cleared after replacement/deletion.
+| Category | Boundaries |
+| --- | --- |
+| Crystal | repeats along a, b, c; conventional cell by default |
+| Surface, 2D material | repeats in the plane; vacuum along z |
+| Nanoparticle | finite, in a box that allows any tilt |
+| Nanotube | finite by default; optionally endless, which the simulation engine does not accept |
 
-ASE reads the last frame by default; scripts can supply an explicit index.
-Extended XYZ saves `specimen_view_axes` in metadata and restores it on opening.
-Other ASE formats may not retain this metadata, cell or PBC: choose a format
-appropriate to the specimen. Files with invalid orientation metadata are rejected
-before replacing the current structure. There is no automatic conversion of a
-finite particle into a periodic crystal.
+A piece cut from a crystal remembers its lattice in
+`atoms.info["crystal_cell_angstrom"]`, so zone axes still work for it.
 
-## Verification and limits
+2D databases usually store layers as fully repeating cells. The import dialog
+offers, ticked by default, to repeat the layer in its plane only and centre it
+with vacuum. The entry's identity is kept in `atoms.info["database"]`.
 
-`tests/test_specimen.py` compares edits, topology and builders with ASE, verifies
-history and isolation, periodic neighbour offsets and direct versus reciprocal
-alignment in an oblique cell. The asymmetric matrix tests compare projected
-coordinates with `apply_view_rotation(recenter=False)`.
-`tests/test_specimen_gui.py` additionally reads an OpenGL framebuffer to check
-rendered positions, and exercises orientation gestures, picking, pan and zoom.
-Run the complete existing and new tests with:
+Extended XYZ keeps the cell, boundaries and exact view. Other formats may not.
+Saving goes through a temporary file, so a failed save leaves the old file intact.
+
+## Tests
+
+`tests/test_specimen.py` (no Qt) covers the model. `tests/test_specimen_gui.py`
+checks rendered pixels against backend-predicted positions.
+`tests/test_qt_specimen.py` covers `SpecimenView` and its dialogs with asymmetric
+structures.
 
 ```sh
-xvfb-run -a pytest --run-slow --run-gui
+xvfb-run -a pytest --run-gui tests/test_specimen.py tests/test_specimen_gui.py tests/test_qt_specimen.py
 ```
 
-No backend physics or existing scientific assertions were changed. Bond generation
-uses ASE natural cutoffs with a 1.15 tolerance multiplier as a visual heuristic, not inferred chemical bond order.
-Bonds/cell are overlays rather than depth-tested solid geometry. Picking is CPU
-projection-based and prioritizes beam depth in a fixed marker hit radius. Very
-large structures, animation/trajectory editing, volumetric fields, constraint
-editing, and crystallographic symmetry operations need further UI work. Structure
-building and file I/O are synchronous; long abTEM simulation remains the shell's
-responsibility. The subsystem does not call abTEM while interacting with atoms.
+## Limits
+
+- Building, file reading and cutting run in the GUI thread; database loading does not.
+- OpenGL point sprites limit the zoom: the largest atom is at most 240 px wide.
+- Trajectories, volumetric data, constraints and symmetry tools are not included.

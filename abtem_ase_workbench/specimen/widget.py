@@ -3,10 +3,168 @@ import sys
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets as Qt
 from vispy import app, scene
+from ase.data import chemical_symbols
 from ase.data.colors import jmol_colors
-from .model import Specimen, build_specimen, element_number
+from .model import Specimen, build_specimen, display_radii, element_number
 
 app.use_app('pyside6')
+
+MODES = ('combined', 'orient', 'select', 'pan')
+MAX_BOND_ATOMS = 20_000    # bonds are skipped above this
+MAX_POINT_PIXELS = 240     # OpenGL only guarantees point sprites up to about 255 px
+DRAG_THRESHOLD = 4         # logical pixels before a click becomes a drag
+AXIS_COLORS = ('#ff8a80', '#7ee2a0', '#8ab8ff')
+
+
+def nice_length(target):
+    """Largest of 1, 2, 5 x 10^n that is not above ``target``."""
+    power = 10.0 ** np.floor(np.log10(target))
+    return float(max(f * power for f in (1, 2, 5) if f * power <= target * (1 + 1e-9)))
+
+
+def length_text(angstrom):
+    return f'{angstrom / 10:g} nm' if angstrom >= 10 else f'{angstrom:g} Å'
+
+
+class CanvasOverlay(Qt.QWidget):
+    """Labels drawn over the atoms: legend, axes, scale bar, rubber band."""
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.owner = owner
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_NoSystemBackground)
+        # Application style sheets may give every QWidget a background.
+        self.setStyleSheet('background: transparent;')
+
+    def axis_vectors(self):
+        """Labels and unit vectors of the triad, in specimen coordinates."""
+        a = self.owner.model.structure
+        if not np.any(a.pbc):
+            return 'xyz', np.eye(3)
+        lengths = np.linalg.norm(a.cell.array, axis=1, keepdims=True)
+        return 'abc', np.divide(a.cell.array, lengths, out=np.zeros((3, 3)), where=lengths > 1e-9)
+
+    def scale_bar(self):
+        """(length in Å, length in pixels) of the scale bar."""
+        scale = self.owner.model.view.scale
+        length = nice_length(min(130, self.width() * 0.3) / scale)
+        return length, length * scale
+
+    def paintEvent(self, event):
+        painter = QtGui.QPainter(self)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        font = painter.font()
+        font.setPixelSize(12)
+        painter.setFont(font)
+        try:
+            if len(self.owner.model):
+                self._legend(painter)
+                self._scale(painter)
+                self._triad(painter)
+                self._note(painter, self.owner.beam_note)
+            else:
+                painter.setPen(QtGui.QColor(self.owner.text_color))
+                painter.drawText(self.rect(), QtCore.Qt.AlignmentFlag.AlignCenter, self.owner.empty_text)
+            band = self.owner.rubber_band()
+            if band is not None:
+                color = QtGui.QColor('#ffffff')
+                painter.setPen(QtGui.QPen(color, 1, QtCore.Qt.PenStyle.DashLine))
+                color.setAlpha(35)
+                painter.setBrush(color)
+                painter.drawRect(band)
+        finally:
+            painter.end()
+
+    def _label(self, painter, rect, flags, text):
+        """Text on a translucent plate, readable over any atom."""
+        metrics = painter.fontMetrics()
+        box = QtCore.QRectF(metrics.boundingRect(rect.toRect(), flags, text)).adjusted(-5, -2, 5, 2)
+        plate = QtGui.QColor(self.owner.background)
+        plate.setAlpha(205)
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
+        painter.setBrush(plate)
+        painter.drawRoundedRect(box, 4, 4)
+        painter.setPen(QtGui.QColor(self.owner.text_color))
+        painter.drawText(rect, flags, text)
+
+    def _note(self, painter, text):
+        flags = QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignTop
+        self._label(painter, QtCore.QRectF(0, 12, self.width() - 15, 20), flags, text)
+
+    def _legend(self, painter):
+        elements = self.owner.element_list()
+        shown = elements[:8]
+        rows = [(chemical_symbols[z], z) for z in shown]
+        if len(elements) > len(shown):
+            rows.append((f'+{len(elements) - len(shown)} more', None))
+        width = max(painter.fontMetrics().horizontalAdvance(text) for text, _ in rows) + 34
+        plate = QtGui.QColor(self.owner.background)
+        plate.setAlpha(205)
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
+        painter.setBrush(plate)
+        painter.drawRoundedRect(QtCore.QRectF(10, 10, width, 8 + 18 * len(rows)), 4, 4)
+        for row, (text, number) in enumerate(rows):
+            middle = 23 + 18 * row
+            if number is not None:
+                painter.setPen(QtGui.QPen(QtGui.QColor(self.owner.text_color), 0.8))
+                painter.setBrush(QtGui.QColor.fromRgbF(*(float(v) for v in jmol_colors[number])))
+                painter.drawEllipse(QtCore.QPointF(22, middle), 6, 6)
+            painter.setPen(QtGui.QColor(self.owner.text_color))
+            painter.drawText(QtCore.QRectF(34, middle - 9, width, 18), QtCore.Qt.AlignmentFlag.AlignVCenter, text)
+
+    def _scale(self, painter):
+        length, pixels = self.scale_bar()
+        right, y = self.width() - 18, self.height() - 16
+        flags = QtCore.Qt.AlignmentFlag.AlignHCenter | QtCore.Qt.AlignmentFlag.AlignBottom
+        self._label(painter, QtCore.QRectF(right - pixels / 2 - 60, y - 26, 120, 20), flags, length_text(length))
+        for color, width in ((self.owner.background, 6), (self.owner.text_color, 3)):
+            painter.setPen(QtGui.QPen(QtGui.QColor(color), width, QtCore.Qt.PenStyle.SolidLine,
+                                      QtCore.Qt.PenCapStyle.FlatCap))
+            painter.drawLine(QtCore.QPointF(right - pixels, y), QtCore.QPointF(right, y))
+
+    def _triad(self, painter):
+        names, vectors = self.axis_vectors()
+        origin = np.array([50.0, self.height() - 50.0])
+        plate = QtGui.QColor(self.owner.background)
+        plate.setAlpha(170)
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
+        painter.setBrush(plate)
+        painter.drawEllipse(QtCore.QPointF(*origin), 44, 44)
+        screen = vectors @ self.owner.model.view.axes
+        font = painter.font()
+        font.setBold(True)
+        painter.setFont(font)
+        taken = []
+        for index in np.argsort(screen[:, 2], kind='stable'):  # far axes first
+            if not vectors[index].any():
+                continue
+            color = QtGui.QColor(AXIS_COLORS[index])
+            direction = screen[index, :2] * [1, -1]
+            reach = float(np.linalg.norm(direction))
+            tip = origin + 27 * direction
+            painter.setPen(QtGui.QPen(color, 2.4))
+            if reach > 0.12:
+                painter.drawLine(QtCore.QPointF(*origin), QtCore.QPointF(*tip))
+                label = origin + direction / reach * (27 * reach + 9)
+            else:  # along the beam: a dot towards the observer, a cross away from it
+                painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(QtCore.QPointF(*origin), 5, 5)
+                if screen[index, 2] > 0:
+                    painter.setBrush(color)
+                    painter.drawEllipse(QtCore.QPointF(*origin), 1.2, 1.2)
+                else:
+                    for sign in (-1, 1):
+                        painter.drawLine(QtCore.QPointF(origin[0]-3, origin[1]-3*sign),
+                                         QtCore.QPointF(origin[0]+3, origin[1]+3*sign))
+                label = origin + [-13, 11]
+            while any(np.linalg.norm(label - other) < 12 for other in taken):
+                label = label + [0, 12] if label[1] >= origin[1] else label - [0, 12]
+            taken.append(label)
+            painter.drawText(QtCore.QRectF(label[0] - 10, label[1] - 10, 20, 20),
+                             QtCore.Qt.AlignmentFlag.AlignCenter, names[index])
+        font.setBold(False)
+        painter.setFont(font)
 
 
 class SpecimenCanvas(Qt.QWidget):
@@ -14,114 +172,274 @@ class SpecimenCanvas(Qt.QWidget):
 
     VisPy receives projected logical-pixel coordinates. Its fixed PanZoomCamera
     maps these to the framebuffer; it never rotates the specimen independently.
+
+    ``mode`` decides what the left button does. ``combined`` is for the compact
+    editor: drag rotates and click selects. Right-, middle- or Shift-drag pans
+    in every mode.
     """
+    orientation_moved = QtCore.Signal()  # while a drag is in progress
+
     def __init__(self, model, parent=None):
         super().__init__(parent)
         self.model = model
         self.show_bonds = self.show_cell = True
-        self.canvas = scene.SceneCanvas(keys=None, bgcolor='#111827', parent=self)
+        self.mode = 'combined'
+        self.auto_fit = False       # refit on resize until the user zooms or pans
+        self.background, self.text_color = '#111827', '#d4dde6'
+        self.empty_text = 'No specimen'
+        self.beam_note = 'Viewed along the beam'
+        self._closed = False
+        self.canvas = scene.SceneCanvas(keys=None, bgcolor=self.background, parent=self,
+                                        config=dict(depth_size=24))
         self.viewport = self.canvas.central_widget.add_view()
         self.viewport.camera = scene.PanZoomCamera(aspect=None)
         self.viewport.camera.interactive = False
-        self.markers = scene.visuals.Markers(parent=self.viewport.scene, spherical=True)
-        self.bonds = scene.visuals.Line(parent=self.viewport.scene, color='#94a3b8', connect='segments')
-        self.cell = scene.visuals.Line(parent=self.viewport.scene, color='#38bdf8', connect='segments')
+        line = dict(parent=self.viewport.scene, connect='segments', method='gl', antialias=True)
+        self.cell = scene.visuals.Line(color='#38bdf8', width=1.5, **line)
+        self.bonds = scene.visuals.Line(color='#8b98a8', width=3, **line)
+        self.markers = scene.visuals.Markers(parent=self.viewport.scene, spherical=True, light_ambient=0.35)
+        self.rings = scene.visuals.Markers(parent=self.viewport.scene)
+        for order, visual in enumerate((self.cell, self.bonds, self.markers, self.rings)):
+            visual.order = order
+            visual.visible = False
+            visual.set_gl_state('translucent', depth_test=visual is not self.rings)
         layout = Qt.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.canvas.native)
+        self.overlay = CanvasOverlay(self)
+        self.overlay.raise_()
         self._press = self._last = None
         self._start_axes = None
+        self._action = None
         self._geometry_key = None
         self._geometry = None
+        self._atom_key = None
         self.canvas.events.mouse_press.connect(self._mouse_press)
         self.canvas.events.mouse_move.connect(self._mouse_move)
         self.canvas.events.mouse_release.connect(self._mouse_release)
         self.canvas.events.mouse_wheel.connect(self._wheel)
-        self.canvas.events.resize.connect(lambda event: self.refresh())
+        self.canvas.events.resize.connect(self._resized)
         model.observers.append(self.refresh)
         self.setToolTip('Drag: rotate • Right drag or Shift-drag: pan • Wheel: zoom • Click: select • Ctrl-click: toggle selection')
         self.setAccessibleName('Specimen 3D view')
+        self.setFocusProxy(self.canvas.native)
         self.refresh()
 
     def closeEvent(self, event):
+        self.shutdown()
+        super().closeEvent(event)
+
+    def shutdown(self):
+        """Release the OpenGL canvas. Safe to call more than once."""
+        if self._closed:
+            return
+        self._closed = True
         if self.refresh in self.model.observers:
             self.model.observers.remove(self.refresh)
         self.canvas.close()
-        super().closeEvent(event)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.overlay.setGeometry(self.rect())
+
+    def _resized(self, event=None):
+        if self.auto_fit:
+            self.fit()
+        else:
+            self.refresh()
+
+    def set_colors(self, background, text):
+        self.background, self.text_color = background, text
+        self.canvas.bgcolor = background
+        self.refresh()
+
+    def set_mode(self, mode):
+        if mode not in MODES:
+            raise ValueError('Unknown view mode.')
+        self.cancel_gesture()
+        self.mode = mode
+        cursors = {'select': QtCore.Qt.CursorShape.CrossCursor, 'pan': QtCore.Qt.CursorShape.OpenHandCursor}
+        self.canvas.native.setCursor(cursors.get(mode, QtCore.Qt.CursorShape.ArrowCursor))
+
+    # -- cached per structure ----------------------------------------------
+    def _atom_data(self):
+        """(colours, radii in Å, elements), rebuilt only when needed."""
+        key = (self.model.revision, self.show_bonds)
+        if self._atom_key != key:
+            atoms = self.model.structure
+            colors = np.ones((len(atoms), 4), dtype=np.float32)
+            colors[:, :3] = jmol_colors[atoms.numbers]
+            self._atom_cache = (colors, display_radii(atoms, self.show_bonds), np.unique(atoms.numbers).tolist())
+            self._atom_key = key
+        return self._atom_cache
+
+    def element_list(self):
+        return self._atom_data()[2]
+
+    def bonds_hidden(self):
+        """True when bonds are requested but skipped because of the atom count."""
+        return self.show_bonds and len(self.model) > MAX_BOND_ATOMS
+
+    def pixel_radii(self):
+        return self._atom_data()[1] * self.model.view.scale
+
+    def atom_at(self, pixel):
+        """Index of the atom visible at a pixel, or None."""
+        radii = np.maximum(self.pixel_radii(), 5)  # keep tiny atoms clickable
+        return self.model.view.pick(self.model.structure.positions, self.canvas.size, pixel, radii)
+
+    def set_scale(self, scale, about=None):
+        """Zoom to ``scale`` px/Å, keeping the point under ``about`` in place."""
+        view = self.model.view
+        radii = self._atom_data()[1]
+        largest = 2 * float(radii.max()) if len(radii) else 1.0
+        limit = MAX_POINT_PIXELS / (largest * self.canvas.pixel_scale)
+        scale = float(np.clip(scale, 0.01, limit))
+        if about is not None:
+            offset = np.asarray(about, dtype=float) - np.asarray(self.canvas.size) / 2 - view.pan
+            view.pan = view.pan + offset * (1 - scale / view.scale)
+        else:
+            view.pan = view.pan * (scale / view.scale)
+        view.scale = scale
 
     def fit(self):
-        self.model.view.fit(self.model.atoms, self.canvas.size)
+        view = self.model.view
+        extra = None
+        if self.show_cell:
+            extra = self.model.geometry(bonds=False)[1]
+        view.fit(self.model.structure, self.canvas.size, extra)
+        self.set_scale(view.scale)
+        self.refresh()
+
+    def zoom(self, factor, about=None):
+        self.auto_fit = False
+        self.set_scale(self.model.view.scale * factor, about)
         self.refresh()
 
     def displayed_coordinates(self):
         """Coordinates sent to the renderer before framebuffer scaling."""
-        return self.model.view.project(self.model.atoms.positions, self.canvas.size)
+        return self.model.view.project(self.model.structure.positions, self.canvas.size)
 
     def refresh(self):
         w, h = self.canvas.size
-        if w <= 0 or h <= 0:
+        if self._closed or w <= 0 or h <= 0:
             return
         self.viewport.camera.rect = (0, 0, w, h)
-        atoms = self.model.atoms
+        scale = self.model.view.scale
+        colors, radii, _ = self._atom_data()
         xy, z = self.displayed_coordinates()
-        # Draw farther atoms first; nearest visible atom wins picking.
-        order = np.argsort(z, kind='stable')
-        colors = jmol_colors[atoms.numbers].copy()
-        for index in self.model.selection:
-            colors[index] = [1.0, 0.8, 0.15]
-        # Markers use screen units; camera has no orientation state.
-        pos = np.column_stack([xy[:, 0], h-xy[:, 1], np.zeros(len(xy))])
-        self.markers.visible = len(atoms) > 0
-        if len(atoms):
-            self.markers.set_data(pos=pos[order].astype(np.float32), face_color=colors[order],
-                                  edge_color='#f8fafc', size=18, edge_width=0.5)
-        key = (self.model.revision, self.show_bonds, self.show_cell)
+
+        def screen(points, depth):
+            # The renderer's +z points away from the observer. Depth in pixels
+            # lets overlapping spheres and bonds intersect correctly.
+            return np.column_stack([points[:, 0], h - points[:, 1], -depth * scale]).astype(np.float32)
+
+        pos = screen(xy, z)
+        self.markers.visible = len(pos) > 0
+        if len(pos):
+            # Draw farther atoms first, so antialiased edges blend correctly.
+            order = np.argsort(z, kind='stable')
+            span = float(np.ptp(z))
+            shade = colors.copy()
+            if span > 1e-6:  # mild depth cue: the far side is darker
+                shade[:, :3] *= (0.62 + 0.38 * (z - z.min()) / span)[:, None]
+            self.markers.set_data(pos=pos[order], face_color=shade[order], edge_color='#10161d',
+                                  size=np.maximum(2 * radii * scale, 2)[order], edge_width=0.6)
+        chosen = sorted(self.model.selection)
+        self.rings.visible = bool(chosen)
+        if chosen:
+            self.rings.set_data(pos=pos[chosen], face_color=(0, 0, 0, 0), edge_color='#ffffff',
+                                size=np.maximum(2 * radii[chosen] * scale, 4) + 3, edge_width=2)
+        bonds = self.show_bonds and not self.bonds_hidden()
+        key = (self.model.revision, bonds, self.show_cell)
         if key != self._geometry_key:
-            self._geometry = self.model.geometry(self.show_bonds, self.show_cell)
+            self._geometry = self.model.geometry(bonds, self.show_cell, tidy=True)
             self._geometry_key = key
-        bonds, cell = self._geometry
-        for visual, points in ((self.bonds, bonds), (self.cell, cell)):
+        for visual, points in zip((self.bonds, self.cell), self._geometry):
             visual.visible = len(points) > 0
             if len(points):
-                p, _ = self.model.view.project(points, (w, h))
-                visual.set_data(pos=np.column_stack([p[:, 0], h-p[:, 1]]).astype(np.float32), connect='segments')
+                visual.set_data(pos=screen(*self.model.view.project(points, (w, h))), connect='segments')
         self.canvas.update()
+        self.overlay.update()
+
+    # -- mouse -------------------------------------------------------------
+    def rubber_band(self):
+        """Selection rectangle in progress, or None."""
+        if self._action != 'band':
+            return None
+        (x0, y0), (x1, y1) = self._press, self._last
+        return QtCore.QRectF(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+
+    def cancel_gesture(self):
+        """Abandon a drag and return to the orientation it started from."""
+        if self._action == 'rotate':
+            self.model.view.set_axes(self._start_axes)
+        self._press = self._last = self._start_axes = self._action = None
+        self.refresh()
 
     def _mouse_press(self, event):
+        if self._press is not None:
+            return  # a second button during a drag
         self._press = self._last = np.asarray(event.pos, dtype=float)
         self._start_axes = self.model.view.axes
+        self._action = None
 
     def _mouse_move(self, event):
         if self._last is None or not event.is_dragging:
             return
         pos = np.asarray(event.pos, dtype=float)
+        if self._action is None:
+            if np.linalg.norm(pos - self._press) < DRAG_THRESHOLD:
+                return
+            # Decide once per drag, so releasing Shift early changes nothing.
+            if self.mode == 'pan' or 2 in event.buttons or 3 in event.buttons or 'Shift' in event.modifiers:
+                self._action = 'pan'
+            elif 1 in event.buttons:
+                self._action = 'band' if self.mode == 'select' else 'rotate'
+            else:
+                return
         delta = pos-self._last
-        if 2 in event.buttons or 'Shift' in event.modifiers:
-            self.model.view.pan += delta
-        elif 1 in event.buttons:
-            self.model.view.rotate(delta[0]*0.008, delta[1]*0.008)
         self._last = pos
+        if self._action == 'pan':
+            self.auto_fit = False
+            self.model.view.pan = self.model.view.pan + delta
+        elif self._action == 'rotate':
+            self.model.view.rotate(delta[0]*0.008, delta[1]*0.008)
+            self.orientation_moved.emit()
+        else:
+            self.overlay.update()
+            return
         self.refresh()
 
     def _mouse_release(self, event):
         if self._press is None:
             return
-        if np.linalg.norm(np.asarray(event.pos)-self._press) < 4:
-            i = self.model.view.pick(self.model.atoms.positions, self.canvas.size, event.pos)
-            selection = set(self.model.selection) if 'Control' in event.modifiers else set()
+        action, start, band = self._action, self._start_axes, self.rubber_band()
+        toggle = 'Control' in event.modifiers
+        self._press = self._last = self._start_axes = self._action = None
+        if action == 'band':
+            xy, _ = self.displayed_coordinates()
+            inside = ((xy[:, 0] >= band.left()) & (xy[:, 0] <= band.right())
+                      & (xy[:, 1] >= band.top()) & (xy[:, 1] <= band.bottom()))
+            chosen = set(np.flatnonzero(inside).tolist())
+            self.model.select(self.model.selection | chosen if toggle else chosen)
+        elif action == 'rotate':
+            final = self.model.view.axes
+            self.model.view.set_axes(start)
+            if not np.allclose(start, final, atol=1e-14, rtol=0):
+                # one undo entry per gesture
+                self.model.orient(final, {'orientation_source': 'mouse'})
+            else:
+                self.refresh()
+        elif action is None and self.mode in ('select', 'combined') and getattr(event, 'button', 1) == 1:
+            i = self.atom_at(event.pos)
+            selection = set(self.model.selection) if toggle else set()
             if i is not None:
                 selection.symmetric_difference_update({i})
             self.model.select(selection)
-        elif not np.allclose(self._start_axes, self.model.view.axes, atol=1e-14):
-            final = self.model.view.axes
-            self.model.view.set_axes(self._start_axes)
-            self.model.orient(final)  # one undo entry per gesture
-        self._press = self._last = None
-        self._start_axes = None
 
     def _wheel(self, event):
-        self.model.view.scale = float(np.clip(self.model.view.scale * 1.15**event.delta[1], 0.01, 1e5))
-        self.refresh()
+        self.zoom(1.15**event.delta[1], getattr(event, 'pos', None))
 
 
 def numbers(text, count=None, integer=False):
