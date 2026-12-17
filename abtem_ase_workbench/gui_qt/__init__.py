@@ -1,1 +1,1 @@
-"""Independent Qt frontend; scientific modules never import this package."""
+"""Standalone PySide6 workbench. Importing the scientific core never imports this."""

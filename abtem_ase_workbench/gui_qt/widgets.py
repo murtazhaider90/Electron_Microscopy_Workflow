@@ -1,85 +1,183 @@
-"""Reusable help, progressive disclosure and future viewer interface."""
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (
-    QFrame, QLabel, QToolButton, QVBoxLayout, QWidget, QHBoxLayout,
-)
+"""Shared building blocks: contextual help, labelled fields and messages."""
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel,
+                               QMessageBox, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+
+from ..core.errors import WorkbenchError, translate_exception
+from .help_texts import HELP
+
+
+class HelpPopup(QFrame):
+    """Persistent help opened by click, Enter/Space or F1. Escape closes it."""
+
+    def __init__(self, button, title, text):
+        super().__init__(button.window(), Qt.WindowType.Popup)
+        self.setObjectName("panel")
+        layout = QVBoxLayout(self)
+        heading = QLabel(title)
+        heading.setObjectName("sectionTitle")
+        body = QLabel(text)
+        body.setWordWrap(True)
+        body.setFixedWidth(340)
+        body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(heading)
+        layout.addWidget(body)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
 
 
 class HelpButton(QToolButton):
-    def __init__(self, title, text, parent=None):
+    """``?`` button. The same text is the tooltip, accessible description and popup."""
+
+    def __init__(self, key, parent=None):
         super().__init__(parent)
+        self.key = key
+        self.title, self.text_body = HELP[key]
         self.setText("?")
-        self.setAccessibleName(f"Help: {title}")
-        self.setToolTip(text)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.popover = QFrame(self, Qt.WindowType.ToolTip)
-        layout = QVBoxLayout(self.popover)
-        label = QLabel(f"{title}\n\n{text}")
-        label.setWordWrap(True)
-        label.setMaximumWidth(340)
-        layout.addWidget(label)
+        self.setObjectName("help")
+        self.setAccessibleName(f"Help: {self.title}")
+        self.setAccessibleDescription(self.text_body)
+        self.setToolTip(f"<b>{self.title}</b><br>{self.text_body}")
+        self.popup = None
         self.clicked.connect(self.show_help)
 
     def show_help(self):
-        self.popover.move(self.mapToGlobal(self.rect().bottomLeft()))
-        self.popover.show()
+        self.popup = HelpPopup(self, self.title, self.text_body)
+        self.popup.destroyed.connect(self._forget)
+        self.popup.adjustSize()
+        point = self.mapToGlobal(self.rect().bottomLeft())
+        area = self.screen().availableGeometry()
+        point.setX(max(area.left(), min(point.x(), area.right() - self.popup.width())))
+        if point.y() + self.popup.height() > area.bottom():
+            point.setY(self.mapToGlobal(self.rect().topLeft()).y() - self.popup.height())
+        self.popup.move(point)
+        self.popup.show()
 
-    def focusInEvent(self, event):
-        super().focusInEvent(event)
-        self.show_help()
-
-    def focusOutEvent(self, event):
-        super().focusOutEvent(event)
-        self.popover.hide()
+    def _forget(self):
+        self.popup = None
 
 
-class AdvancedPanel(QWidget):
-    def __init__(self, parent=None):
+def attach_help(widget, key, button=None):
+    """Give an input the same hover/focus/F1 help as its ``?`` button."""
+    title, text = HELP[key]
+    widget.setToolTip(f"<b>{title}</b><br>{text}")
+    widget.setAccessibleDescription(text)
+    if button is not None:
+        shortcut = QShortcut(QKeySequence(Qt.Key.Key_F1), widget)
+        shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        shortcut.activated.connect(button.show_help)
+
+
+class NumberField(QDoubleSpinBox):
+    """Spin box that ignores the wheel unless focused, so scrolling never edits a value."""
+
+    def __init__(self, value=0.0, low=-1e9, high=1e9, decimals=2, step=1.0, unit="", parent=None):
         super().__init__(parent)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        self.toggle = QToolButton()
-        self.toggle.setText("Advanced")
-        self.toggle.setCheckable(True)
-        self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.content = QWidget()
-        body = QHBoxLayout(self.content)
-        label = QLabel("Specialist simulation controls will be connected here.")
-        label.setWordWrap(True)
-        body.addWidget(label)
-        body.addWidget(HelpButton("Advanced controls", "Sampling, slice thickness and aberrations affect accuracy and cost. These controls are not active in this initial demo."))
-        layout.addWidget(self.toggle)
-        layout.addWidget(self.content)
-        self.toggle.toggled.connect(self.set_expanded)
-        self.set_expanded(False)
+        self.setDecimals(decimals)
+        self.setRange(low, high)
+        self.setSingleStep(step)
+        self.setValue(value)
+        self.setKeyboardTracking(False)
+        self.setGroupSeparatorShown(high > 9999)
+        self.setMinimumWidth(96)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        if unit:
+            self.setSuffix(f" {unit}")
 
-    def set_expanded(self, expanded):
-        self.toggle.setChecked(expanded)
-        self.toggle.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
-        self.content.setVisible(expanded)
+    def wheelEvent(self, event):
+        if self.hasFocus():
+            super().wheelEvent(event)
+        else:
+            event.ignore()
 
 
-class ViewerPlaceholder(QFrame):
-    """Replace with VisPy/ASE adapter; no orientation calculations here.
+def labelled_row(layout, label, widget, help_key=None):
+    """Add ``label  [widget]  ?`` to a QGridLayout as its next row. Returns the row number."""
+    row = layout.rowCount()
+    text = QLabel(label)
+    text.setWordWrap(True)
+    text.setBuddy(widget)
+    layout.addWidget(text, row, 0)
+    layout.addWidget(widget, row, 1)
+    widget.setAccessibleName(label.replace("&", ""))
+    if help_key:
+        button = HelpButton(help_key)
+        layout.addWidget(button, row, 2)
+        attach_help(widget, help_key, button)
+    return row
 
-    The adapter must publish its exact canonical 3x3 view matrix and hand that
-    same matrix to the science adapter. Displayed angles are never a source.
+
+def section_title(text, help_key=None):
+    """Heading row with an optional help button."""
+    holder = QWidget()
+    layout = QHBoxLayout(holder)
+    layout.setContentsMargins(0, 0, 0, 0)
+    label = QLabel(text)
+    label.setObjectName("sectionTitle")
+    layout.addWidget(label)
+    layout.addStretch(1)
+    if help_key:
+        layout.addWidget(HelpButton(help_key))
+    return holder
+
+
+def role_label(text="", role="muted"):
+    """Word-wrapped label with a theme role: muted, badge, warning, error, sectionTitle."""
+    label = QLabel(text)
+    label.setObjectName(role)
+    label.setWordWrap(role != "badge")
+    return label
+
+
+def show_error(parent, error, title="Electron Microscopy Workbench"):
+    """Non-blocking friendly message for any exception. Never shows a traceback."""
+    error = error if isinstance(error, WorkbenchError) else translate_exception(error)
+    box = QMessageBox(QMessageBox.Icon.Warning, title, error.summary, QMessageBox.StandardButton.Ok, parent)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setInformativeText(error.action)
+    box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    box.open()
+    return box
+
+
+class FormDialog(QDialog):
+    """OK/Cancel dialog that stays open and explains itself when applying fails.
+
+    Put inputs in ``self.body`` and override :meth:`apply`; raise ``ValueError`` or
+    ``WorkbenchError`` there to show a message inline.
     """
-    orientation_changed = Signal(object)
 
-    def __init__(self, parent=None):
+    def __init__(self, title, parent=None, ok_text="OK"):
         super().__init__(parent)
-        self.setObjectName("viewer")
-        self.setMinimumSize(350, 300)
-        layout = QVBoxLayout(self)
-        title = QLabel("2  Orient specimen")
-        title.setObjectName("sectionTitle")
-        layout.addWidget(title)
-        self.caption = QLabel("3D viewport\n\nVisPy / ASE viewer integration pending\nVisual orientation is unavailable in this scaffold.")
-        self.caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.caption.setWordWrap(True)
-        layout.addWidget(self.caption, 1)
-        layout.addWidget(HelpButton("Specimen orientation", "The final viewer and simulation must use the same exact view matrix. No orientation or physics is calculated in this demo."))
+        self.setWindowTitle(title)
+        outer = QVBoxLayout(self)
+        self.body = QVBoxLayout()
+        outer.addLayout(self.body)
+        self.message = role_label(role="error")
+        self.message.hide()
+        outer.addWidget(self.message)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        self.ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.ok_button.setText(ok_text)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        outer.addWidget(self.buttons)
 
-    def set_specimen_summary(self, name):
-        self.caption.setText(f"{name}\n\n3D viewer integration pending\nVisual orientation is unavailable in this scaffold.")
+    def apply(self):
+        """Perform the action. Runs before the dialog closes."""
+
+    def accept(self):
+        try:
+            self.apply()
+        except Exception as exc:
+            error = translate_exception(exc)
+            self.message.setText(f"{error.summary} {error.action}".strip())
+            self.message.show()
+            return
+        super().accept()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.StyleChange:
+            self.adjustSize()
