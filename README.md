@@ -1,247 +1,188 @@
-# ASE Electron Microscopy Workbench
+# Electron Microscopy Workbench
 
-A plugin that turns the standard ASE GUI into an electron-microscopy simulation workbench.
-Build or load a structure in ASE GUI the way you already do, then open the tool
-to orient the crystal and run an [abTEM](https://abtem.readthedocs.io) multislice
-TEM simulation on it — no coding, no separate application.
+A desktop application that shows how a specimen may look in a transmission
+electron microscope. Open or build an atomic model, turn it to the angle you want,
+choose a microscope, and simulate a TEM image or a diffraction pattern. The view
+on screen is exactly the orientation that is simulated. You do not need to write
+code. Atomic structures are handled by [ASE](https://ase-lib.org) and electron
+scattering by [abTEM](https://abtem.readthedocs.io).
 
-The whole workflow is: **the exact ASE view becomes the abTEM specimen
-orientation.** ASE's current 3×3 `gui.axes` matrix is the single source of
-truth. At run time the tool applies that exact matrix to a *copy* of the atoms
-(and, for periodic systems, the cell) so abTEM's fixed +z beam sees the same
-projection the user chose. Your edited structure is never mutated unless you
-explicitly ask.
+![The workbench window. On the left are numbered steps for specimen, orientation and microscope; in the centre a 3D view of the atoms; on the right the simulated image with its scale bar.](docs/images/workbench.png)
 
----
+> **Coming from version 1.x?** Earlier versions applied the beam angular spread
+> about 1000 times too weakly. TEM images made with a nonzero angular spread,
+> which includes every preset, should be repeated. [What changed and
+> why](docs/SCIENCE_NOTES.md#corrected-in-20-beam-angular-spread).
 
-## What it does
+## Install
 
-- **Exact ASE → abTEM orientation** — mouse rotation, X/Y/Z entry, zone axes,
-  and plane normals all update the same `gui.axes` matrix; simulations use that
-  matrix directly rather than reconstructing the orientation from Euler angles.
-- **Live view ↔ angle sync** — rotate in ASE GUI with the mouse and the X/Y/Z
-  angle fields follow; type angles and the ASE view rotates in the same window.
-- **Miller orientation** — set the view to a zone axis `[u v w]` or a plane
-  normal `(h k l)` (reciprocal-lattice-correct for non-cubic cells), with quick
-  `[100]/[110]/[111]` buttons and a live "nearest zone axis" readout.
-- **Full microscope controls** — voltage, defocus, sampling, dose, image size,
-  wave resolution, and all CTF/aberration + partial-coherence parameters.
-- **Image simulation (TEM)** — full multislice image with CTF, dose/Poisson
-  noise, and safe normalization.
-- **Diffraction (TEM)** — plane-wave (SAED-style) diffraction pattern from the
-  same oriented structure, with optional central-beam blocking and log scaling.
-- **Interactive preview + benchmark (one tab)** — defocus / focal-spread /
-  angular-spread / dose sliders driving a small live preview, plus a parameter
-  sweep that exports one PNG + JSON per combination and a CSV index.
-- **2D materials database import** — load real structures from local files
-  (CIF/POSCAR/XYZ/…), **2DMatPedia** JSON/JSONL, or a **C2DB** folder; search,
-  inspect, load into ASE GUI, and set slab/flake/periodic PBC.
-- **Metadata** — every run/sweep writes a JSON sidecar capturing all
-  parameters, the orientation provenance, and the structure source.
-- **Workbench layout** — nine focused tabs: Structure & Orientation, Sample Preparation, Microscope Setup, TEM / HRTEM Image, Diffraction, Preview & Sweep, 2D Materials, Results & Export, Help / About.
-- **Sample Preparation** — vacuum/centering, boundary conditions (finite / 2D / periodic), supercell/repeat.
-- **Instrument presets** — 80 kV, HRTEM 200/300 kV, conventional 300 kV.
-- **Pre-run validation** — readable warnings (not Python tracebacks) for zero-volume cell, finite+periodic mix, large grids, coarse/fine sampling, non-periodic diffraction, large sweeps.
-- **Results & Export** — session file list, open-folder button, copy last-run metadata, export oriented structure (.extxyz), export reproducible Python script.
+### Windows
 
-Every image is saved as a grayscale PNG with a matching `.json` sidecar.
+Once a release is published, download `ElectronMicroscopyWorkbench-Setup.exe` from
+the [releases page](https://github.com/murtazhaider90/electron_microscopy_workflow/releases),
+run it, and start **Electron Microscopy Workbench** from the Start Menu. It
+installs for your user only and does not need administrator rights or Python. The
+installer is not signed yet, so Windows may warn about an unknown publisher.
 
----
+If the releases page is empty, install from source.
 
-## Requirements
+### From source (Windows, Linux, macOS)
 
-- Python 3.8+
-- ASE (`pip install ase`) — provides the GUI this plugs into
-- **Tkinter** (system package, used by ASE GUI itself):
-  `sudo apt install python3-tk` (Debian/Ubuntu) /
-  `sudo dnf install python3-tkinter` (Fedora) / included with conda
-- abTEM + matplotlib to actually run and display images
-  (`pip install abtem matplotlib`)
-- *(optional)* pymatgen — only for unusual 2DMatPedia records
+You need Python 3.11, 3.12 or 3.13. The package is not on PyPI, so install it from
+a copy of this repository:
 
-Install the Python deps with:
-
-```bash
-pip install -r requirements.txt
+```sh
+git clone https://github.com/murtazhaider90/electron_microscopy_workflow
+cd electron_microscopy_workflow
+python -m venv .venv
+. .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install ".[qt]"
+emw
 ```
 
-The tool is import-safe: if abTEM or matplotlib is missing, the GUI still opens
-and tells you what to install instead of crashing.
+Automated tests run on Linux. macOS has not been tested.
 
----
+`emw structure.cif` opens a file directly. `emw --smoke-test report.json` checks
+the installation by running a small simulation.
 
-## Quick start (no changes to your ASE install)
+## First simulation
 
-```bash
-python run_gui.py                    # opens ASE GUI with the tool registered
-python run_gui.py my_structure.cif   # ...opening a file (all `ase gui` args work)
-```
+1. **Specimen.** Choose **Silicon crystal, [110]** under the examples, or
+   **Open…** a CIF, XYZ, POSCAR or other structure file, or **Build…** one.
+2. **Orientation.** Drag the specimen, or set a zone axis. The beam is
+   perpendicular to the screen.
+3. **Microscope.** Choose a preset, then set the voltage and defocus. Positive
+   defocus is underfocus.
+4. **Simulate.** The result appears on the right with its scale.
 
-Then in ASE GUI: **Tools → "Electron Microscopy Workbench"**
-(or a top-level **Microscopy** menu if Tools isn't found).
+Point at any **?** for an explanation. The [user guide](docs/USER_GUIDE.md) goes
+through each step, and what to do when a simulation stops.
 
-`run_gui.py` does **not** modify your ASE installation — it registers the tool
-on the GUI at runtime.
+## What it can do
 
----
+- Read and write the common structure formats that ASE supports, and import 2D
+  materials from 2DMatPedia and C2DB files
+- Build crystals, surfaces, nanoparticles, nanotubes and 2D sheets, then edit
+  atoms, cell, repeats and vacuum, with undo
+- Orient by dragging, zone axis [u v w], plane normal (h k l) or an exact matrix
+- Simulate TEM images with defocus, Cs, C5, astigmatism, coma, focus spread,
+  angular spread and electron dose
+- Simulate plane-wave diffraction, similar to selected-area diffraction, and read
+  d-spacings from it
+- Run defocus series and other parameter sweeps
+- Compare a result with your own image side by side
+- Save everything in one project file, export images with a full record of the
+  settings, and export a bundle that repeats a run
 
-## Install as software (pip)
+## Limits
 
-Install the package and get a console command:
+- **Tilted crystals.** A repeating crystal can only be simulated at orientations
+  where its lattice fits a rectangular box exactly, such as common zone axes. At
+  other angles the workbench stops instead of distorting the crystal. Cut a finite
+  specimen to tilt freely.
+- **2D materials** that repeat can only be viewed face on. Cut a finite piece to
+  tilt one.
+- **Not modelled:** thermal vibration, inelastic scattering, bonding, beam damage,
+  the detector response, the objective aperture, and convergent beams (STEM,
+  CBED).
+- **Grey levels are relative.** Each result is scaled from its own darkest to its
+  own brightest pixel, so it is not a detector count.
+- **Presets are starting points,** not calibrations. The two presets without Cs
+  correction use a far smaller Cs than a typical uncorrected microscope. Enter
+  your instrument's value.
+- A simulated image that matches yours does not prove that the model is right.
 
-```bash
-pip install .            # from this folder (or: pip install <path-to-folder>)
-abtem-ase-gui            # launches ASE GUI with the tool registered
-abtem-ase-gui foo.cif    # ...opening a file
-```
+[Science notes](docs/SCIENCE_NOTES.md) gives the conventions, units and evidence.
 
-`abtem-ase-gui` is the zero-touch launcher as a command — it does not edit your
-ASE install. (Tkinter is still a system package; see Requirements.)
+## Use it from Python
 
----
-
-## Script API (no GUI required)
+The calculations do not need the window. This script simulates silicon along
+[110] and saves an image and a diffraction pattern, each with a JSON record:
 
 ```python
-from abtem_ase_workbench import simulate_tem_from_atoms, apply_view_rotation
-from abtem_ase_workbench.backend import simulate_diffraction_from_atoms
-from abtem_ase_workbench.orientation import set_view_axes, nearest_zone_axis
-from abtem_ase_workbench import database_2d          # local / 2DMatPedia / C2DB
+from ase.build import bulk
+
+from abtem_ase_workbench.application.export import save_result
+from abtem_ase_workbench.core import MicroscopeSettings, SimulationRequest, SpecimenSnapshot
+from abtem_ase_workbench.core.api import run_simulation
+from abtem_ase_workbench.core.specimen_tools import zone_axis_view
+
+silicon = bulk("Si", "diamond", a=5.431, cubic=True).repeat((4, 4, 4))
+view = zone_axis_view((1, 1, 0), silicon.cell)
+microscope = MicroscopeSettings(voltage_kv=200, defocus_angstrom=50, focal_spread_angstrom=4)
+
+request = SimulationRequest(SpecimenSnapshot.from_atoms(silicon), view, microscope=microscope)
+image = run_simulation(request)
+pattern = run_simulation(request.with_changes(mode="diffraction"))
+
+print(image.image.shape, image.pixel_size, image.unit)
+print(pattern.image.shape, pattern.pixel_size, pattern.unit)
+save_result(image, "silicon_110.png")       # also writes silicon_110.json
+save_result(pattern, "silicon_110_diffraction.png")
 ```
 
-The `backend`, `orientation`, `database_2d`, `validators`, `presets`, and
-`export` submodules do not import Tkinter and can be used from any script.
-The `gui` submodule is Tk-only.
+It prints the image size in pixels and the size of one pixel:
 
-Backward compatibility: the old flat module names (`abtem_tem`,
-`abtem_tem_backend`, `abtem_2d_database`) still work and point to the same
-module objects, so existing scripts and the installed-menu patch keep working
-without changes.
-
----
-
-## Optional: permanent install into the ASE menu
-
-If you want `ase gui` (however you normally start it) to always show the tool:
-
-```bash
-python install.py            # copies modules into ase/gui and patches gui.py
-python install.py --uninstall
+```text
+(512, 512) (0.0424296875, 0.06000463950975218) Å
+(343, 243) (0.04603203829865586, 0.03254956643281843) 1/Å
 ```
 
-`install.py` makes a timestamped backup of `gui.py`, is idempotent, and — if it
-can't recognize your ASE version — leaves the menu untouched and tells you to use
-`run_gui.py` instead. A reference `gui.py.patch` is included for manual patching.
+`SpecimenSnapshot.from_atoms` accepts any ASE `Atoms` object, for example from
+`ase.io.read("structure.cif")`. Units are part of every setting's name. The
+functions from 1.x (`simulate_tem_from_atoms`, `simulate_diffraction_from_atoms`)
+and the old module names still work.
 
----
+## Legacy ASE plugin
 
-## Typical workflow
+The earlier interface, a tool inside the ASE window, is still included. It needs
+Tkinter (`sudo apt install python3-tk` on Debian and Ubuntu).
 
-1. Build or open a structure in ASE GUI (or import one from the **2D Materials**
-   tab). For 2D materials, use **Center slab + set 2D PBC** first — 2D materials
-   use periodic boundaries in x/y and vacuum in z.
-2. Orient it: rotate with the mouse, type X/Y/Z angles, or pick a zone axis /
-   plane in the **Orientation** tab.
-3. Set microscope parameters in the **Microscope** tab; optionally tune with the
-   **Preview** sliders.
-4. Set an output PNG path and click **Run TEM** (or **Run Benchmark** for a
-   sweep).
+```sh
+abtem-ase-gui structure.cif
+```
 
----
+In the ASE window, choose **Tools → Electron Microscopy Workbench**. `run_gui.py`
+does the same from a source folder. `install.py` adds the tool to your ASE
+installation permanently by editing ASE's own files, keeping a backup; `python
+install.py --uninstall` reverses it.
 
-## Files
+## Test and develop
 
-| File | Purpose |
-|------|---------|
-| `run_gui.py` | Zero-touch launcher (recommended) |
-| `pyproject.toml` | pip install metadata + `abtem-ase-gui` command |
-| `install.py` | Optional permanent install / uninstall |
-| `abtem_tem.py` | Backward-compat shim → `abtem_ase_workbench.gui` |
-| `abtem_ase_workbench/` | Modular package (backend, gui, orientation, validators, presets, widgets, database_2d, export, launcher) |
-| `abtem_tem_backend.py` | Backward-compat shim → `abtem_ase_workbench.backend` |
-| `abtem_2d_database.py` | Backward-compat shim → `abtem_ase_workbench.database_2d` |
-| `gui.py.patch` | Reference diff for manual ASE menu patching |
-| `examples/sample_2dmatpedia.jsonl` | Tiny 2DMatPedia-style sample to try import |
+```sh
+pip install -e ".[qt,dev]"
+pytest                                    # fast tests
+pytest --run-slow                         # and the physics tests
+xvfb-run -a -s "-screen 0 1600x1000x24" pytest --run-slow --run-gui   # everything, on Linux
+```
 
----
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [TESTING.md](TESTING.md).
 
-## Notes
+## Documentation
 
-- 2DMatPedia and C2DB provide *real computed* 2D-material structures. Download
-  their database/structure files, then import them here — this avoids fake
-  template structures.
-- Materials Project import is present in the UI but disabled (it needs `mp-api`
-  and an API key); it is a future addition.
-- `abtem_tem_backend.py` is deliberately free of Tk/Qt so it can also be used
-  from your own scripts:
+- [User guide](docs/USER_GUIDE.md)
+- [Science notes](docs/SCIENCE_NOTES.md)
+- [Changelog](CHANGELOG.md)
+- [All documents](docs/README.md)
 
-  ```python
-  from abtem_tem_backend import simulate_tem_from_atoms
-  # `view_axes` is the exact 3x3 ASE view matrix (e.g. gui.axes).
-  img, meta = simulate_tem_from_atoms(atoms, output_file="out.png",
-                                      view_axes=view_axes)
-  ```
+## Cite
 
-For backwards compatibility, `pre_rotation=(x, y, z)` and
-`apply_xyz_rotation(...)` still work for explicit Euler-angle scripts, but the
-GUI no longer uses them as its simulation orientation source.
+If results from this workbench appear in a publication, cite the two packages that
+do the work:
 
-Version 1.5 — exact-view adapter + Windows executable packaging
+- J. Madsen and T. Susi, "The abTEM code: transmission electron microscopy from
+  first principles", *Open Research Europe* **1**, 24 (2021).
+  [doi:10.12688/openreseurope.13015.2](https://doi.org/10.12688/openreseurope.13015.2)
+- A. Hjorth Larsen *et al.*, "The atomic simulation environment—a Python library
+  for working with atoms", *Journal of Physics: Condensed Matter* **29**, 273002
+  (2017). [doi:10.1088/1361-648X/aa680e](https://doi.org/10.1088/1361-648X/aa680e)
 
+[CITATION.cff](CITATION.cff) has the entry for the workbench itself. State its
+version, and the abTEM and ASE versions from the JSON record.
 
----
+## Licence
 
-## Windows distribution
-
-The Windows release path uses `ElectronMicroscopyWorkbench-Setup.exe`, a normal
-per-user installer with a Start Menu entry, optional Desktop shortcut and uninstall
-entry. End users need no Python or terminal. The PySide6 launch window currently
-opens the existing ASE scientific workbench.
-
-See [Windows distribution](docs/WINDOWS_DISTRIBUTION.md) for build instructions,
-verification, diagnostics and release limitations.
-
-### Optional Qt specimen editor
-
-The isolated PySide6/VisPy specimen editor is available with `pip install -e
-'.[qt]'` and the `abtem-specimen` launcher. It retains ASE Atoms and hands the
-exact displayed orientation matrix to the existing backend. See
-[specimen subsystem design and usage](docs/specimen-view.md) for supported editing,
-builders, renderer evaluation and test instructions. The legacy Tk GUI remains
-available through its existing launcher.
-
-After that, launching the Workbench needs no PowerShell. You can also drag a
-CIF/XYZ/POSCAR/EXTXYZ file onto the EXE to open it in ASE.
-
-## Next-generation Qt preview
-
-The independent `emw_qt` package provides the initial PySide6 / Qt 6 desktop
-shell. The existing `abtem-ase-gui` / ASE Tk application remains available.
-For development, use Python 3.9+ and install `pip install -e '.[qt]'`, then
-launch `emw-qt` (or `python -m emw_qt`). Normal use requires no Python editing.
-This preview is not yet the Windows installer; the existing packaging remains
-unchanged.
-
-The prominent workflow is **Open → Orient → Preset → Simulate**. It includes
-specimen selection, a 3D viewer placeholder, microscope preset selection,
-Advanced disclosure, contextual help, TEM/Diffraction/Compare/Metadata tabs,
-status/progress, cancellation, friendly error messages, light/dark themes and
-persistent window/layout/settings state. File selection records a source only;
-ASE parsing, VisPy rendering and abTEM integration are pending. The Simulate
-demo action exercises background jobs and produces explicitly labelled demo
-metadata, never scientific images or diffraction patterns.
-
-`emw_qt.jobs.JobController.start(operation)` runs a callable on a Qt thread pool.
-The callable receives a cancellation event and a `(percent, message)` progress
-callback, returns a result and may raise `Cancelled` at a safe checkpoint.
-Workers must not access widgets. Duplicate submissions are rejected. Closing
-while busy requests cancellation and keeps the window alive until the job stops;
-close again when idle. Diagnostics go to logging; dialogs show a friendly message.
-Future science adapters must use existing documented backend APIs with a copied
-ASE specimen and the viewer's exact canonical matrix, without reconstructing
-orientation from angles or changing physics. `ViewerPlaceholder` marks the
-integration seam; it currently performs no orientation calculation.
-
-For Qt development tests install `pip install -e '.[qt-dev]'` and run
-`QT_QPA_PLATFORM=offscreen pytest tests/test_qt_gui.py --run-gui`. For the complete
-scientific, Tk and Qt suite use `xvfb-run -a pytest --run-slow --run-gui`.
+The source code is under the [MIT licence](LICENSE). The Windows installer also
+contains abTEM, which is under GPL-3.0-or-later, so the installer as a whole is
+distributed under those terms. See
+[Windows distribution](docs/WINDOWS_DISTRIBUTION.md#licences).

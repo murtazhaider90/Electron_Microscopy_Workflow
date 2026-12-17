@@ -1,141 +1,142 @@
 # Windows distribution
 
-End users download `ElectronMicroscopyWorkbench-Setup.exe`, run the normal
-installer, and launch **Electron Microscopy Workbench** from Start Menu. The
-installer offers an unchecked Desktop shortcut option and a launch checkbox on
-completion. Python, pip, terminals and batch files are not required. Windows
-Settings → Apps includes an uninstall entry. Installation is per user without
-administrator privileges; Windows x64 on an Intel/AMD CPU is the supported target.
+How the Windows installer is built and checked. People who only want to use the
+workbench need the [README](../README.md) instead.
 
-## Current UI boundary
+**Status.** The recipe has been checked on Linux: the version set resolves for
+Windows with a ready-made package for every entry, and the same PyInstaller recipe
+produces a working Linux bundle. The Windows build has to be confirmed by the
+`Windows distribution` workflow. Do not publish an installer until that workflow
+has passed for the same commit.
 
-This repository contains an ASE/Tk scientific workbench, not a completed Qt
-scientific editor. The new PySide6 desktop entry offers **Open specimen**,
-**Build specimen / open workbench**, and **Open diagnostic logs**. It opens the
-existing ASE editor and scientific controls in a separate process. This preserves
-all existing ASE capabilities and scientific orientation/physics behavior while
-avoiding competing Qt/Tk event loops. It is a distribution foundation for the
-future PySide6 scientific UI, not a claim that the scientific editor has been
-migrated. `abtem-ase-gui` and the scriptable scientific APIs continue to work.
+## What users get
 
-## Packaging decision
+`ElectronMicroscopyWorkbench-Setup.exe` installs for the current user, without
+administrator rights, to
+`%LOCALAPPDATA%\Programs\ElectronMicroscopyWorkbench`. It adds a Start Menu entry,
+an optional Desktop shortcut and an uninstall entry. Python, pip and a terminal
+are not needed. The target is 64-bit Windows 10 or 11 on an Intel or AMD
+processor. Calculations use the processor, not the graphics card.
 
-Use **PyInstaller 6 onedir + Inno Setup 6**. The installer embeds the complete
-folder, including Python, PySide6/Qt platform plugins, Tk, ASE data, abTEM
-parameter tables, NumPy/SciPy, Numba/LLVM, FFTW and other native libraries.
-Conservative scientific collection and no UPX favor reliability over size.
-Errors are not silently swallowed during dependency collection. Build only in a
-clean Windows environment containing PySide6 as the sole Qt binding. Official
-PyInstaller Qt hooks collect the Windows platform plugin.
+## How it is built
 
-A onefile bundle would extract a large scientific runtime on every start and
-complicate native DLL/cache diagnosis. Nuitka and `pyside6-deploy` can be evaluated
-later, but compilation adds build complexity without removing the need for native
-scientific dependencies and data. A system Python/Conda installation is unsuitable
-for the intended user experience. The initial distribution is CPU-only; GPU/CUDA
-and optional pymatgen are not included.
+PyInstaller collects the application into one folder, and Inno Setup wraps that
+folder in an installer. A folder is used instead of a single executable because
+a single executable would unpack the whole scientific stack at every start.
 
-## Versions, metadata and branding
+| File | Purpose |
+| --- | --- |
+| `windows_app.py` | Entry point of the executable |
+| `ElectronMicroscopyWorkbench.spec` | What is collected |
+| `packaging/windows/constraints.txt` | Exact versions |
+| `packaging/windows/build.py` | Build, checks, installer, checksums |
+| `packaging/windows/installer.iss` | Installer script |
+| `packaging/windows/installer_smoke.py` | Installs, checks, uninstalls |
+| `packaging/make_icon.py` | Draws the icon |
 
-`pyproject.toml` supplies the application version to executable ProductVersion /
-FileVersion, Qt metadata, installer and artifact folder. Use numeric `X.Y.Z`
-versions and matching `vX.Y.Z` release tags. The executable has a stable filename
-`ElectronMicroscopyWorkbench.exe`; its Windows version resource is versioned.
-A stable installer AppId makes Windows recognize upgrades and uninstall records.
+Two points that are easy to break:
 
-The publisher string is a contributor placeholder. Add a licensed multi-resolution
-`packaging/windows/app.ico` (16–256 px) to replace the default executable/installer
-icon. No invented institutional branding is included. Review metadata, licenses
-and bundled dependency notices before public release.
+- Simulations run in a spawned copy of the executable. `windows_app.py` must call
+  `multiprocessing.freeze_support()` before anything else.
+- VisPy finds its Qt backend by name and reads shaders and fonts from files, which
+  PyInstaller cannot see by itself.
 
-## Data and diagnostics
+### Versions
 
-`platformdirs` chooses writable per-user directories with no version suffix. On
-Windows they are below `%LOCALAPPDATA%\ElectronMicroscopyWorkbench`:
+`constraints.txt` pins every package for CPython 3.11 on Windows x64. ASE, abTEM,
+Numba, Matplotlib, PySide6 and VisPy are the versions the test suite runs on under
+Linux. NumPy, SciPy and Zarr are the newest releases that support Python 3.11. The
+command that produced the file is at its top. The application version comes from
+`pyproject.toml`, and a release tag must match it.
 
-- configuration and data: application root (platformdirs' Windows convention)
-- cache: `Cache`, with Numba cache in `Cache\numba`
-- logs: `Logs\workbench-PID.log` (per process, 2 MB, three backups) and `Logs\crash.log`
+## Build with GitHub Actions
 
-The installed application lives separately under
-`%LOCALAPPDATA%\Programs\ElectronMicroscopyWorkbench`. Application startup never
-writes into the installation directory. Uninstall deliberately retains user data,
-preferences and diagnostics. Users can delete these explicitly after uninstall.
-The launch window opens the log folder. Startup errors and Tk/Qt callback errors
-log technical details and show a plain message rather than a raw traceback.
-`faulthandler` captures supported native faults; it cannot diagnose every Windows
-crash or failures before Python starts. Crash output appends; old process logs and crash output may need manual
-cleanup. Logs may contain specimen paths; inspect them before sharing.
+The `Windows distribution` workflow runs when application or packaging files
+change in a pull request, for tags that start with `v`, and by hand. It installs
+the pinned versions, runs the scientific tests, builds the bundle, runs the checks
+below and uploads `release/`. For a tag it also creates a **draft** release.
+Publishing the draft is a manual step.
 
-## Source development
+## Build on your own computer
 
-Core development does not require Qt or a packaging tool:
+These commands need Windows and were not run while writing this document. Use a
+disposable Windows account: the build installs and uninstalls the product, and
+stops if it is already installed. Install Inno Setup 6.4.3 first.
 
-```text
-python -m pip install -e ".[dev]"
-python -m pytest
-abtem-ase-gui
-```
-
-For the desktop shell, install `.[desktop]` and run
-`python -m emworkbench.desktop` or `electron-microscopy-workbench`.
-These commands are developer instructions, not end-user setup steps.
-
-## Windows build and verification
-
-The `Windows distribution` GitHub Actions workflow runs on Windows Server 2022
-with CPython 3.11 x64. It installs the constrained CPU stack, checks dependency
-consistency and runs scientific regression tests. The constraint set is a
-controlled initial candidate; Windows CI must pass before treating it as a
-validated release stack. Transitive dependencies are recorded in
-`dependencies.txt`; this is not yet a hash-locked dependency graph.
-
-To build locally in a **disposable Windows account**:
-
-```text
+```bat
 py -3.11 -m venv .build-venv
-.build-venv\Scripts\python -m pip install -c packaging/windows/constraints.txt ".[desktop,windows-build,dev]"
+.build-venv\Scripts\python -m pip install -c packaging/windows/constraints.txt ".[qt,windows-build,dev]"
 .build-venv\Scripts\python packaging/windows/build.py
 ```
 
-Install Inno Setup 6.4.3 first, or pass `--iscc` with its compiler path.
-The build driver performs acceptance installs/uninstalls and refuses an account
-with an existing Workbench installation/shortcut. It is intended for CI, not a
-user's normal account. The older `build_windows_exe.bat` is a developer convenience
-for building only a portable folder; it is not the release process.
+`build_windows_exe.bat` builds only the portable folder, without an installer or
+checks.
 
-Packaged smoke checks run from a directory outside the source tree. They require
-successful exit and an explicit JSON report from the windowed executable. They
-construct a real Qt window using `qwindows`, import the native scientific stack,
-round-trip a specimen through ASE, and construct the existing Tk scientific
-controls in a child executable. Timeouts prevent a broken GUI from hanging CI.
-They do not replace scientific validation and do not yet exercise every ASE
-format/plugin, OpenGL driver, simulation or distributed worker operation.
+## What the build checks
 
-Installer acceptance checks install into a path containing spaces, verify Start
-Menu and default/optional Desktop shortcuts and uninstall registration, run the
-installed executable, uninstall, and check that shortcuts/binaries/registration
-are removed while user data remains. A manual release check on a clean Windows
-10/11 machine with no Python should also launch through the shortcut, open a real
-specimen, run a small simulation, upgrade an existing install, and uninstall.
+The bundle, and then the installed copy, run
 
-Artifacts in `release/X.Y.Z/` include:
+```bat
+ElectronMicroscopyWorkbench.exe --software-opengl --smoke-test report.json
+```
 
-- `ElectronMicroscopyWorkbench-Setup.exe`
-- `ElectronMicroscopyWorkbench-X.Y.Z-windows-x64.zip` (portable diagnostic alternative)
-- SHA-256 checksums, exact resolved dependencies and acceptance reports
+from outside the source folder. This opens the real window, loads an asymmetric
+particle, runs a 64-point TEM image and a diffraction pattern in the worker
+process, saves and reloads a project and compares it exactly. The report states
+`status`, versions and image sizes. The exit code is nonzero on failure, and
+`reason` says why. The same command works from source: `emw --smoke-test
+report.json`.
 
-PR/main builds upload artifacts. Matching tags generate a **draft** GitHub release
-only after build and smoke gates pass. Publication remains a reviewed action.
-Build and test Windows executables on Windows; Linux cannot validate them.
+`--software-opengl` is used because build servers have no graphics driver. Qt
+ships the software renderer.
 
-## Release limitations
+The build also opens the legacy ASE plugin once, installs to a path with spaces,
+checks shortcuts and registration, uninstalls, and checks that user data is kept.
 
-The initial installer and executable are unsigned. SmartScreen reputation and
-publisher trust require an organization's Authenticode signing certificate and a
-secure signing service. Do not put signing keys in the repository. Before public
-release, sign the executable before bundling, sign the resulting installer, then
-repeat installed smoke checks and regenerate checksums. No signing credentials
-or certificate identity are assumed in this workflow. Clean-machine testing,
-upgrade testing, dependency license review and successful Windows CI are release
-requirements; a Linux test pass alone is insufficient.
+## Check by hand before publishing
+
+On a clean Windows 10 or 11 computer without Python:
+
+1. Install, and start from the Start Menu.
+2. Work through [SIMPLE_TEST_CHECKLIST.md](../SIMPLE_TEST_CHECKLIST.md).
+3. Repeat with a user name that contains non-English letters, at 150 % display
+   scaling, and without a network connection.
+4. Install over an earlier version, then open an earlier project.
+5. Uninstall.
+
+## Where data is kept
+
+Folders are under `%LOCALAPPDATA%\ElectronMicroscopyWorkbench`:
+
+- `Logs\workbench-PID.log`, one for each process, with the 20 newest kept, and
+  `Logs\crash.log` for crashes in native code
+
+Numba keeps compiled code for faster starts in `%LOCALAPPDATA%\numba\Cache`. It is
+safe to delete. (From source, it is kept in the workbench's own cache folder.)
+
+Window settings and your own microscope presets are stored by Qt in the registry
+under `HKEY_CURRENT_USER\Software\ElectronMicroscopyWorkbench`. Uninstalling keeps
+all of this. Logs can contain file names and folder paths.
+
+## Licences
+
+The source code of the workbench is MIT. The bundle is a different matter: it
+contains abTEM, which is licensed under GPL-3.0-or-later. Distribute the
+installer and the portable folder under the terms of the GPL, version 3 or later.
+In practice:
+
+- publish each installer next to the source of the same version, and keep the
+  source of the bundled packages available as the GPL requires
+- do not remove the licence files that the recipe copies into the bundle
+- PySide6 and ASE are LGPL, which is compatible with this
+
+This is a summary, not legal advice.
+
+## Known gaps
+
+- The executable and installer are not signed, so Windows SmartScreen warns on
+  first start. Signing needs a certificate. Never store one in the repository.
+- `.emw` files are not associated with the application. Open them from the window
+  or drop them onto it.
+- There is no automatic update.
+- `constraints.txt` pins versions but not file hashes.

@@ -1,5 +1,14 @@
 # Electron Microscopy Workbench: standalone application architecture
 
+> **Status in 2.0.0.** This is the original design, kept as written. Implemented:
+> `core` (typed requests, validation, errors), `application` (job queue with a
+> spawned worker, sweeps, `.emw` projects, replay bundles), the Qt window with a
+> VisPy viewer, and the Windows packaging recipe. The scientific code stayed in
+> `backend.py`. Not implemented: the `infrastructure` and plugin layers (sections 3
+> and 11), automatic recovery after a crash, resuming a sweep, and a signed
+> installer. Where this text and the code differ, the code and
+> [SCIENCE_NOTES.md](SCIENCE_NOTES.md) are right.
+
 Status: proposed architecture; no application rewrite or scientific change in this document.
 Repository reviewed at `0c2d2cf46699073848c829e42f2e001ffb69df31` (v1.5.0).
 The permanent rules in [AGENTS.md](../AGENTS.md) govern implementation.

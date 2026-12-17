@@ -1,113 +1,69 @@
-# Electron Microscopy Workbench — simple verification checklist
+# Manual checklist
 
-Use this in order. A test is a PASS only when the stated result is visible and there is no Python traceback/crash.
+For checking a release by hand, about 20 minutes. Use the installed application,
+or `emw` from source. A step passes only if you see the stated result and no
+unexpected message.
 
-## 0. Startup / executable
-- Double-click `ElectronMicroscopyWorkbench.exe`.
-- ASE GUI opens without PowerShell.
-- Open **Tools → Electron Microscopy Workbench**.
-- Workbench opens in the same ASE session.
+## 1. Start
+- Start the application. The welcome page appears.
+- **Help → About** shows the expected version, and the ASE and abTEM versions.
 
-## 1. Exact-view calibration
-Use `examples/orientation_marker_Pt4.extxyz`.
-- Rotate it to an obviously asymmetric view with the mouse.
-- Run TEM.
-- Compare ASE and TEM: the same projected features must stay left/right/up/down.
-- Rotate again and repeat.
-- PASS: no mirror, extra turn, or second rotation.
-- JSON: `orientation_transform=ase_view_matrix`, `image_presentation=ase_gui_screen`.
+## 2. First result
+- Choose the example **Gold nanoparticle**, then **Simulate**.
+- The window stays usable during the run: you can open a menu.
+- A TEM image with a scale bar appears.
 
-## 2. Pt13 finite-particle / anti-tiling
-- Load Pt13; set Finite particle or Auto.
-- Rotate and run TEM.
-- PASS: one particle only, no repeated/cut-off copies at the borders.
-- PASS: TEM orientation matches ASE.
-- JSON: `rotate_cell=false`, `rotation_mode=finite_particle`.
+## 3. Orientation matches
+- Open `examples/orientation_marker_Pt4.extxyz`. It has no symmetry.
+- Turn it to a clearly lopsided view, then simulate.
+- The image shows the same arrangement: nothing is mirrored or turned.
+- Turn it again. The earlier result is marked as belonging to previous settings.
+- Simulate and compare again.
 
-## 3. Mouse ↔ X/Y/Z sync
-- Rotate with mouse: X/Y/Z changes.
-- Type X/Y/Z: ASE view changes.
-- PASS: one shared orientation; Run TEM does not add another rotation.
+## 4. Finite particle
+- Build a nanoparticle, use **Fit box for any tilt**, tilt it and simulate.
+- One particle appears, with no copies at the edges.
 
-## 4. Silicon orientation
-- Bulk Si: click [100], [110], [111].
-- Check nearest-zone readout.
-- Set plane (111).
-- PASS: no errors and orientation is reproducible.
+## 5. Crystal and diffraction
+- Choose **Silicon crystal, [110]**, set the simulation type to **Both**, simulate.
+- The diffraction pattern is symmetric. The strongest spots have d = 3.14 Å
+  (the 111 planes), and the next have d = 1.92 Å (220).
 
-## 5. Silicon diffraction
-- Use thick Si (1×1×6).
-- Run diffraction.
-- PASS: stable symmetric diffraction pattern; no crash.
-- Automated physics test checks diamond-Si allowed/forbidden reflections.
+## 6. Unsupported tilt
+- Drag the silicon crystal a few degrees and simulate.
+- A message says that the crystal cannot be simulated exactly at this angle, and
+  offers to cut a finite specimen. Do so, then simulate. It works.
 
-## 6. Silicon TEM + metadata
-- Run TEM.
-- PASS: PNG plus matching JSON sidecar.
-- JSON includes voltage, defocus, sampling, dose, orientation, structure/PBC and versions.
+## 7. Cancel
+- Choose the finest quality, simulate, then press **Cancel**.
+- It stops within a few seconds, and a new run works.
 
-## 7. Graphene
-- PBC = true,true,false; enough z vacuum.
-- Run TEM and diffraction.
-- PASS: both complete; JSON records 2D PBC.
+## 8. Microscope
+- Apply each preset. The values change, and **Changed from preset** appears after
+  you edit one.
+- Point at, then click, a few **?** buttons. The help names the unit.
 
-## 8. MoS2
-- Same as graphene.
-- PASS: TEM and diffraction complete; 2D PBC preserved.
+## 9. Sweep
+- Run a defocus sweep with three values into an empty folder.
+- The folder holds three images, three JSON records and one CSV index.
 
-## 9. File import
-Open EXTXYZ, VASP/POSCAR and CIF.
-- PASS: each loads into the same ASE GUI session; no unwanted second app window.
+## 10. Project
+- Save the project, quit, start again and open it.
+- Specimen, orientation, settings and results are as before.
 
-## 10. 2D database import
-- Load `examples/sample_2dmatpedia.jsonl`.
-- Search MoS2 / WSe2 and load one.
-- PASS: structure appears and provenance/database ID is recorded.
+## 11. Compare with your own image
+- Open a PNG or TIFF next to a result.
+- Without a pixel size, the comparison says that it is not calibrated.
 
-## 11. Preview
-- Change defocus, focal spread, angular spread and dose.
-- Update Preview.
-- PASS: preview updates inside Workbench; no extra popup image windows.
+## 12. Export
+- Export a result. A PNG and a JSON record are written.
+- The JSON record contains `angular_spread_mrad`, `view_axes` and the engine
+  versions.
 
-## 12. Parameter sweep
-Use: defocus `-1,-2`; focal spread `2.0`; angular spread `0.2e-3`.
-- PASS: 2 PNGs + 2 JSONs + CSV/index.
+## 13. Damaged file
+- Rename a text file to `broken.emw` and open it.
+- A plain message appears and the current work is kept.
 
-## 13. Presets
-- Test 80 kV, HRTEM 200 kV, HRTEM 300 kV.
-- PASS: fields update; 300 kV preset shows 300 kV.
-
-## 14. Supercell / sample preparation
-- Si8 repeat 2×1×1.
-- PASS: 16 atoms.
-- Test centering/vacuum on a finite structure.
-
-## 15. Results & export
-- Export oriented structure and reproducible Python script.
-- PASS: structure matches exact ASE orientation and script contains `view_axes`.
-
-## 16. Error / warning handling
-Readable message, not traceback, for:
-- zero-volume cell
-- [0 0 0]
-- (0 0 0)
-- missing database path
-- low/no 2D z vacuum
-- huge grid
-- coarse/fine sampling
-- huge sweep
-- non-periodic diffraction
-
-## 17. Automated regression
-- `pytest`
-- `pytest --run-slow`
-- `pytest --run-slow --run-gui`
-
-Hard gates include anti-tiling, exact ASE→abTEM view geometry, display handedness,
-Si diffraction rules, Poisson shot noise, Miller/plane math, cell policy,
-non-mutation of input atoms and package compatibility.
-
-## Final release PASS
-Release only when Pt4 exact-view, Pt13 anti-tiling, Si TEM+diffraction,
-graphene+MoS2, import/database/preview/sweep/export/error handling and the full
-automated suite all pass.
+## 14. Legacy plugin
+- Run `abtem-ase-gui` (from source). The ASE window opens, and **Tools →
+  Electron Microscopy Workbench** opens the older interface.

@@ -110,13 +110,13 @@ Do not reproduce obsolete ASE GUI appearance just for compatibility.
 
 ## CURRENT CLEAN BASELINE
 
-Before next-generation development:
+Version 2.0.0, Python 3.12, ASE 3.30.0, abTEM 1.1.0:
 
-- pytest: 44 passed, 0 failed
-- pytest --run-slow: 53 passed, 0 failed
-- xvfb-run -a pytest --run-slow --run-gui: 67 passed, 0 failed
-- all six backend physics tests passed
-- all fourteen GUI tests passed
+TODO-BASELINE
+
+- pytest: __ passed, 0 failed
+- pytest --run-slow: __ passed, 0 failed
+- xvfb-run -a pytest --run-slow --run-gui: __ passed, 0 failed, 1 skipped (CIF writer fixture)
 
 ## DEVELOPMENT SAFETY
 

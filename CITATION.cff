@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite it together with abTEM and ASE, which do
+  the calculations.
+title: Electron Microscopy Workbench
+type: software
+version: 2.0.0
+date-released: 2026-12-17
+authors:
+  - name: Electron Microscopy Workbench contributors
+license: MIT
+repository-code: https://github.com/murtazhaider90/electron_microscopy_workflow
+references:
+  - type: article
+    title: "The abTEM code: transmission electron microscopy from first principles"
+    authors:
+      - family-names: Madsen
+        given-names: Jacob
+      - family-names: Susi
+        given-names: Toma
+    journal: Open Research Europe
+    year: 2021
+    volume: 1
+    start: "24"
+    doi: 10.12688/openreseurope.13015.2
+  - type: article
+    title: "The atomic simulation environment—a Python library for working with atoms"
+    authors:
+      - family-names: Hjorth Larsen
+        given-names: Ask
+      - name: others
+    journal: "Journal of Physics: Condensed Matter"
+    year: 2017
+    volume: 29
+    number: 27
+    start: "273002"
+    doi: 10.1088/1361-648X/aa680e
