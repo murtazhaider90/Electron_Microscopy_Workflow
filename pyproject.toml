@@ -21,21 +21,21 @@ dependencies = [
 
 [project.optional-dependencies]
 pymatgen = ["pymatgen"]
-dev = ["pytest"]
-qt = ["PySide6>=6.6; python_version >= '3.9'", "vispy>=0.14"]
-desktop = ["PySide6>=6.8,<6.9", "platformdirs>=4,<5"]
+qt = ["PySide6>=6.6", "vispy>=0.14", "platformdirs>=4,<5"]
+dev = ["pytest", "pytest-qt>=4.4", "ruff"]
 windows-build = ["PyInstaller==6.11.1", "pyinstaller-hooks-contrib==2024.10", "scikit-image>=0.24"]
 
 [project.gui-scripts]
 electron-microscopy-workbench = "emworkbench.desktop:main"
 
 [project.scripts]
+emw-qt = "emw_qt.app:main"
 abtem-specimen = "abtem_ase_workbench.specimen.widget:main"
 abtem-ase-gui = "abtem_ase_workbench.launcher:main"
 
 [tool.setuptools]
 py-modules = ["abtem_tem", "abtem_tem_backend", "abtem_2d_database", "run_gui"]
-packages = ["abtem_ase_workbench", "abtem_ase_workbench.specimen", "emworkbench"]
+packages = ["abtem_ase_workbench", "abtem_ase_workbench.specimen", "emworkbench", "emw_qt"]
 
 [tool.pytest.ini_options]
 markers = [
