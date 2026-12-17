@@ -64,6 +64,19 @@ def estimated_pixel_angstrom(specimen, grid_points):
     return extent / grid_points if extent > 0 else None
 
 
+def focus_at_specimen_centre(request):
+    """Defocus [Å] referred to the middle of the specimen, or ``None`` if unknown.
+
+    The engine measures defocus from the exit face of the calculation box. Finite
+    specimens and sheets are centred in the box, so the middle of the specimen
+    lies half a box height before that face. For crystals the simulated cell is
+    only known after the run; see ``specimen_centre_to_exit_face_angstrom``.
+    """
+    if not len(request.specimen) or request.specimen.boundary_kind not in ("finite", "2d_periodic"):
+        return None
+    return request.microscope.defocus_angstrom - float(abs(request.specimen.cell[2, 2])) / 2
+
+
 def validate_request(request):
     """Cheap checks that need neither abTEM nor a calculation.
 
@@ -109,6 +122,12 @@ def validate_request(request):
             math.isfinite(request.diffraction.max_angle_mrad) and request.diffraction.max_angle_mrad > 0):
         error("bad_angle", "The largest diffraction angle must be greater than zero.",
               "Enter an angle in mrad, or use the automatic range.")
+    if specimen.boundary_kind == "2d_periodic" and tuple(specimen.pbc) == (True, True, False):
+        c = specimen.cell[2]
+        height = float(np.linalg.norm(c))
+        if height > 0 and np.ptp(specimen.arrays["positions"] @ (c / height)) > height + 1e-9:
+            error("slab_box_too_thin", "This sheet is thicker than its cell, so it would overlap itself.",
+                  "Add vacuum along the c axis.")
     if report.errors:
         return report
 

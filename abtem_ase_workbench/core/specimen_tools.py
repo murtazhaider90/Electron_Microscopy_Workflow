@@ -53,10 +53,13 @@ def cut_finite_specimen(atoms, view_axes, width, height, thickness, vacuum=5.0, 
         raise ValueError("Unknown shape.")
     if shape == "sphere":
         size[:] = width
-    axes, cell = np.asarray(view_axes, float), np.asarray(atoms.cell)
+    axes, cell = np.asarray(view_axes, float), np.array(atoms.cell)
     pbc = np.asarray(atoms.pbc, bool)
     if abs(np.linalg.det(cell)) < 1e-9:
         raise WorkbenchError("no_cell", "A crystal cell is needed to cut a finite specimen.")
+    if np.any(pbc):  # unwrapped trajectories can hold atoms many cells away
+        atoms = atoms.copy()
+        atoms.wrap()
     reach = float(np.linalg.norm(size) / 2) + float(np.linalg.norm(cell, axis=1).sum())
     spacing = 1 / np.linalg.norm(np.linalg.inv(cell), axis=0)  # distance between lattice planes
     counts = np.where(pbc, np.ceil(reach / spacing).astype(int), 0)

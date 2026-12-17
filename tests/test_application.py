@@ -239,3 +239,15 @@ def test_save_result_record(tmp_path):
     path = save_result(result, tmp_path / "image")
     record = json.loads(path.with_suffix(".json").read_text())
     assert record["request"]["request_id"] == result.request.request_id
+
+
+def test_oriented_export_turns_the_remembered_lattice_too(tmp_path):
+    import ase.io
+    from abtem_ase_workbench.core.specimen_tools import zone_axis_view
+    crystal = bulk("Si", cubic=True)
+    axes = zone_axis_view((1, 1, 1), crystal.cell)
+    atoms = particle()
+    atoms.info["crystal_cell_angstrom"] = crystal.cell.array.tolist()
+    exported = ase.io.read(save_oriented_specimen(request(atoms, axes), tmp_path / "cut.extxyz"))
+    direction = np.array([1, 1, 1]) @ np.reshape(exported.info["crystal_cell_angstrom"], (3, 3))
+    np.testing.assert_allclose(direction / np.linalg.norm(direction), [0, 0, 1], atol=1e-7)

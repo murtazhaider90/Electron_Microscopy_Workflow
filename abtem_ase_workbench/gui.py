@@ -526,7 +526,7 @@ class ABTEMSimulation:
         p.add([_('Accelerating voltage (kV):'), self.voltage])
         self.defocus = ui.SpinBox(-3.0, -100000.0, 100000.0, 1.0,
                                   rounding=2, width=8)
-        p.add([_('Defocus (Å, negative = underfocus):'), self.defocus])
+        p.add([_('Defocus (Å, positive = underfocus):'), self.defocus])
         self.sampling = ui.SpinBox(0.05, 0.005, 2.0, 0.01, rounding=3, width=8)
         p.add([_('Real-space sampling (Å/pixel):'), self.sampling])
         self.dose = ui.SpinBox(50000.0, 1.0, 1.0e9, 1000.0, rounding=0, width=10)
@@ -1114,7 +1114,7 @@ class ABTEMSimulation:
         p.add(ui.Label(_('Terminology'), color='#0055aa'))
         p.add(_('Zone axis [u v w]: crystal direction the beam travels along.'))
         p.add(_('Plane (h k l): a lattice plane; its normal sets the view.'))
-        p.add(_('Defocus: lens focus offset (negative = underfocus).'))
+        p.add(_('Defocus: lens focus offset (positive = underfocus).'))
         p.add(_('Cs: spherical aberration; sampling: Å per pixel.'))
         p.add(ui.Label(_('Citation'), color='#0055aa'))
         p.add(_('abTEM: Madsen & Susi, Open Research Europe (2021).'))

@@ -24,7 +24,7 @@ Earlier images can differ visibly from new ones, most strongly far from focus or
 with a large spherical aberration. Repeat them if you rely on fine detail.
 
 Each result's JSON record gives the value sent to the engine as
-`engine_angular_spread_mrad`. Records without that entry predate the correction.
+`engine_angular_spread_mrad`. TEM records without that entry predate the correction.
 
 ## The orientation you see is the orientation simulated
 
@@ -77,6 +77,20 @@ but it has edges, and its diffraction spots are broadened by its size.
 
 Positive defocus is underfocus: abTEM's `defocus` equals −C10. A single carbon
 atom at 200 kV turns dark at +30 nm and bright at −30 nm *(tested)*.
+
+Defocus is measured from the face of the calculation box where the beam leaves,
+which is abTEM's reference plane, not from the specimen. Finite specimens and
+sheets are centred in their box, so the middle of the specimen is half a box
+height further away. At the middle of the specimen the defocus is therefore
+
+    defocus shown = defocus entered − box height / 2
+
+For example, 5 nm with a 32 Å box is 3.4 nm at the specimen's centre. Adding
+vacuum makes the box taller and shifts the focus, even though the atoms have not
+moved. The window shows the value at the specimen's centre under the defocus
+field, and each result records the distance as
+`preparation.specimen_centre_to_exit_face_angstrom` *(tested)*. To compare
+results from boxes of different height, keep the value at the centre equal.
 
 | Quantity | In the window | Core API (`core.models`) | Older functions (`backend`) |
 | --- | --- | --- | --- |

@@ -96,6 +96,9 @@ class MicroscopePanel(QFrame):
             self._add_field(main, name)
         layout.addLayout(main)
 
+        self.focus_label = role_label(role="muted")
+        self.focus_label.hide()
+        layout.addWidget(self.focus_label)
         self.modified = role_label(role="muted")
         layout.addWidget(self.modified)
         self.cs_note = role_label(role="warning")
@@ -216,10 +219,18 @@ class MicroscopePanel(QFrame):
         self._show_microscope()
         self._changed()
 
+    def show_focus(self, centre_angstrom):
+        """Show defocus at the middle of the specimen (Å), or hide it if unknown."""
+        visible = centre_angstrom is not None and "tem" in self.requested_modes()
+        if visible:
+            self.focus_label.setText(f"{centre_angstrom / 10:+.2f} nm at the middle of the specimen")
+        self.focus_label.setVisible(visible)
+
     def show_pixel_size(self, specimen):
         """Show what the chosen grid means for the current specimen."""
         pixel = estimated_pixel_angstrom(specimen, self.grid_points.value())
-        self.pixel_label.setText(f"About {pixel:.3g} Å per pixel for this specimen" if pixel else "")
+        self.pixel_label.setText(f"About {pixel:.3g} Å per pixel" + (
+            " before tilting" if all(specimen.pbc) else "") if pixel else "")
         self.pixel_label.setVisible(bool(pixel))
 
     # -- presets ------------------------------------------------------------

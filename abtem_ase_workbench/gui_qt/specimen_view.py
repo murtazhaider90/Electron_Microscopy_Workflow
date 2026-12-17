@@ -310,7 +310,10 @@ class SpecimenView(QWidget):
         a = self.model.structure
         if not len(a) or not a.pbc.any() or a.cell.rank != 3:
             return ""
-        uvw, angle = nearest_zone_axis(self.model.view.axes[:, 2], a.cell.array)
+        beam = self.model.view.axes[:, 2]
+        uvw, angle = nearest_zone_axis(beam, a.cell.array)
+        if np.dot(np.asarray(uvw) @ a.cell.array, beam) < 0:  # the search ignores sign
+            uvw = tuple(-i for i in uvw)
         if angle < 0.005:
             return f"Zone axis {miller(uvw)}"
         return f"Near {miller(uvw)}, {angle:.2f}° off"

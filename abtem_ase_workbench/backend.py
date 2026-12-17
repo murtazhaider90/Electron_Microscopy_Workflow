@@ -183,6 +183,9 @@ def _prepare_potential(work, resolution):
             # Current supported slab convention is periodic xy, vacuum z.
             if not np.array_equal(pbc, [True, True, False]) or not np.allclose(cell[:2, 2], 0, atol=1e-8, rtol=0) or not np.allclose(cell[2, :2], 0, atol=1e-8, rtol=0) or cell[2, 2] <= 0:
                 raise ValueError("Periodic slab orientation is not exactly representable: periodic directions must lie in xy and the nonperiodic vacuum vector along z. Use an aligned slab or an explicitly finite specimen.")
+            # A sheet thicker than its vacuum vector would wrap onto itself.
+            if len(work) and np.ptp(work.positions[:, 2]) > cell[2, 2] + 1e-9:
+                raise ValueError("Periodic slab is thicker than its vacuum cell vector. Add vacuum along z before simulation.")
         # allow_transform=False leaves the integer ASE cut unstrained. Test
         # the resulting CELL, not abTEM's optional affine/Euler readout.
         candidate = abtem.orthogonalize_cell(work.copy(), allow_transform=False,
@@ -233,6 +236,10 @@ def _prepare_potential(work, resolution):
         "slice_thickness_angstrom": list(potential.slice_thickness),
         "real_space_grid_shape_xy": list(potential.gpts),
         "real_space_grid_sampling_angstrom": list(potential.sampling),
+        # abTEM images the wave at the exit face of the box, so defocus is
+        # relative to that plane. Recorded so it can be referred to the specimen.
+        "specimen_centre_to_exit_face_angstrom": float(
+            prepared.cell.array[2, 2] - (prepared.positions[:, 2].min() + prepared.positions[:, 2].max()) / 2),
         "geometry_tolerance_angstrom": 1e-8,
         "commensurate_search_max_repetitions": 5 if not finite else None,
     }

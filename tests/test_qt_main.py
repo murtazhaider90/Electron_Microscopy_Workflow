@@ -309,3 +309,17 @@ def test_real_engine_end_to_end(make_window, qtbot, tmp_path):
     qtbot.waitUntil(lambda: not window.jobs_adapter.busy, timeout=120000)
     box, = message_boxes(window)
     assert "cannot be simulated exactly" in box.text()
+
+
+def test_focus_at_specimen_centre_is_shown_for_particles_only(window):
+    window.panel.fields["defocus_angstrom"].setValue(5)
+    height = window.view.snapshot().cell[2, 2]
+    assert f"{5 - height / 20:+.2f} nm" in window.panel.focus_label.text()
+    assert window.panel.focus_label.isVisible()
+    window.panel.mode.setCurrentIndex(window.panel.mode.findData("diffraction"))
+    assert not window.panel.focus_label.isVisible()
+
+
+def test_zone_readout_keeps_its_sign(window):
+    window.view.set_specimen(bulk("GaAs", "zincblende", a=5.653, cubic=True), "GaAs", np.diag([1.0, -1.0, -1.0]))
+    assert window.view.zone_text() == "Zone axis [0 0 -1]"

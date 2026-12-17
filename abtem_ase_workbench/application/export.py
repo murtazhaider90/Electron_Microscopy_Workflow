@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import ase.io
+import numpy as np
 
 from ..backend import apply_view_rotation, save_gray_png
 
@@ -39,6 +40,9 @@ def save_oriented_specimen(request, path):
     atoms = apply_view_rotation(request.specimen.to_atoms(), request.view_axes)
     atoms.info["already_oriented"] = True
     atoms.info.pop("specimen_view_axes", None)
+    lattice = atoms.info.get("crystal_cell_angstrom")  # kept by finite cuts; turn it too
+    if lattice is not None:
+        atoms.info["crystal_cell_angstrom"] = (np.asarray(lattice, float) @ request.view_axes).tolist()
     ase.io.write(str(path), atoms)
     return Path(path)
 

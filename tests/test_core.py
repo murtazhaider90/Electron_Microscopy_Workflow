@@ -262,3 +262,54 @@ def test_unsupported_crystal_tilt_is_explained_and_a_cut_fixes_it():
     assert caught.value.code == "orientation_not_periodic" and "finite" in caught.value.action
     result = api.run_simulation(request(cut_finite_specimen(crystal, TILT, 12, 12, 12), numerics=numerics))
     np.testing.assert_array_equal(np.array(result.metadata["ase_view_axes"]), TILT)
+
+
+@pytest.mark.slow
+def test_focus_at_specimen_centre_is_what_the_image_depends_on():
+    """Same centre focus in boxes of different height gives the same atom image."""
+    atom = Atoms("Au", positions=[[0, 0, 0]])
+
+    def image(height, defocus):
+        atoms = atom.copy()
+        atoms.set_cell([12, 12, height])
+        atoms.center()
+        req = request(atoms, np.eye(3), microscope=MicroscopeSettings(200, defocus),
+                      numerics=NumericalSettings(128), tem=TemSettings(dose_per_angstrom2=1e12))
+        result = api.run_simulation(req)
+        recorded = result.metadata["preparation"]["specimen_centre_to_exit_face_angstrom"]
+        assert defocus - recorded == pytest.approx(api.focus_at_specimen_centre(req))
+        return api.focus_at_specimen_centre(req), result.image
+
+    focus, reference = image(20, 60)
+    same_focus, compensated = image(60, 80)
+    assert same_focus == pytest.approx(focus) == pytest.approx(50)
+    np.testing.assert_allclose(compensated, reference, atol=0.01)
+    assert np.abs(image(60, 60)[1] - reference).max() > 0.1  # the trap this explains
+
+
+def test_focus_at_centre_is_not_guessed_for_crystals():
+    assert api.focus_at_specimen_centre(request(bulk("Si", cubic=True), np.eye(3))) is None
+
+
+@pytest.mark.slow
+def test_sheet_thicker_than_its_cell_is_blocked():
+    from ase.build import fcc111
+    from abtem_ase_workbench import backend
+    slab = fcc111("Au", (1, 1, 8), vacuum=8)
+    slab.set_pbc([True, True, False])
+    cell = slab.cell.array.copy()
+    cell[2] = [0, 0, 8]
+    thin = slab.copy()
+    thin.set_cell(cell)
+    assert "slab_box_too_thin" in [e.code for e in api.validate_request(request(thin, np.eye(3))).errors]
+    with pytest.raises(ValueError, match="thicker than its vacuum"):
+        backend.simulate_tem_from_atoms(thin, view_axes=np.eye(3), wave_resolution=32, image_size=32)
+    assert api.validate_request(request(slab, np.eye(3))).ok
+
+
+def test_cut_accepts_unwrapped_atoms():
+    crystal = bulk("NaCl", "rocksalt", a=5.64, cubic=True)
+    far = crystal.copy()
+    far.positions[3] += 20 * far.cell.array[0]
+    assert len(cut_finite_specimen(far, np.eye(3), 12, 12, 12)) == len(cut_finite_specimen(crystal, np.eye(3), 12, 12, 12))
+    assert far.positions[3, 0] > 100  # the caller's atoms are untouched

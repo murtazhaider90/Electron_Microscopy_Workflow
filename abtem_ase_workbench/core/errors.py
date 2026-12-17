@@ -31,6 +31,9 @@ _TRANSLATIONS = (
      "A repeating 2D sheet cannot be tilted out of plane.",
      "Return to the plan view (zone axis 0 0 1), or cut a finite specimen, "
      "which can be tilted freely."),
+    ("thicker than its vacuum", "slab_box_too_thin",
+     "This sheet is thicker than its cell, so it would overlap itself.",
+     "Add vacuum along the c axis."),
     ("exceeds its calculation box", "box_too_small",
      "The specimen sticks out of its calculation box at this angle.",
      "Use “Fit box for any tilt” to enlarge the box."),
