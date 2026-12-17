@@ -36,6 +36,7 @@ Image display: matplotlib embedded in a Tk widget via FigureCanvasTkAgg -- no
 """
 
 import os
+from dataclasses import replace
 
 import numpy as np
 
@@ -161,6 +162,11 @@ class ABTEMSimulation:
         self._treatment = None  # how the last specimen was prepared
         self._last_axes = None            # last axes we observed/set (mouse detect)
         self._last_beam = None            # last beam dir used for zone readout
+        self._last_cell = None            # ... and the cell it was read in
+        self._field_text = {}             # X/Y/Z text that matches the view
+        self._slider_set = {}             # slider values set by the program
+        self._source_atoms = None         # structure the provenance is about
+        self._miller_cell = None          # cell that the Miller indices refer to
         self._triples_cache = None        # cached reduced [uvw] list
         self._triples_cache_n = None
 
@@ -351,7 +357,7 @@ class ABTEMSimulation:
         for f in (self.rx, self.ry, self.rz):
             try:
                 f.widget.bind('<FocusOut>',
-                              lambda event: self._on_field_changed())
+                              self._apply_typed_angles)
             except Exception:
                 pass
 
@@ -666,10 +672,9 @@ class ABTEMSimulation:
         # Register before .set so the command callback can find the entry.
         self._sliders[key] = (scale, val, field, fmt)
         try:
-            scale.set(float(field.value))
+            self._set_slider(key)
         except Exception:
             scale.set(frm)
-        val.configure(text=fmt.format(float(scale.get())))
         scale.pack(side='left', padx=4)
         val.pack(side='left')
 
@@ -867,6 +872,7 @@ class ABTEMSimulation:
             self.structure_formula = entry.formula
             self.structure_name = entry.name
             self.structure_metadata = dict(entry.metadata or {})
+            self._source_atoms = self.gui.atoms
         self.structure_pbc = self.gui.atoms.pbc.tolist()
         self.status.text = _('Loaded {} into ASE GUI ({} atoms).').format(
             entry.formula if entry else self.gui.atoms.get_chemical_formula(),
@@ -877,7 +883,7 @@ class ABTEMSimulation:
         if atoms is None or len(atoms) == 0:
             ui.error(_('No structure'), _('Load a structure first.'))
             return
-        a = atoms.copy()
+        a = self._shown_atoms()
         try:
             a.set_pbc(list(pbc))
             if center_z:
@@ -886,11 +892,7 @@ class ABTEMSimulation:
             ui.error(_('Could not update cell'), str(err))
             return
         try:
-            self.gui.new_atoms(a)
-            try:
-                self.gui.clear_history()
-            except Exception:
-                pass
+            self._replace_shown_atoms(a)
         except Exception as err:
             ui.error(_('Could not apply'), str(err))
             return
@@ -935,7 +937,8 @@ class ABTEMSimulation:
             self.status.text = _('Repeat (1,1,1) — nothing to do.')
             return
         try:
-            self._load_structure_into_gui(atoms.copy() * (nx, ny, nz))
+            self._replace_shown_atoms(self._shown_atoms() * (nx, ny, nz))
+            self.structure_pbc = self.gui.atoms.pbc.tolist()
             self.status.text = _('Built {}×{}×{} supercell ({} atoms).').format(
                 nx, ny, nz, len(self.gui.atoms))
         except Exception as err:
@@ -1074,8 +1077,9 @@ class ABTEMSimulation:
     def _build_repro_script(self):
         """Delegate to :func:`abtem_ase_workbench.export.build_repro_script`
         with the current GUI field values."""
+        self._apply_typed_angles()
         g = lambda w, d=0.0: (float(w.value) if w is not None else d)
-        return _build_repro_script_fn(dict(
+        script = _build_repro_script_fn(dict(
             rot=(g(self.rx), g(self.ry), g(self.rz)),
             view_axes=self._current_view_axes().tolist(),
             rc=None, defocus_reference='specimen_centre',
@@ -1091,6 +1095,13 @@ class ABTEMSimulation:
             ast=g(self.astigmatism), asta=g(self.astigmatism_angle),
             coma=g(self.coma), comaa=g(self.coma_angle),
             fs=g(self.focal_spread), angs=g(self.angular_spread)))
+        repeat = tuple(int(n) for n in self.gui.images.repeat)
+        if repeat != (1, 1, 1):  # the file holds one cell, the view shows more
+            marker = '# atoms = ase.io.read("your_structure.cif")\n'
+            assert marker in script
+            script = script.replace(
+                marker, marker + 'atoms = atoms.repeat({})\n'.format(repeat))
+        return script
 
     # ------------------------------------------------------ Help / About
     def _build_help_tab(self, p):
@@ -1198,12 +1209,19 @@ class ABTEMSimulation:
                 specimen, _axes = self._viewed_specimen()
             except Exception as err:
                 return [str(err)], []
-        return _validate_run(
+        hard, soft = _validate_run(
             specimen, kind=kind, have_abtem=HAVE_ABTEM,
             rotate_cell_effective=None,
             image_size=isz, wave_resolution=wres, sampling=samp,
             sweep_total=sweep_total,
         )
+        if kind != 'diffraction' and 0 < isz < wres:
+            soft.append(_('The image will show only the lower left {:.0f} % of '
+                          'the width and height, so the specimen may be cut '
+                          'off. To see all of it, set the output image size to '
+                          'the wavefunction resolution ({}).').format(
+                              100 * isz / wres, wres))
+        return hard, soft
 
     def _passes_validation(self, kind):
         hard, soft = self._validate_before(kind)
@@ -1229,7 +1247,17 @@ class ABTEMSimulation:
         """
         if not getattr(self.win, 'exists', False):
             return  # window closed -> stop the loop
+        self._refresh_view_readout()
         try:
+            self.win.win.after(self.VIEW_POLL_MS, self._update_view_readout)
+        except Exception:
+            pass
+
+    def _refresh_view_readout(self):
+        """One readout update. Also called before a run, so that the metadata
+        describe the view simulated and not the one 150 ms ago."""
+        try:
+            self._drop_outdated_provenance()
             axes = np.asarray(self.gui.axes, dtype=float)
             x, y, z = irotate(axes)
             self._last_view_angles = (x, y, z)
@@ -1260,10 +1288,20 @@ class ABTEMSimulation:
             self._update_structure_summary()
         except Exception:
             pass  # never let a transient error kill the loop
-        try:
-            self.win.win.after(self.VIEW_POLL_MS, self._update_view_readout)
-        except Exception:
-            pass
+
+    def _drop_outdated_provenance(self):
+        """Forget database source and Miller indices of a replaced structure."""
+        atoms = self.gui.atoms
+        if self._source_atoms is not None and atoms is not self._source_atoms:
+            self._source_atoms = None
+            self.structure_source = self.structure_database_id = None
+            self.structure_formula = self.structure_name = None
+            self.structure_metadata = {}
+        if (self._miller_cell is not None
+                and not np.array_equal(atoms.cell.array, self._miller_cell)):
+            self._miller_cell = None
+            self.orientation_source = 'mouse_view'
+            self.zone_axis_uvw = self.plane_hkl = None
 
     def _current_focus_widget(self):
         try:
@@ -1275,13 +1313,13 @@ class ABTEMSimulation:
         """Write the view angles into the X/Y/Z fields, guarded & focus-aware.
 
         The guard flag stops any field callback fired during this write from
-        looping back to the view. We also skip a field the user is currently
-        editing (has keyboard focus) so we never clobber mid-typing, and only
+        looping back to the view. We also skip the fields while the user is
+        typing in one, so we never clobber an unfinished number, and only
         rewrite a field whose value actually changed (avoids flicker).
         """
         focused = self._current_focus_widget()
         fields = ((self.rx, x), (self.ry, y), (self.rz, z))
-        if any(f.widget is focused for f, _ in fields):
+        if any(f.widget is focused and self._is_edited(f) for f, _ in fields):
             return
         self._syncing_from_view = True
         try:
@@ -1293,8 +1331,24 @@ class ABTEMSimulation:
                     cur = None
                 if cur is None or abs(cur - val) > 1e-4:
                     f.value = val
+                self._field_text[f] = f.widget.get()
         finally:
             self._syncing_from_view = False
+
+    def _is_edited(self, field):
+        """Whether the user typed in an angle field and has not applied it."""
+        return (field in self._field_text
+                and field.widget.get() != self._field_text[field])
+
+    def _apply_typed_angles(self, *args):
+        """Apply typed angles, if there are any.
+
+        Leaving a field or pressing Run must not touch an unedited view: the
+        fields are rounded, and rounding alone moves the view off an exact zone
+        axis, where a crystal can no longer be simulated as repeating.
+        """
+        if any(self._is_edited(f) for f in (self.rx, self.ry, self.rz)):
+            self._on_field_changed()
 
     @staticmethod
     def _format_matrix(a):
@@ -1316,8 +1370,7 @@ class ABTEMSimulation:
         except Exception:
             axes = None
         try:
-            angles = [float(self.rx.value), float(self.ry.value),
-                      float(self.rz.value)]
+            angles = [round(float(a), 3) for a in irotate(self.gui.axes)]
         except Exception:
             angles = None
         return {
@@ -1350,6 +1403,29 @@ class ABTEMSimulation:
         return np.array(axes, dtype=float, copy=True)
 
     # ----------------------------------------------------------------- slots
+    def _shown_atoms(self):
+        """A copy of the atoms on screen, with the cell that they really fill.
+
+        View > Repeat copies the atoms but leaves ``gui.atoms.cell`` at one
+        cell, with the factor in ``gui.images.repeat``. Read literally, the
+        copies would be folded back on top of each other.
+        """
+        atoms = self.gui.atoms.copy()
+        atoms.set_cell(atoms.cell.array * np.reshape(self.gui.images.repeat, (3, 1)))
+        return atoms
+
+    def _replace_shown_atoms(self, atoms):
+        """Show ``atoms``, made from :meth:`_shown_atoms`, in ASE.
+
+        ASE applies View > Repeat to new atoms, and these contain it already.
+        """
+        same_source = self.gui.atoms is self._source_atoms
+        self.gui.images.repeat_images([1, 1, 1])
+        self.gui.new_atoms(atoms)
+        self.gui.clear_history()
+        if same_source and self._source_atoms is not None:
+            self._source_atoms = self.gui.atoms
+
     def _viewed_specimen(self):
         """The structure as shown now, ready to simulate with the view matrix.
 
@@ -1357,10 +1433,22 @@ class ABTEMSimulation:
         see the same specimen. ``self.gui.atoms`` is never modified.
         Returns ``(atoms, view_axes)``; the treatment is kept for the metadata.
         """
+        self._apply_typed_angles()
+        self._refresh_view_readout()
         axes = self._current_view_axes()
         treat = {'finite': 'isolated'}.get(self.rot_mode.value,
                                            self.rot_mode.value)
-        atoms, self._treatment = as_viewed(self.gui.atoms, axes, treat)
+        atoms, self._treatment = as_viewed(self._shown_atoms(), axes, treat)
+        notes = [self._treatment.note]
+        hidden = np.sum(~self.gui.images.visible[:len(self.gui.atoms)])
+        if hidden:
+            notes.append(_('{} hidden atoms are included.').format(hidden))
+        occupancy = atoms.info.get('occupancy') or {}
+        if any(value < 0.9999 for site in occupancy.values()
+               for value in site.values()):
+            notes.append(_('Partly occupied sites were simulated as full, with '
+                           'the element in the atom list.'))
+        self._treatment = replace(self._treatment, note=' '.join(notes))
         return atoms, axes
 
     def _on_field_changed(self, *args):
@@ -1382,6 +1470,8 @@ class ABTEMSimulation:
         try:
             self.gui.axes = rotate('{}x,{}y,{}z'.format(x, y, z))
             self.gui.draw()
+            for f in (self.rx, self.ry, self.rz):
+                self._field_text[f] = f.widget.get()
             # Provenance: this view change came from manual angle entry.
             self.orientation_source = 'manual_angles'
             self.zone_axis_uvw = None
@@ -1453,6 +1543,7 @@ class ABTEMSimulation:
             return
         self.orientation_source = 'zone_axis'
         self.zone_axis_uvw = [u, v, w]
+        self._miller_cell = np.array(cell)
         self.plane_hkl = None
         self.status.text = _('View set to zone axis '
                              '[{:g} {:g} {:g}].').format(u, v, w)
@@ -1482,6 +1573,7 @@ class ABTEMSimulation:
             return
         self.orientation_source = 'plane_normal'
         self.plane_hkl = [h, k, l]
+        self._miller_cell = np.array(cell)
         self.zone_axis_uvw = None
         self.status.text = _('View set normal to plane '
                              '({:g} {:g} {:g}).').format(h, k, l)
@@ -1527,10 +1619,12 @@ class ABTEMSimulation:
         # Recompute only when the beam moved or the max index changed.
         if (self._last_beam is not None
                 and np.allclose(beam, self._last_beam, atol=1e-4)
+                and np.array_equal(self._last_cell, self.gui.atoms.cell.array)
                 and self._triples_cache_n == maxidx):
             return
         self._last_beam = np.array(beam)
         atoms = self.gui.atoms
+        self._last_cell = np.array(atoms.cell.array)
         if atoms is None or len(atoms) == 0:
             self.lbl_zone.text = _('Approx zone axis:  (load a structure)')
             return
@@ -1635,6 +1729,10 @@ class ABTEMSimulation:
             bits.append(self._treatment.note)
         if out:
             bits.append(_('saved {}').format(meta.get('output_image')))
+            step = meta['actual_sampling_angstrom']
+            if not np.isclose(*step, rtol=1e-3):
+                bits.append(_('(PNG pixels are {:.3f} × {:.3f} Å, so other '
+                              'programs show it stretched)').format(*step))
             if want_meta and meta.get('metadata_file'):
                 bits.append(meta['metadata_file'])
         ignored = meta.get('ctf_unsupported_ignored') or {}
@@ -1755,6 +1853,11 @@ class ABTEMSimulation:
             v = float(scale.get())
         except Exception:
             return
+        # Tk reports programmatic changes too, and only later, when idle. Writing
+        # those back would replace field values outside the slider's range.
+        if v == self._slider_set.get(key):
+            return
+        self._slider_set.pop(key, None)
         val.configure(text=fmt.format(v))       # immediate value label
         if self._syncing_sliders:
             return                               # programmatic set: no side effects
@@ -1788,13 +1891,21 @@ class ABTEMSimulation:
         try:
             for _key, (scale, val, field, fmt) in self._sliders.items():
                 try:
-                    v = float(field.value)
-                    scale.set(v)
-                    val.configure(text=fmt.format(v))
+                    self._set_slider(_key)
                 except Exception:
                     pass
         finally:
             self._syncing_sliders = False
+
+    def _set_slider(self, key):
+        """Show the linked field's value without changing the field."""
+        scale, val, field, fmt = self._sliders[key]
+        v = float(field.value)
+        scale.configure(from_=min(v, float(scale.cget('from'))),
+                        to=max(v, float(scale.cget('to'))))
+        scale.set(v)
+        self._slider_set[key] = float(scale.get())
+        val.configure(text=fmt.format(v))
 
     def _on_tab_changed(self, *args):
         try:
@@ -1898,7 +2009,7 @@ class ABTEMSimulation:
     def _bench_row(self, fname, meta):
         """One index row from a returned metadata dict."""
         ctf = meta.get('ctf_parameters', {}) or {}
-        xyz = (meta.get('ase_view_angles_display_xyz')
+        xyz = ((meta.get('user_metadata') or {}).get('ase_view_angles_display_xyz')
                or meta.get('xyz_rotation') or [None, None, None])
         return {
             'filename': fname,

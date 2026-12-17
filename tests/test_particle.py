@@ -134,3 +134,16 @@ def test_impossible_input_is_explained(change):
     change(atoms)
     with pytest.raises(ValueError, match="atoms|positions"):
         as_viewed(atoms, np.eye(3))
+
+
+@pytest.mark.parametrize("turn", [
+    lambda a: backend.apply_view_rotation(a, VIEWS[2]),
+    lambda a: backend.apply_xyz_rotation(a, 31, -17, 63)])
+def test_fixed_atoms_turn_with_the_rest(turn):
+    """Relaxed structures often carry FixAtoms; it used to hold atoms in place."""
+    from ase.constraints import FixAtoms
+    free = boxed(10, False)
+    fixed = free.copy()
+    fixed.set_constraint(FixAtoms(indices=range(len(free) // 2)))
+    np.testing.assert_allclose(turn(fixed).positions, turn(free).positions, atol=1e-10)
+    assert len(fixed.constraints) == 1

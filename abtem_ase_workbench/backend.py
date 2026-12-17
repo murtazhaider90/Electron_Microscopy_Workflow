@@ -412,7 +412,9 @@ def apply_view_rotation(atoms, view_axes, recenter=True, rotate_cell=None):
     # ASE uses row-vector coordinates and displays X @ axes.  Keep exactly
     # that convention here so the transformed structure is the ASE view made
     # physical under abTEM's fixed +z beam.
-    work.set_positions(np.asarray(work.get_positions(), dtype=float) @ axes)
+    # Constraints (fixed atoms) are for relaxation and must not stop the rotation.
+    work.set_positions(np.asarray(work.get_positions(), dtype=float) @ axes,
+                       apply_constraint=False)
 
     if rotate_cell:
         work.set_cell(np.asarray(original_cell.array, dtype=float) @ axes,

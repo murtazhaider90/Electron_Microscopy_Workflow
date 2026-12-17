@@ -112,8 +112,14 @@ def as_viewed(atoms, view_axes, treat="auto", vacuum=VACUUM):
         raise ValueError("There are no atoms to simulate.")
     if not np.all(np.isfinite(atoms.positions)) or not np.all(np.isfinite(atoms.cell.array)):
         raise ValueError("Some atom positions or cell vectors are not valid numbers.")
+    if np.any(atoms.numbers == 0):
+        raise ValueError(f"{np.sum(atoms.numbers == 0)} atoms have no element (symbol X). "
+                         "Give them an element or delete them.")
     axes = backend._validated_view_axes(view_axes)
     work, notes, joined = atoms.copy(), [], False
+    # ASE constraints (fixed atoms) block set_positions, so part or all of the
+    # specimen would stay unrotated. They have no meaning for an image.
+    work.set_constraint()
     if treat == "periodic":
         return work, Treatment("periodic" if work.pbc.any() else "isolated")
 
@@ -139,4 +145,10 @@ def as_viewed(atoms, view_axes, treat="auto", vacuum=VACUUM):
         work = fit_tilt_safe_box(work, vacuum)
         side = work.cell.lengths()[0]
         notes.append(f"Placed in a {side:.1f} Å empty box that fits every angle.")
+    elif not np.isclose(work.cell[0, 0], work.cell[1, 1], rtol=1e-9):
+        # Pixels are only square in a square box. Without this, the saved PNG
+        # would be stretched and show wrong angles. Only vacuum is added.
+        side = work.cell.lengths()[:2].max()
+        work.set_cell([side, side, work.cell[2, 2]])
+        notes.append(f"Empty box widened to {side:.1f} × {side:.1f} Å, so that pixels are square.")
     return work, Treatment("isolated", " ".join(notes), joined, boxed)
