@@ -43,9 +43,14 @@ def preset_settings(preset_id):
     """Bundled preset as :class:`MicroscopeSettings` (values unchanged, units converted)."""
     values = INSTRUMENT_PRESETS[preset_id]
     return MicroscopeSettings(
-        voltage_kv=values["voltage"], cs_angstrom=values["cs"],
+        voltage_kv=values["voltage"], defocus_angstrom=values.get("defocus", 0.0), cs_angstrom=values["cs"],
         focal_spread_angstrom=values["focal_spread"],
         angular_spread_mrad=round(values["angular_spread"] * 1e3, 12), preset_id=preset_id)
+
+
+def preset_defocus(preset_id):
+    """Matching defocus [Å] of a preset with an uncorrected lens, else ``None``."""
+    return INSTRUMENT_PRESETS[preset_id].get("defocus")
 
 
 def preset_choices():
@@ -62,19 +67,6 @@ def estimated_pixel_angstrom(specimen, grid_points):
     """Nominal pixel size for a finite or axis-aligned specimen, or ``None``."""
     extent = float(np.max(box_extent(specimen)[:2])) if len(specimen) else 0.0
     return extent / grid_points if extent > 0 else None
-
-
-def focus_at_specimen_centre(request):
-    """Defocus [Å] referred to the middle of the specimen, or ``None`` if unknown.
-
-    The engine measures defocus from the exit face of the calculation box. Finite
-    specimens and sheets are centred in the box, so the middle of the specimen
-    lies half a box height before that face. For crystals the simulated cell is
-    only known after the run; see ``specimen_centre_to_exit_face_angstrom``.
-    """
-    if not len(request.specimen) or request.specimen.boundary_kind not in ("finite", "2d_periodic"):
-        return None
-    return request.microscope.defocus_angstrom - float(abs(request.specimen.cell[2, 2])) / 2
 
 
 def validate_request(request):

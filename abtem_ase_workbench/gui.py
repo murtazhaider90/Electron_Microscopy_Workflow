@@ -43,6 +43,8 @@ import ase.gui.ui as ui
 from ase.gui.i18n import _
 from ase.utils import irotate, rotate
 
+from abtem_ase_workbench.particle import as_viewed
+
 # Tolerant backend import: works whether the backend lives inside the ase.gui
 # package (fork) or sits on sys.path next to a user script.
 # Backend / database: prefer the package module, fall back to top-level
@@ -156,6 +158,7 @@ class ABTEMSimulation:
         self.plane_hkl = None
         self.nearest_zone_axis = None
         self.nearest_zone_axis_error_deg = None
+        self._treatment = None  # how the last specimen was prepared
         self._last_axes = None            # last axes we observed/set (mouse detect)
         self._last_beam = None            # last beam dir used for zone readout
         self._triples_cache = None        # cached reduced [uvw] list
@@ -325,18 +328,13 @@ class ABTEMSimulation:
         p.add(ui.Label(_('Rotation angles (applied order X → Y → Z)'),
                        color='#0055aa'))
         p.add(_('Editing a field rotates the ASE view in the same window.'))
-        p.add(_('Rotation cell mode (how the simulation box is treated):'))
+        p.add(_('Treat the specimen as:'))
         self.rot_mode = ui.RadioButtons(
-            [_('Auto (follow periodic boundary conditions)'),
-             _('Finite particle: rotate atoms only (keep box fixed)'),
-             _('Periodic crystal: rotate atoms + cell together')],
+            [_('Auto (recommended): any particle at any angle'),
+             _('Exactly the atoms shown, without neighbours'),
+             _('Repeating crystal only: refuse inexact angles')],
             values=['auto', 'finite', 'periodic'], vertical=True)
-        try:
-            is_periodic = bool(np.any(self.gui.atoms.pbc)) \
-                if self.gui.atoms is not None else False
-        except Exception:
-            is_periodic = False
-        self.rot_mode.value = 'periodic' if is_periodic else 'finite'
+        self.rot_mode.value = 'auto'
         p.add(self.rot_mode)
 
         # SpinBox `callback` fires on arrow-clicks and on Enter; <FocusOut>
@@ -513,7 +511,7 @@ class ABTEMSimulation:
                 'typical instrument, then adjust as needed.'))
         self.preset_box = ui.ComboBox(
             [_('— choose a preset —'),
-             _('Low-voltage TEM (80 kV)'),
+             _('Low-voltage 80 kV (Cs-corrected)'),
              _('HRTEM 200 kV (Cs-corrected)'),
              _('HRTEM 300 kV (Cs-corrected)'),
              _('Conventional 300 kV')],
@@ -524,9 +522,10 @@ class ABTEMSimulation:
         p.add(ui.Label(_('Beam & detector'), color='#0055aa'))
         self.voltage = ui.SpinBox(80.0, 10.0, 1000.0, 10.0, rounding=1, width=8)
         p.add([_('Accelerating voltage (kV):'), self.voltage])
-        self.defocus = ui.SpinBox(-3.0, -100000.0, 100000.0, 1.0,
+        # 5 nm underfocus: visible phase contrast with a corrected lens.
+        self.defocus = ui.SpinBox(50.0, -100000.0, 100000.0, 1.0,
                                   rounding=2, width=8)
-        p.add([_('Defocus (Å, positive = underfocus):'), self.defocus])
+        p.add([_('Defocus at the middle of the specimen (Å, positive = underfocus):'), self.defocus])
         self.sampling = ui.SpinBox(0.05, 0.005, 2.0, 0.01, rounding=3, width=8)
         p.add([_('Real-space sampling (Å/pixel):'), self.sampling])
         self.dose = ui.SpinBox(50000.0, 1.0, 1.0e9, 1000.0, rounding=0, width=10)
@@ -953,6 +952,8 @@ class ABTEMSimulation:
         self.cs.value = pre['cs']
         self.focal_spread.value = pre['focal_spread']
         self.angular_spread.value = pre['angular_spread']
+        if 'defocus' in pre:  # uncorrected lenses need their matching focus
+            self.defocus.value = pre['defocus']
         self.status.text = _('Applied preset: {} kV.').format(pre['voltage'])
 
     def _on_mp_disabled(self):
@@ -1044,9 +1045,7 @@ class ABTEMSimulation:
                 filetypes=[('Extended XYZ', '*.extxyz'), ('All files', '*')])
             if not path:
                 return
-            oriented = apply_view_rotation(
-                atoms, self._current_view_axes(),
-                rotate_cell=self._rotate_cell_choice())
+            oriented = apply_view_rotation(*self._viewed_specimen())
             from ase.io import write
             write(path, oriented)
             self._record_output(path, 'structure')
@@ -1079,7 +1078,9 @@ class ABTEMSimulation:
         return _build_repro_script_fn(dict(
             rot=(g(self.rx), g(self.ry), g(self.rz)),
             view_axes=self._current_view_axes().tolist(),
-            rc=self._rotate_cell_choice(),
+            rc=None, defocus_reference='specimen_centre',
+            treat={'finite': 'isolated'}.get(self.rot_mode.value,
+                                             self.rot_mode.value),
             volt=g(self.voltage) * 1e3,
             defocus=g(self.defocus),
             sampling=g(self.sampling),
@@ -1191,9 +1192,15 @@ class ABTEMSimulation:
             samp = float(self.sampling.value)
         except Exception:
             samp = 0.0
+        specimen = self.gui.atoms
+        if specimen is not None and len(specimen):
+            try:
+                specimen, _axes = self._viewed_specimen()
+            except Exception as err:
+                return [str(err)], []
         return _validate_run(
-            self.gui.atoms, kind=kind, have_abtem=HAVE_ABTEM,
-            rotate_cell_effective=self._rotate_cell_choice(),
+            specimen, kind=kind, have_abtem=HAVE_ABTEM,
+            rotate_cell_effective=None,
             image_size=isz, wave_resolution=wres, sampling=samp,
             sweep_total=sweep_total,
         )
@@ -1327,6 +1334,8 @@ class ABTEMSimulation:
             'structure_name': self.structure_name,
             'structure_pbc': pbc,
             'structure_metadata': self.structure_metadata or {},
+            'specimen_treatment': (self._treatment.to_dict()
+                                   if self._treatment else None),
         }
 
     def _current_view_axes(self):
@@ -1341,14 +1350,18 @@ class ABTEMSimulation:
         return np.array(axes, dtype=float, copy=True)
 
     # ----------------------------------------------------------------- slots
-    def _rotate_cell_choice(self):
-        """Map the selected mode to a rotate_cell value for the backend.
+    def _viewed_specimen(self):
+        """The structure as shown now, ready to simulate with the view matrix.
 
-        'auto' -> None (backend resolves from pbc), 'finite' -> False,
-        'periodic' -> True. Used by BOTH preview and Run so they agree.
+        Every run, preview, sweep and export goes through here, so they all
+        see the same specimen. ``self.gui.atoms`` is never modified.
+        Returns ``(atoms, view_axes)``; the treatment is kept for the metadata.
         """
-        return {'auto': None, 'finite': False, 'periodic': True}[
-            self.rot_mode.value]
+        axes = self._current_view_axes()
+        treat = {'finite': 'isolated'}.get(self.rot_mode.value,
+                                           self.rot_mode.value)
+        atoms, self._treatment = as_viewed(self.gui.atoms, axes, treat)
+        return atoms, axes
 
     def _on_field_changed(self, *args):
         """B. User edited an X/Y/Z field -> rotate the CURRENT ASE GUI view.
@@ -1561,9 +1574,7 @@ class ABTEMSimulation:
         """Run TEM from the exact current ASE view on a copy of gui.atoms."""
         if not self._passes_validation('image'):
             return
-        atoms = self.gui.atoms
 
-        atoms_copy = atoms.copy()   # safe copy of the currently edited structure
         out = self.out_path.value.strip() or None
         want_meta = bool(self.save_meta.value)
 
@@ -1574,11 +1585,12 @@ class ABTEMSimulation:
             pass
 
         try:
+            specimen, axes = self._viewed_specimen()
             img, meta = simulate_tem_from_atoms(
-                atoms_copy,
+                specimen,
                 output_file=out if want_meta else None,
-                view_axes=self._current_view_axes(),
-                rotate_cell=self._rotate_cell_choice(),
+                view_axes=axes,
+                defocus_reference='specimen_centre',
                 voltage=float(self.voltage.value) * 1e3,   # kV -> V
                 defocus=float(self.defocus.value),
                 sampling=float(self.sampling.value),
@@ -1608,7 +1620,7 @@ class ABTEMSimulation:
             ui.error(_('TEM simulation failed'), str(err))
             return
 
-        self._show_image_in_tab(img)
+        self._show_image_in_tab(img, meta)
         self._last_meta = meta
         if out:
             self._record_output(out, 'image')
@@ -1619,8 +1631,8 @@ class ABTEMSimulation:
         if meta.get('rotation_applied') and meta.get('xyz_rotation'):
             bits.append(_('rot (X,Y,Z)=({:.2f},{:.2f},{:.2f})°').format(
                 *meta['xyz_rotation']))
-        bits.append(_('mode={} (rotate_cell={})').format(
-            meta.get('rotation_mode'), meta.get('rotate_cell')))
+        if self._treatment is not None:
+            bits.append(self._treatment.note)
         if out:
             bits.append(_('saved {}').format(meta.get('output_image')))
             if want_meta and meta.get('metadata_file'):
@@ -1630,10 +1642,20 @@ class ABTEMSimulation:
             bits.append(_('ignored: {}').format(', '.join(ignored)))
         self.status.text = '  '.join(bits)
 
-    def _show_image_in_tab(self, img):
+    @staticmethod
+    def _image_extent(img, meta):
+        """Physical size of the image, so unequal box sides are not distorted."""
+        step = ((meta or {}).get('actual_sampling_angstrom')
+                or (meta or {}).get('reciprocal_sampling_inverse_angstrom'))
+        if not step:
+            return None
+        rows, columns = np.shape(img)[:2]
+        return (0, columns * step[0], 0, rows * step[1])
+
+    def _show_image_in_tab(self, img, meta=None):
         """Draw a TEM image into the TEM/HRTEM tab's embedded canvas."""
         if self._image_canvas is None:
-            self._show_image(img, {'output_image': None})
+            self._show_image(img, meta or {'output_image': None})
             return
         try:
             if self._notebook is not None and self._image_tab is not None:
@@ -1642,7 +1664,8 @@ class ABTEMSimulation:
             pass
         self._image_ax.clear()
         self._image_ax.imshow(img, cmap='gray', vmin=0.0, vmax=1.0,
-                              origin='upper')
+                              origin='upper',
+                              extent=self._image_extent(img, meta))
         self._image_ax.set_xticks([])
         self._image_ax.set_yticks([])
         self._image_ax.set_title(_('TEM / HRTEM image'), fontsize=9)
@@ -1667,7 +1690,6 @@ class ABTEMSimulation:
         """Compute a diffraction pattern from the current oriented structure."""
         if not self._passes_validation('diffraction'):
             return
-        atoms = self.gui.atoms
         try:
             if self._notebook is not None and self._diff_tab is not None:
                 self._notebook.select(self._diff_tab)
@@ -1682,10 +1704,10 @@ class ABTEMSimulation:
         self.status.text = _('Running diffraction…')
         self._pump_events()
         try:
+            specimen, axes = self._viewed_specimen()
             img, meta = simulate_diffraction_from_atoms(
-                atoms.copy(), output_file=out,
-                view_axes=self._current_view_axes(),
-                rotate_cell=self._rotate_cell_choice(),
+                specimen, output_file=out,
+                view_axes=axes,
                 voltage=float(self.voltage.value) * 1e3,
                 sampling=float(self.sampling.value),
                 wave_resolution=int(self.wave_res.value),
@@ -1698,22 +1720,24 @@ class ABTEMSimulation:
             self.status.text = _('Diffraction failed.')
             ui.error(_('Diffraction failed'), str(err))
             return
-        self._show_diffraction(img)
+        self._show_diffraction(img, meta)
         self._last_meta = meta
         if out:
             self._record_output(out, 'diffraction')
         bits = [_('Diffraction done.'),
-                _('{}×{} px').format(img.shape[0], img.shape[1])]
+                _('{}×{} px').format(img.shape[0], img.shape[1]),
+                self._treatment.note]
         if out:
             bits.append(_('saved {}').format(meta.get('output_image')))
         self.status.text = '  '.join(bits)
 
-    def _show_diffraction(self, img):
+    def _show_diffraction(self, img, meta=None):
         if self._diff_canvas is None:
             self._show_image(img, {'output_image': None})
             return
         self._diff_ax.clear()
-        self._diff_ax.imshow(img, cmap='inferno', origin='upper')
+        self._diff_ax.imshow(img, cmap='inferno', origin='upper',
+                             extent=self._image_extent(img, meta))
         self._diff_ax.set_xticks([])
         self._diff_ax.set_yticks([])
         self._diff_ax.set_title(_('diffraction'), fontsize=9)
@@ -1805,11 +1829,12 @@ class ABTEMSimulation:
         self.status.text = _('Rendering preview…')
         self._pump_events()
         try:
+            specimen, axes = self._viewed_specimen()
             img, _meta = simulate_tem_from_atoms(
-                atoms.copy(),
+                specimen,
                 output_file=None,
-                view_axes=self._current_view_axes(),
-                rotate_cell=self._rotate_cell_choice(),
+                view_axes=axes,
+                defocus_reference='specimen_centre',
                 voltage=float(self.voltage.value) * 1e3,
                 defocus=float(self.defocus.value),
                 sampling=float(self.sampling.value),
@@ -1828,7 +1853,8 @@ class ABTEMSimulation:
             )
             self._preview_ax.clear()
             self._preview_ax.imshow(img, cmap='gray', vmin=0.0, vmax=1.0,
-                                    origin='upper')
+                                    origin='upper',
+                                    extent=self._image_extent(img, _meta))
             self._preview_ax.set_xticks([])
             self._preview_ax.set_yticks([])
             self._preview_ax.set_title(
@@ -1924,7 +1950,6 @@ class ABTEMSimulation:
         """
         if not self._passes_validation('sweep'):
             return
-        atoms = self.gui.atoms
 
         folder = self.bench_folder.value.strip()
         if not folder:
@@ -1957,9 +1982,11 @@ class ABTEMSimulation:
         combos = list(itertools.product(defs, fss, angs))
         total = len(combos)
 
-        atoms_copy = atoms.copy()  # one safe copy reused for all images
-        view_axes = self._current_view_axes()
-        rc = self._rotate_cell_choice()
+        try:
+            atoms_copy, view_axes = self._viewed_specimen()
+        except Exception as err:
+            ui.error(_('Cannot run'), str(err))
+            return
         base = dict(
             voltage=float(self.voltage.value) * 1e3,
             sampling=float(self.sampling.value),
@@ -1989,7 +2016,8 @@ class ABTEMSimulation:
             try:
                 _img, meta = simulate_tem_from_atoms(
                     atoms_copy, output_file=path,
-                    view_axes=view_axes, rotate_cell=rc,
+                    view_axes=view_axes,
+                    defocus_reference='specimen_centre',
                     defocus=d, focal_spread=fs, angular_spread=ang, **base)
                 rows.append(self._bench_row(fname, meta))
                 n_ok += 1
@@ -2028,7 +2056,8 @@ class ABTEMSimulation:
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
             fig = Figure(figsize=(5, 5))
             ax = fig.add_subplot(111)
-            ax.imshow(img, cmap='gray', vmin=0.0, vmax=1.0, origin='upper')
+            ax.imshow(img, cmap='gray', vmin=0.0, vmax=1.0, origin='upper',
+                      extent=self._image_extent(img, meta))
             ax.set_xticks([])
             ax.set_yticks([])
             ax.set_title(title)

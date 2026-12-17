@@ -96,9 +96,8 @@ view. The piece has edges, so leave room around the part that interests you.
    microscope without Cs correction, enter your own Cs, because the presets
    contain a very small one.
 2. Set the voltage in kV.
-3. Set the defocus in nm. **Positive is underfocus.** For particles and sheets,
-   the line below the field shows the focus at the middle of the specimen, which
-   changes if you change the height of the box.
+3. Set the defocus in nm. **Positive is underfocus.** It is
+   measured from the middle of the specimen.
 4. Choose the simulation type: **TEM image**, **Diffraction** or **Both**.
 5. Choose the quality. **Standard** suits most specimens of a few nanometres. The
    line below shows the pixel size this gives. For lattice detail, aim for about

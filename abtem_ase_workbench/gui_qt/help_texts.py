@@ -17,8 +17,7 @@ HELP = {
     "fit_box": ("Fit box for any tilt", "Centres a finite specimen in a cube large enough to hold it at every "
                 "angle, plus the vacuum you choose. The atoms keep their exact arrangement."),
     "vacuum": ("Vacuum", "Empty space around the specimen, in Å. Too little lets opposite edges influence each "
-               "other. About 5 Å or more per side is a common starting point. Changing the height of "
-               "the box also shifts the focus of TEM images."),
+               "other. About 5 Å or more per side is a common starting point."),
     "repeat": ("Repeat cell", "Copies the cell along a, b and c. Use it for a wider field of view, or a thicker "
                "crystal along the beam."),
     "cut": ("Cut finite specimen", "Carves a block, disc or sphere out of a crystal in the current view. A finite "
@@ -40,11 +39,9 @@ HELP = {
                "illustrative, not a calibration of your instrument. Every value can be changed."),
     "voltage": ("Accelerating voltage", "Beam voltage in kV. It sets the electron wavelength and how strongly atoms "
                 "scatter. Use the value of your microscope."),
-    "defocus": ("Defocus", "Focus offset in nm. Positive is underfocus. It is measured from the "
-                "face of the calculation box where the beam leaves, so a taller box shifts the focus. The line below "
-                "shows the value at the middle of your specimen. Defocus changes phase contrast and "
-                "which details are transferred, so atoms can look dark or bright. A brighter spot is not "
-                "necessarily a heavier atom."),
+    "defocus": ("Defocus", "Focus offset in nm, measured from the middle of the specimen. Positive is underfocus. "
+                "It changes phase contrast and which details are transferred, so atoms can look dark or bright. "
+                "A brighter spot is not necessarily a heavier atom."),
     "cs": ("Spherical aberration (Cs)", "Main fixed lens aberration, in µm (1000 µm = 1 mm). Uncorrected microscopes "
            "are typically around 0.5 to 3 mm; corrected ones are close to zero. Use your instrument's value."),
     "c5": ("Fifth-order aberration (C5)", "Higher-order spherical aberration, in µm. It matters mainly for "

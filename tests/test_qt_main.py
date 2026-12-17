@@ -155,11 +155,18 @@ def test_bundled_preset_changes_only_its_own_values(qtbot, settings):
     assert (values.voltage_kv, values.cs_angstrom, values.angular_spread_mrad) == (80, source.cs_angstrom, 1.2)
     assert (values.defocus_angstrom, values.coma_angstrom) == (420, 30)
     assert not panel.modified.isVisibleTo(panel)
-    assert "0.12 µm" in panel.cs_note.text() and panel.cs_note.isVisibleTo(panel)
-    panel.fields["cs_angstrom"].setValue(1200)
-    assert not panel.cs_note.isVisibleTo(panel)
     panel.fields["voltage_kv"].setValue(100)
     assert "voltage" in panel.modified.text()
+
+
+def test_uncorrected_preset_brings_its_matching_focus(qtbot, settings):
+    panel = MicroscopePanel(settings)
+    qtbot.addWidget(panel)
+    index = panel.preset.findData("conv300")
+    panel.preset.setCurrentIndex(index)
+    panel.preset.activated.emit(index)
+    values = panel.settings()["microscope"]
+    assert (values.cs_angstrom, values.defocus_angstrom) == (1.2e7, 583)
 
 
 def test_own_microscope_is_remembered(qtbot, settings):
@@ -309,15 +316,6 @@ def test_real_engine_end_to_end(make_window, qtbot, tmp_path):
     qtbot.waitUntil(lambda: not window.jobs_adapter.busy, timeout=120000)
     box, = message_boxes(window)
     assert "cannot be simulated exactly" in box.text()
-
-
-def test_focus_at_specimen_centre_is_shown_for_particles_only(window):
-    window.panel.fields["defocus_angstrom"].setValue(5)
-    height = window.view.snapshot().cell[2, 2]
-    assert f"{5 - height / 20:+.2f} nm" in window.panel.focus_label.text()
-    assert window.panel.focus_label.isVisible()
-    window.panel.mode.setCurrentIndex(window.panel.mode.findData("diffraction"))
-    assert not window.panel.focus_label.isVisible()
 
 
 def test_zone_readout_keeps_its_sign(window):

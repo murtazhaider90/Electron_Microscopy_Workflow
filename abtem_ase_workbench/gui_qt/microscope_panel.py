@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxL
                                QWidget)
 
 from ..core import DiffractionSettings, MicroscopeSettings, NumericalSettings, TemSettings
-from ..core.api import MAX_GRID, estimated_pixel_angstrom, preset_choices, preset_settings
+from ..core.api import MAX_GRID, estimated_pixel_angstrom, preset_choices, preset_defocus, preset_settings
 from .widgets import HelpButton, NumberField, attach_help, labelled_row, role_label, section_title
 
 QUALITIES = [(256, "Quick look (256)"), (512, "Standard (512)"), (1024, "Fine (1024)")]
@@ -16,10 +16,6 @@ MODES = [("tem", "TEM image"), ("diffraction", "Diffraction"), ("both", "Both")]
 # 5 nm underfocus gives visible phase contrast with the corrected presets.
 # It is a starting value, not an optimum for any instrument.
 START = replace(preset_settings("hr200"), defocus_angstrom=50.0)
-
-# These uncorrected presets keep the Cs values of earlier versions, which are far
-# below those of typical uncorrected instruments. Say so instead of changing them.
-SMALL_CS_PRESETS = ("lv80", "conv300")
 
 # setting -> (label, help key, unit, display units per core unit, low, high, decimals, step)
 MICROSCOPE_FIELDS = {
@@ -96,13 +92,8 @@ class MicroscopePanel(QFrame):
             self._add_field(main, name)
         layout.addLayout(main)
 
-        self.focus_label = role_label(role="muted")
-        self.focus_label.hide()
-        layout.addWidget(self.focus_label)
         self.modified = role_label(role="muted")
         layout.addWidget(self.modified)
-        self.cs_note = role_label(role="warning")
-        layout.addWidget(self.cs_note)
         layout.addWidget(section_title("Simulation type", "mode"))
         self.mode = QComboBox()
         self.mode.setAccessibleName("Simulation type")
@@ -219,13 +210,6 @@ class MicroscopePanel(QFrame):
         self._show_microscope()
         self._changed()
 
-    def show_focus(self, centre_angstrom):
-        """Show defocus at the middle of the specimen (Å), or hide it if unknown."""
-        visible = centre_angstrom is not None and "tem" in self.requested_modes()
-        if visible:
-            self.focus_label.setText(f"{centre_angstrom / 10:+.2f} nm at the middle of the specimen")
-        self.focus_label.setVisible(visible)
-
     def show_pixel_size(self, specimen):
         """Show what the chosen grid means for the current specimen."""
         pixel = estimated_pixel_angstrom(specimen, self.grid_points.value())
@@ -269,6 +253,8 @@ class MicroscopePanel(QFrame):
                 self._microscope, voltage_kv=values.voltage_kv, cs_angstrom=values.cs_angstrom,
                 focal_spread_angstrom=values.focal_spread_angstrom,
                 angular_spread_mrad=values.angular_spread_mrad, preset_id=key)
+            if preset_defocus(key) is not None:  # a large Cs needs its matching focus
+                self._microscope = replace(self._microscope, defocus_angstrom=preset_defocus(key))
         self._show_microscope()
         self._changed()
 
@@ -342,10 +328,4 @@ class MicroscopePanel(QFrame):
         changes = self._changed_from_preset()
         self.modified.setText("Changed from preset: " + ", ".join(c[0].lower() + c[1:] for c in changes) if changes else "")
         self.modified.setVisible(bool(changes))
-        key = self.preset.currentData()
-        small_cs = tem and key in SMALL_CS_PRESETS and self._microscope.cs_angstrom == preset_settings(key).cs_angstrom
-        if small_cs:
-            self.cs_note.setText(f"This preset has Cs = {self._microscope.cs_angstrom * 1e-4:g} µm. Microscopes without "
-                                 "a corrector are typically 500 to 3000 µm. Enter yours in Advanced settings.")
-        self.cs_note.setVisible(small_cs)
         self.changed.emit()

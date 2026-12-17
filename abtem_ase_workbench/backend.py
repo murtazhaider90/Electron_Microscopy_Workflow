@@ -512,6 +512,7 @@ def simulate_tem_from_atoms(
     gaussian_spread=None,
     rng_seed=12345,
     extra_metadata=None,
+    defocus_reference="exit_face",
 ):
     """Run a normal-mode TEM simulation from an already-loaded ASE ``Atoms``.
 
@@ -521,9 +522,16 @@ def simulate_tem_from_atoms(
       * ``pre_rotation=(x, y, z)`` -- legacy fixed X -> Y -> Z degrees.
       * else single-axis ``rotation_angle`` about ``rotation_axis`` (legacy).
 
+    ``defocus_reference`` says where ``defocus`` is measured from: the
+    ``"exit_face"`` of the calculation box (abTEM's own plane, the default for
+    existing scripts) or the ``"specimen_centre"``, which does not change when
+    vacuum is added around the specimen.
+
     Returns ``(image_array, metadata)`` -- a normalized [0, 1] grayscale image
     and a JSON-serializable metadata dict. The input ``atoms`` is never mutated.
     """
+    if defocus_reference not in ("exit_face", "specimen_centre"):
+        raise ValueError("defocus_reference must be 'exit_face' or 'specimen_centre'.")
     image_size = _positive_integer(image_size, "image_size")
     wave_resolution = _positive_integer(wave_resolution, "wave_resolution")
     dose = _validate_dose(dose)
@@ -585,8 +593,12 @@ def simulate_tem_from_atoms(
 
     # 6) CTF -- pass only keys the installed abTEM actually supports.
     supported = _abtem_ctf_supported_keys()
+    # The exit wave must be refocused by the extra distance it travelled.
+    engine_defocus = float(defocus)
+    if defocus_reference == "specimen_centre":
+        engine_defocus += preparation["specimen_centre_to_exit_face_angstrom"]
     requested_ctf = {
-        "defocus": defocus,
+        "defocus": engine_defocus,
         "Cs": Cs,
         "C5": C5,
         "astigmatism": astigmatism,
@@ -657,6 +669,8 @@ def simulate_tem_from_atoms(
         "source_cell_angstrom": atoms.cell.array.tolist(),
         "accelerating_voltage": float(voltage),
         "defocus": float(defocus),
+        "defocus_reference": defocus_reference,
+        "engine_defocus_angstrom": engine_defocus,
         "sampling": float(sampling),
         "electron_dose": float(dose),
         "electron_dose_units": "electrons/angstrom^2",

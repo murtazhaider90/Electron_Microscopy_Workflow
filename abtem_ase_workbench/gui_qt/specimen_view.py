@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, Q
 
 from ..core.errors import WorkbenchError
 from ..core.models import BOUNDARY_LABELS, SpecimenSnapshot, boundary_kind
+from ..particle import isolated_copy
 from ..core.specimen_tools import fit_tilt_safe_box
 from ..orientation import nearest_zone_axis
 from ..specimen import model as recipes
@@ -437,6 +438,12 @@ class SpecimenView(QWidget):
                 if isinstance(site, dict)):
             notes.append("Some sites in this file are only partly occupied. Each was loaded as a full atom of its "
                          "main element.")
+        particle = isolated_copy(atoms)
+        if particle is not None:
+            atoms = fit_tilt_safe_box(particle)
+            notes.append("This is a single particle in an empty box. The file format marks it as repeating, so that "
+                         "was switched off and it can be tilted to any angle. If it really repeats, change it in "
+                         "“Cell and boundaries”.")
         self.set_specimen(atoms, source, axes)
         if axes is not None:
             self.orientation_source = {"orientation_source": "file"}

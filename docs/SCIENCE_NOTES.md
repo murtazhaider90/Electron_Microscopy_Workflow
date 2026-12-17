@@ -78,19 +78,31 @@ but it has edges, and its diffraction spots are broadened by its size.
 Positive defocus is underfocus: abTEM's `defocus` equals −C10. A single carbon
 atom at 200 kV turns dark at +30 nm and bright at −30 nm *(tested)*.
 
-Defocus is measured from the face of the calculation box where the beam leaves,
-which is abTEM's reference plane, not from the specimen. Finite specimens and
-sheets are centred in their box, so the middle of the specimen is half a box
-height further away. At the middle of the specimen the defocus is therefore
+Both windows measure defocus from the **middle of the specimen**. abTEM itself
+measures it from the face of the calculation box where the beam leaves, so adding
+vacuum used to shift the focus although no atom had moved. The distance is now
+added before the engine is called, and the record states both values
+(`defocus`, `engine_defocus_angstrom`, `defocus_reference`) *(tested)*. The older
+functions in `backend` keep abTEM's convention unless
+`defocus_reference="specimen_centre"` is given.
 
-    defocus shown = defocus entered − box height / 2
+## What counts as a particle
 
-For example, 5 nm with a 32 Å box is 3.4 nm at the specimen's centre. Adding
-vacuum makes the box taller and shifts the focus, even though the atoms have not
-moved. The window shows the value at the specimen's centre under the defocus
-field, and each result records the distance as
-`preparation.specimen_centre_to_exit_face_angstrom` *(tested)*. To compare
-results from boxes of different height, keep the value at the centre equal.
+XYZ files have no cell, and CIF and POSCAR files always claim to repeat in all
+directions, even for one particle in an empty box. The program therefore decides
+from the atoms:
+
+- If at least 5 Å across every repeating lattice plane is empty, the specimen is
+  one particle. It is simulated without neighbours, and joined first if the file
+  stores it across the cell boundary.
+- If the specimen does repeat and the chosen angle can be represented exactly, it
+  is simulated as repeating.
+- Otherwise the ASE window simulates exactly the atoms shown, without neighbours,
+  and says so. The standalone window asks you to cut a finite piece.
+- A particle without a suitable box gets a cube that holds it at every angle.
+
+Positions relative to each other and the view matrix are never changed, and a
+finite specimen never becomes periodic *(tested)*.
 
 | Quantity | In the window | Core API (`core.models`) | Older functions (`backend`) |
 | --- | --- | --- | --- |
@@ -131,15 +143,17 @@ the same values as in earlier versions.
 
 | Preset | Voltage | Cs | Focus spread | Angular spread |
 | --- | --- | --- | --- | --- |
-| Low-voltage TEM | 80 kV | 0.12 µm (1200 Å) | 0.8 nm | 1.2 mrad |
+| Low-voltage (Cs-corrected) | 80 kV | 0.12 µm (1200 Å) | 0.8 nm | 1.2 mrad |
 | HRTEM 200 kV, Cs-corrected | 200 kV | 0 (0.001 Å) | 0.4 nm | 0.3 mrad |
 | HRTEM 300 kV, Cs-corrected | 300 kV | 0 (0.001 Å) | 0.3 nm | 0.2 mrad |
-| Conventional 300 kV | 300 kV | 1.2 µm (12 000 Å) | 0.8 nm | 0.5 mrad |
+| Conventional 300 kV | 300 kV | 1.2 mm (1.2 × 10⁷ Å) | 0.8 nm | 0.5 mrad |
 
-**Cs in the low-voltage and conventional presets is very small.** An uncorrected
-objective lens typically has a Cs of about 0.5 to 3 mm, which is hundreds to
-thousands of times larger. If you are simulating an uncorrected microscope, enter the
-Cs of your instrument.
+**Corrected in 2.0.** The conventional preset had Cs = 1.2 µm, 1000 times too
+small. It is now 1.2 mm with 58.3 nm underfocus, the values that
+[EPFL's electron microscopy centre](https://www.epfl.ch/research/facilities/cime/wp-content/uploads/2019/02/Chapter-5-Cs-TEM-vs-Cs-STEM.pdf)
+gives for an uncorrected 300 kV instrument. The low-voltage preset keeps Cs =
+0.12 µm, which only a corrected microscope has, and is now labelled that way. If
+your microscope differs, enter its own values.
 
 ## What the image values mean
 

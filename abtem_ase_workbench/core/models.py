@@ -106,7 +106,8 @@ class SpecimenSnapshot:
 class MicroscopeSettings:
     """Electron-optical settings.
 
-    ``defocus_angstrom`` follows abTEM: positive is underfocus (defocus = -C10).
+    ``defocus_angstrom`` is positive for underfocus and is measured from the
+    middle of the specimen, so it does not depend on the vacuum around it.
     """
     voltage_kv: float = 200.0
     defocus_angstrom: float = 0.0
@@ -238,7 +239,8 @@ class SimulationRequest:
             return {**common, "max_angle": d.max_angle_mrad,
                     "block_direct": d.block_direct_beam, "log_scale": d.log_scale}
         m = self.microscope
-        return {**common, "defocus": m.defocus_angstrom, "Cs": m.cs_angstrom, "C5": m.c5_angstrom,
+        return {**common, "defocus": m.defocus_angstrom, "defocus_reference": "specimen_centre",
+                "Cs": m.cs_angstrom, "C5": m.c5_angstrom,
                 "astigmatism": m.astigmatism_angstrom,
                 "astigmatism_angle": math.radians(m.astigmatism_angle_deg),
                 "coma": m.coma_angstrom, "coma_angle": math.radians(m.coma_angle_deg),

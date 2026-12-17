@@ -1,4 +1,5 @@
 """Core contract: snapshots, requests, validation, tools and engine parity."""
+from dataclasses import replace
 import math
 import pickle
 import subprocess
@@ -203,7 +204,7 @@ def test_run_simulation_equals_direct_backend(mode):
     if mode == "tem":
         direct, meta = backend.simulate_tem_from_atoms(
             atoms, view_axes=TILT, voltage=80e3, defocus=0.0, Cs=1200.0, C5=0.0, astigmatism=0.0,
-            coma=0.0, focal_spread=8.0, angular_spread=1.2e-3, dose=5e4, rng_seed=12345,
+            coma=0.0, focal_spread=8.0, angular_spread=1.2e-3, dose=5e4, rng_seed=12345, defocus_reference="specimen_centre",
             wave_resolution=96, image_size=96)
     else:
         direct, meta = backend.simulate_diffraction_from_atoms(
@@ -265,30 +266,27 @@ def test_unsupported_crystal_tilt_is_explained_and_a_cut_fixes_it():
 
 
 @pytest.mark.slow
-def test_focus_at_specimen_centre_is_what_the_image_depends_on():
-    """Same centre focus in boxes of different height gives the same atom image."""
-    atom = Atoms("Au", positions=[[0, 0, 0]])
+def test_vacuum_does_not_change_the_focus():
+    """The same atom and defocus in boxes of different height give the same image.
 
-    def image(height, defocus):
-        atoms = atom.copy()
-        atoms.set_cell([12, 12, height])
+    A real lens is needed: abTEM propagates exactly, whereas defocus is paraxial by
+    definition. They differ by pi*lambda^3*k^4*dz/4, which is 0.03 rad at 2.7 1/Å
+    for dz = 50 Å and only matters if coherence is switched off.
+    """
+    lens = replace(api.preset_settings("hr200"), defocus_angstrom=50.0)
+
+    def image(height):
+        atoms = Atoms("Au", cell=[12, 12, height])
         atoms.center()
-        req = request(atoms, np.eye(3), microscope=MicroscopeSettings(200, defocus),
-                      numerics=NumericalSettings(128), tem=TemSettings(dose_per_angstrom2=1e12))
-        result = api.run_simulation(req)
-        recorded = result.metadata["preparation"]["specimen_centre_to_exit_face_angstrom"]
-        assert defocus - recorded == pytest.approx(api.focus_at_specimen_centre(req))
-        return api.focus_at_specimen_centre(req), result.image
+        result = api.run_simulation(request(
+            atoms, np.eye(3), microscope=lens, numerics=NumericalSettings(128),
+            tem=TemSettings(dose_per_angstrom2=1e12)))
+        assert result.metadata["engine_defocus_angstrom"] == pytest.approx(50 + height / 2)
+        return result.image
 
-    focus, reference = image(20, 60)
-    same_focus, compensated = image(60, 80)
-    assert same_focus == pytest.approx(focus) == pytest.approx(50)
-    np.testing.assert_allclose(compensated, reference, atol=0.01)
-    assert np.abs(image(60, 60)[1] - reference).max() > 0.1  # the trap this explains
-
-
-def test_focus_at_centre_is_not_guessed_for_crystals():
-    assert api.focus_at_specimen_centre(request(bulk("Si", cubic=True), np.eye(3))) is None
+    reference = image(20)
+    np.testing.assert_allclose(image(60), reference, atol=0.01)
+    np.testing.assert_allclose(image(120), reference, atol=0.01)
 
 
 @pytest.mark.slow

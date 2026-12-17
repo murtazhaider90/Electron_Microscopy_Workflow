@@ -119,10 +119,6 @@ def detail_rows(result):
     rows += [("Preset", preset_label(request)), ("Accelerating voltage", f"{_number(microscope.voltage_kv)} kV")]
     if request.mode == "tem":
         rows += [("Defocus", defocus_text(request))]
-        distance = prepared.get("specimen_centre_to_exit_face_angstrom")
-        if distance is not None:
-            rows.append(("Defocus at the middle of the specimen",
-                         f"{(microscope.defocus_angstrom - distance) / 10:+.2f} nm"))
         rows += [
                  ("Spherical aberration (Cs)", f"{_number(microscope.cs_angstrom * 1e-4)} µm"),
                  ("Fifth-order aberration (C5)", f"{_number(microscope.c5_angstrom * 1e-4)} µm"),

@@ -18,9 +18,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Other scientific changes
 
-- The window and each result show the defocus at the middle of the specimen. abTEM
-  measures defocus from the exit face of the box, so adding vacuum shifts the
-  focus. The convention itself is unchanged.
+- Defocus is measured from the middle of the specimen in both windows. It was
+  measured from the exit face of the box, so adding vacuum shifted the focus.
+- The conventional 300 kV preset has Cs = 1.2 mm and the matching 58.3 nm
+  underfocus. It had 1.2 µm, a factor 1000 unit slip.
+- In the ASE window, any particle can be simulated at any angle. Files without a
+  cell, tight boxes, and particles that CIF or POSCAR files mark as repeating used
+  to be refused or treated as crystals. Images keep their true proportions.
 - A repeating sheet thicker than its cell is refused. It used to overlap itself.
 - The older ASE window described the defocus sign the wrong way round. Positive is
   underfocus. Results were not affected, only the label.

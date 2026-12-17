@@ -13,7 +13,7 @@ from ..application.jobs import TERMINAL
 from ..application.project_store import ProjectState, load_project, save_project
 from ..application.sweeps import write_sweep_index
 from ..core import SimulationRequest, WorkbenchError
-from ..core.api import focus_at_specimen_centre, validate_request
+from ..core.api import validate_request
 from .examples import EXAMPLES
 from .jobs_adapter import JobsAdapter
 from .microscope_panel import MicroscopePanel
@@ -431,7 +431,6 @@ class MainWindow(QMainWindow):
         self._report = validate_request(request)
         empty = len(request.specimen) == 0
         self.panel.show_pixel_size(request.specimen)
-        self.panel.show_focus(focus_at_specimen_centre(request))
         self.results.set_current_setup(None if empty else request)
         messages = [f"{e.summary} {e.action}".strip() for e in self._report.errors] or self._report.warnings
         role = "error" if self._report.errors else "warning"
