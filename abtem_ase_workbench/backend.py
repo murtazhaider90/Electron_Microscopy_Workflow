@@ -110,6 +110,17 @@ def _abtem_ctf_supported_keys():
     return supported
 
 
+def angular_spread_to_engine(angular_spread):
+    """Convert the workbench angular spread [rad] to abTEM's unit [mrad].
+
+    The public API, presets and GUI express the illumination semi-angle in
+    radians.  ``abtem.CTF(angular_spread=...)`` expects milliradians (checked
+    in abTEM 1.0.10 and 1.1.0: the envelope divides by 1e3).  Passing radians
+    straight through made the spatial-coherence envelope ~1000x too weak.
+    """
+    return float(angular_spread) * 1e3
+
+
 def _validate_dose(dose):
     try:
         if isinstance(dose, (bool, np.bool_)) or np.ndim(dose) != 0:
@@ -586,6 +597,10 @@ def simulate_tem_from_atoms(
         if v is None:
             continue
         (ctf_kwargs if k in supported else unsupported_ctf)[k] = v
+    # abTEM takes milliradians here; everything else shares our units.
+    if "angular_spread" in ctf_kwargs:
+        ctf_kwargs["angular_spread"] = angular_spread_to_engine(
+            ctf_kwargs["angular_spread"])
 
     ctf = abtem.CTF(energy=float(voltage), **ctf_kwargs)
     image_wave = exit_wave.apply_ctf(ctf)
@@ -649,6 +664,8 @@ def simulate_tem_from_atoms(
             "coma_angle": float(coma_angle),
             "focal_spread": float(focal_spread),
             "angular_spread": float(angular_spread),
+            "angular_spread_units": "rad",
+            "engine_angular_spread_mrad": ctf_kwargs.get("angular_spread"),
             "gaussian_spread": (None if gaussian_spread is None
                                 else float(gaussian_spread)),
         },
