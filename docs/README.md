@@ -4,6 +4,7 @@
 | --- | --- |
 | [User guide](USER_GUIDE.md) | Doing things in the window, and solving problems |
 | [Science notes](SCIENCE_NOTES.md) | Conventions, units, limits and the correction made in 2.0 |
+| [Verification](VERIFICATION.md) | How angles and physics were checked against other software |
 | [Windows distribution](WINDOWS_DISTRIBUTION.md) | Building and checking the installer |
 | [Testing](../TESTING.md) | Automated tests and what they guard |
 | [Manual checklist](../SIMPLE_TEST_CHECKLIST.md) | Checking a release by hand |

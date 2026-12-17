@@ -162,6 +162,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [TESTING.md](TESTING.md).
 
 - [User guide](docs/USER_GUIDE.md)
 - [Science notes](docs/SCIENCE_NOTES.md)
+- [Verification against independent software](docs/VERIFICATION.md)
 - [Changelog](CHANGELOG.md)
 - [All documents](docs/README.md)
 

@@ -25,6 +25,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 - In the ASE window, any particle can be simulated at any angle. Files without a
   cell, tight boxes, and particles that CIF or POSCAR files mark as repeating used
   to be refused or treated as crystals. Images keep their true proportions.
+- Also in the ASE window: structures with fixed atoms are rotated, View > Repeat is
+  simulated as shown, typed angles are used without pressing Enter, and opening the
+  preview no longer changes defocus and dose.
+- Angles were checked against ASE's own drawing, and intensities and micrographs
+  against py4DSTEM. See [Verification](docs/VERIFICATION.md).
 - A repeating sheet thicker than its cell is refused. It used to overlap itself.
 - The older ASE window described the defocus sign the wrong way round. Positive is
   underfocus. Results were not affected, only the label.

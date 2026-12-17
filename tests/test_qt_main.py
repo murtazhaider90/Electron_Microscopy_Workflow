@@ -427,3 +427,16 @@ def test_diffraction_sweep_varies_voltage_only(qtbot):
     assert list(dialog.rows) == ["voltage_kv"]
     dialog.accept()
     assert {r.mode for r in dialog.plan.requests()} == {"diffraction"}
+
+
+def test_particle_from_a_periodic_file_can_be_tilted_freely(make_window, tmp_path):
+    """CIF and POSCAR mark every particle as repeating."""
+    atoms = particle()
+    atoms.pbc = True
+    write(tmp_path / "particle.cif", atoms)
+    window = make_window()
+    assert window.open_document(tmp_path / "particle.cif")
+    assert not window.view.snapshot().to_atoms().pbc.any()
+    assert "single particle" in window.view.notice_label.text()
+    window.view.model.orient(TILT)
+    assert window.simulate_button.isEnabled()
