@@ -16,6 +16,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Result records now state the value passed to the engine
   (`engine_angular_spread_mrad`).
 
+### Other scientific changes
+
+- The window and each result show the defocus at the middle of the specimen. abTEM
+  measures defocus from the exit face of the box, so adding vacuum shifts the
+  focus. The convention itself is unchanged.
+- A repeating sheet thicker than its cell is refused. It used to overlap itself.
+- The older ASE window described the defocus sign the wrong way round. Positive is
+  underfocus. Results were not affected, only the label.
+
 ### Added
 
 - A standalone desktop application, started with `emw`. Open or build a specimen,

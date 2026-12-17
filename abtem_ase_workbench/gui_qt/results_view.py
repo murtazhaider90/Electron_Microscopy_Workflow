@@ -321,6 +321,7 @@ class ExportDialog(FormDialog):
 class ResultsView(QWidget):
     """Displays one of several finished runs. See the module docstring."""
     use_settings_requested = Signal(object)
+    results_changed = Signal()  # the user removed a result
     message = Signal(str)
 
     def __init__(self, parent=None):
@@ -457,7 +458,8 @@ class ResultsView(QWidget):
         self.compare_button = button("Compare with experiment…", self.compare_current,
                                      "Open your own image next to this simulation.")
         self.export_button = button("Export…", self.export_current, "Save the image, settings or specimen.")
-        for widget in (self.use_button, self.compare_button, self.export_button):
+        self.remove_button = button("Remove", self.remove_current, "Removes this result from the history.")
+        for widget in (self.use_button, self.compare_button, self.export_button, self.remove_button):
             row.addWidget(widget)
         column.addWidget(actions)
 
@@ -524,6 +526,19 @@ class ResultsView(QWidget):
 
     def clear(self):
         self.set_results([])
+
+    @guarded
+    def remove_current(self):
+        """Drop the displayed result and show its neighbour."""
+        if self._current is None:
+            return
+        row = next(i for i, r in enumerate(self._results) if r is self._current)
+        del self._results[row]
+        self._current = None
+        self._rebuild_history()
+        self._select(min(row, len(self._results) - 1))
+        self.results_changed.emit()
+        self.message.emit("Result removed.")
 
     def set_current_setup(self, request_or_none):
         """Tell the view what would be simulated now, to label out-of-date results."""

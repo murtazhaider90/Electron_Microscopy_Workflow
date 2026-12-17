@@ -69,6 +69,6 @@ def translate_exception(exc):
     if isinstance(exc, ValueError) and text:
         return WorkbenchError("invalid_input", text, "Check the specimen and settings.")
     return WorkbenchError(
-        "unexpected", "The simulation stopped unexpectedly.",
+        "unexpected", "Something went wrong and this was not completed.",
         "Your specimen and settings are kept. Try again; if it happens again, "
         "send the diagnostic log.")

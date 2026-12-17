@@ -19,7 +19,8 @@ from ..core.errors import WorkbenchError
 from ..core.models import SimulationRequest, SimulationResult, SpecimenSnapshot
 
 PROJECT_SCHEMA = 1
-MAX_MEMBER_BYTES = 2 * 1024 ** 3
+MAX_TOTAL_BYTES = 16 * 1024 ** 3
+SUSPICIOUS_BYTES, SUSPICIOUS_RATIO = 256 * 1024 ** 2, 100  # real images barely compress
 
 
 @dataclass
@@ -66,8 +67,6 @@ class _Reader:
         self.archive, self.specimens = archive, {}
 
     def read(self, name):
-        if self.archive.getinfo(name).file_size > MAX_MEMBER_BYTES:
-            raise ValueError("archive member too large")
         return self.archive.read(name)
 
     def json(self, name):
@@ -95,12 +94,16 @@ class _Reader:
 
 def _write(path, kind, fill):
     path = Path(path)
+    umask = os.umask(0)
+    os.umask(umask)
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o666 & ~umask
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(handle, "wb") as stream, zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
             writer = _Writer(archive)
             manifest = fill(writer)
             writer.json("manifest.json", {"format": kind, "schema": PROJECT_SCHEMA, **manifest})
+        os.chmod(temporary, mode)  # mkstemp makes files private to the user
         os.replace(temporary, path)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
@@ -113,6 +116,10 @@ def _read(path, kind, build):
                              "The file may be damaged or not a Workbench file.")
     try:
         with zipfile.ZipFile(path) as archive:
+            members = archive.infolist()
+            total, packed = (sum(getattr(m, key) for m in members) for key in ("file_size", "compress_size"))
+            if total > MAX_TOTAL_BYTES or (total > SUSPICIOUS_BYTES and total > SUSPICIOUS_RATIO * packed):
+                raise damaged
             reader = _Reader(archive)
             manifest = reader.json("manifest.json")
             if manifest.get("format") != kind:
@@ -143,12 +150,23 @@ def save_project(state, path):
 
 
 def load_project(path):
+    def image(reader, item):
+        out = reader.array(item["image"])
+        if out.ndim != 2 or not out.size or out.dtype.kind != "f" or not np.isfinite(out).all():
+            raise ValueError("stored image is not a finite 2D array")
+        if not isinstance(item["metadata"], dict):
+            raise ValueError("stored metadata is not a dictionary")
+        return out
+
     def build(reader, manifest):
-        results = [SimulationResult(request=reader.request(item), image=reader.array(item["image"]),
+        ui = manifest.get("ui", {})
+        if not isinstance(ui, dict) or not isinstance(ui.get("results", {}), dict):
+            raise ValueError("stored display settings are not a dictionary")
+        results = [SimulationResult(request=reader.request(item), image=image(reader, item),
                                     metadata=item["metadata"], started=item["started"],
                                     elapsed_seconds=item["elapsed_seconds"])
                    for item in manifest["results"]]
-        return ProjectState(reader.request(manifest["setup"]), results, manifest.get("ui", {}))
+        return ProjectState(reader.request(manifest["setup"]), results, ui)
     return _read(path, "emw-project", build)
 
 

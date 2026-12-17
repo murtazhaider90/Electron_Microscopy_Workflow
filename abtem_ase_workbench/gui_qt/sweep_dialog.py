@@ -17,12 +17,16 @@ class SweepDialog(FormDialog):
     def __init__(self, base_request, parent=None):
         super().__init__("Parameter sweep", parent, "Run sweep")
         self.base, self.plan, self.folder = base_request, None, None
+        diffraction = base_request.mode == "diffraction"
         self.body.addWidget(section_title("Vary these settings", "sweep"))
+        self.body.addWidget(role_label("Each run calculates a diffraction pattern." if diffraction else
+                                       "Each run calculates a TEM image."))
         grid = QGridLayout()
         for column, text in enumerate(("Setting", "From", "To", "Values"), 0):
             grid.addWidget(role_label(text), 0, column)
         self.rows = {}
-        for name in SWEEP_FIELDS:
+        # Lens settings do not affect a plane-wave diffraction pattern.
+        for name in (["voltage_kv"] if diffraction else SWEEP_FIELDS):
             label, _, unit, factor, low, high, decimals, step = MICROSCOPE_FIELDS[name]
             value = getattr(base_request.microscope, name) * factor
             use = QCheckBox(label)
@@ -54,7 +58,7 @@ class SweepDialog(FormDialog):
         row.addWidget(self.path, 1)
         row.addWidget(browse)
         self.body.addLayout(row)
-        self.rows["defocus_angstrom"][0].setChecked(True)
+        next(iter(self.rows.values()))[0].setChecked(True)
         self._update()
 
     def _browse(self):

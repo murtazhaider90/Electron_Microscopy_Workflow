@@ -44,7 +44,7 @@ def make_window(qtbot, settings):
         return window
     yield make
     for window in windows:
-        window._dirty = False
+        window._confirm_discard = lambda: True  # never wait for an answer in a test
         window.close()
         window.deleteLater()
 
@@ -323,3 +323,109 @@ def test_focus_at_specimen_centre_is_shown_for_particles_only(window):
 def test_zone_readout_keeps_its_sign(window):
     window.view.set_specimen(bulk("GaAs", "zincblende", a=5.653, cubic=True), "GaAs", np.diag([1.0, -1.0, -1.0]))
     assert window.view.zone_text() == "Zone axis [0 0 -1]"
+
+
+def _type(qtbot, field, text):
+    field.setFocus()
+    field.selectAll()
+    qtbot.keyClicks(field, text)
+
+
+def test_keyboard_run_and_save_use_the_typed_value(window, qtbot, tmp_path):
+    window.activateWindow()  # shortcuts only fire in the active window
+    qtbot.waitUntil(window.isActiveWindow)
+    field = window.panel.fields["defocus_angstrom"]
+    for key, value in ((Qt.Key.Key_Return, 77), (Qt.Key.Key_Enter, 66)):
+        _type(qtbot, field, str(value))
+        qtbot.keyClick(field, key, Qt.KeyboardModifier.ControlModifier)
+        finish(window, qtbot)
+        assert window.results.current.request.microscope.defocus_angstrom == value * 10
+    _type(qtbot, field, "88")
+    assert window._save_to(tmp_path / "typed.emw")
+    from abtem_ase_workbench.application.project_store import load_project
+    assert load_project(tmp_path / "typed.emw").setup.microscope.defocus_angstrom == 880
+
+
+def test_comma_is_a_decimal_point_never_a_thousands_separator(window, qtbot):
+    field = window.panel.fields["defocus_angstrom"]
+    _type(qtbot, field, "5,5")
+    field.interpretText()
+    assert field.value() == 5.5
+    from PySide6.QtGui import QValidator
+    assert field.validate("50,000", 6)[0] == QValidator.State.Invalid
+
+
+def test_file_dropped_on_the_viewer_is_a_document_change(window, qtbot, tmp_path, monkeypatch):
+    from PySide6.QtCore import QMimeData, QPointF, QUrl
+    from PySide6.QtGui import QDropEvent
+    assert not window.view.acceptDrops()  # so Qt offers the drop to the window
+    write(tmp_path / "mol.extxyz", Atoms("Au", positions=[[0, 0, 0]], cell=[9, 9, 9]))
+    asked = []
+    monkeypatch.setattr(window, "_confirm_discard", lambda: asked.append(1) or False)
+    data = QMimeData()
+    data.setUrls([QUrl.fromLocalFile(str(tmp_path / "mol.extxyz"))])
+    window.dropEvent(QDropEvent(QPointF(5, 5), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
+                                Qt.KeyboardModifier.NoModifier))
+    qtbot.waitUntil(lambda: bool(asked))
+    assert len(window.view.model) == 4
+
+
+def test_building_asks_first_and_detaches_the_old_project(window, qtbot, tmp_path, monkeypatch):
+    window.simulate()
+    finish(window, qtbot)
+    assert window._save_to(tmp_path / "old.emw")
+    opened = []
+
+    def dialog(kind, *args, **kwargs):
+        opened.append(kind)
+        window.view.set_specimen(bulk("Si", cubic=True), "built")
+    monkeypatch.setattr(window.view, "_open_dialog", dialog)
+    window._set_dirty(True)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Cancel)
+    window.view.build()
+    assert not opened and window.project_path
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Discard)
+    window.view.build()
+    assert opened and window.project_path is None and not window.results.results
+
+
+def test_deleting_all_atoms_still_protects_results(window, qtbot):
+    window.simulate()
+    finish(window, qtbot)
+    window.view.select_all()
+    window.view.delete_selected()
+    assert len(window.view.model) == 0 and window.isWindowModified()
+
+
+def test_results_can_be_removed(window, qtbot):
+    for _ in range(3):
+        window.simulate()
+        finish(window, qtbot)
+    kept = [window.results.results[0], window.results.results[2]]
+    window.results.history.setCurrentRow(1)
+    window.results.remove_button.click()
+    assert window.results.results == kept and window.results.current is kept[1]
+    window.results.remove_button.click()
+    window.results.remove_button.click()
+    assert window.results.current is None and not window.export_action.isEnabled()
+
+
+@pytest.mark.parametrize("size", [(900, 600), (1024, 700)])
+def test_small_windows_show_one_complete_pane(window, qtbot, size):
+    window.resize(*size)
+    qtbot.waitUntil(lambda: window.pane_button.isVisible())
+    window.simulate()
+    finish(window, qtbot)
+    qtbot.waitUntil(lambda: window.results.width() >= window.results.minimumSizeHint().width() and window.results.width() >= 430)
+    window.pane_button.click()
+    qtbot.waitUntil(lambda: window.view.width() > 400)
+    window.resize(1400, 900)
+    qtbot.waitUntil(lambda: not window.pane_button.isVisible() and window.results.width() > 400)
+
+
+def test_diffraction_sweep_varies_voltage_only(qtbot):
+    dialog = SweepDialog(request(mode="diffraction"))
+    qtbot.addWidget(dialog)
+    assert list(dialog.rows) == ["voltage_kv"]
+    dialog.accept()
+    assert {r.mode for r in dialog.plan.requests()} == {"diffraction"}

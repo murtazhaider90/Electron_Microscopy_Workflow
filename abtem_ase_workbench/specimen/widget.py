@@ -1,4 +1,5 @@
 """Optional PySide6/VisPy editor; no imports from the legacy Tk GUI."""
+import logging
 import sys
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets as Qt
@@ -8,6 +9,7 @@ from ase.data.colors import jmol_colors
 from .model import Specimen, build_specimen, display_radii, element_number
 
 app.use_app('pyside6')
+log = logging.getLogger(__name__)
 
 MODES = ('combined', 'orient', 'select', 'pan')
 MAX_BOND_ATOMS = 20_000    # bonds are skipped above this
@@ -353,7 +355,11 @@ class SpecimenCanvas(Qt.QWidget):
         bonds = self.show_bonds and not self.bonds_hidden()
         key = (self.model.revision, bonds, self.show_cell)
         if key != self._geometry_key:
-            self._geometry = self.model.geometry(bonds, self.show_cell, tidy=True)
+            try:
+                self._geometry = self.model.geometry(bonds, self.show_cell, tidy=True)
+            except Exception:  # decoration must never block an edit or undo
+                log.exception("Bonds could not be drawn")
+                self._geometry = self.model.geometry(False, self.show_cell, tidy=True)
             self._geometry_key = key
         for visual, points in zip((self.bonds, self.cell), self._geometry):
             visual.visible = len(points) > 0

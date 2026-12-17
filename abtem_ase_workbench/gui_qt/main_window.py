@@ -21,10 +21,11 @@ from .results_view import ResultsView
 from .specimen_view import SpecimenView
 from .sweep_dialog import SweepDialog
 from .theme import apply_theme
-from .widgets import role_label, section_title, show_error
+from .widgets import commit_fields, role_label, section_title, show_error
 
 log = logging.getLogger(__name__)
 APP_NAME = "Electron Microscopy Workbench"
+NARROW = 1180  # below this width, specimen and results do not fit side by side
 PROJECT_FILTER = "Workbench projects (*.emw)"
 STAGES = {"": "Starting the engine", "preparing": "Preparing the specimen",
           "computing": "Calculating scattering", "finishing": "Finishing"}
@@ -93,6 +94,9 @@ class MainWindow(QMainWindow):
 
         self.view.physics_changed.connect(self._specimen_changed)
         self.view.message.connect(self._say)
+        self.view.confirm_replace = self._confirm_discard
+        self.view.document_replaced.connect(self._new_document)
+        self.results.results_changed.connect(self._results_changed)
         self.results.message.connect(self._say)
         self.results.use_settings_requested.connect(self.use_settings)
         self.panel.changed.connect(self._setup_changed)
@@ -183,6 +187,11 @@ class MainWindow(QMainWindow):
         self.status = QLabel()
         self.status.setContentsMargins(8, 0, 0, 0)
         self.statusBar().addWidget(self.status, 1)
+        self._narrow = False
+        self.pane_button = QPushButton("Show results")
+        self.pane_button.clicked.connect(self._swap_pane)
+        self.statusBar().addPermanentWidget(self.pane_button)
+        self.pane_button.hide()
         self.progress = QProgressBar()
         self.progress.setFixedWidth(150)
         self.progress.setTextVisible(False)
@@ -200,6 +209,10 @@ class MainWindow(QMainWindow):
         action.triggered.connect(lambda checked=False: slot())
         menu.addAction(action)
         return action
+
+    def _results_changed(self):
+        self._set_dirty(True)
+        self._update_enabled()
 
     def _build_menus(self):
         a = self.view.actions
@@ -250,7 +263,8 @@ class MainWindow(QMainWindow):
             self.theme_actions.addAction(action)
 
         run = bar.addMenu("&Simulate")
-        self.simulate_action = self._action(run, "Simulate", self.simulate, "Ctrl+Return")
+        self.simulate_action = self._action(run, "Simulate", self.simulate)
+        self.simulate_action.setShortcuts([QKeySequence("Ctrl+Return"), QKeySequence("Ctrl+Enter")])  # both Enter keys
         self.sweep_action = self._action(run, "Parameter sweep…", self.sweep)
         self.cancel_action = self._action(run, "Cancel", self.cancel)
         run.addSeparator()
@@ -341,6 +355,7 @@ class MainWindow(QMainWindow):
         return self._save_to(path if path.suffix.lower() == ".emw" else path.with_name(path.name + ".emw"))
 
     def _save_to(self, path):
+        commit_fields(self.panel)
         try:
             save_project(ProjectState(self.current_request(), self.results.results, {
                 "mode": self.panel.mode.currentData(), "results": self.results.display_state()}), path)
@@ -366,6 +381,7 @@ class MainWindow(QMainWindow):
 
     def _confirm_discard(self):
         """True if it is fine to replace or close the current document."""
+        commit_fields(self.panel)
         if not self._dirty:
             return True
         answer = QMessageBox.question(
@@ -426,7 +442,7 @@ class MainWindow(QMainWindow):
         self.notice.setText("\n".join(messages))
         self.notice.setVisible(bool(messages) and not empty)
         self._update_enabled()
-        self._set_dirty(not empty)
+        self._set_dirty(not empty or bool(self.results.results))
 
     def _update_enabled(self):
         ready = self._report.ok and not self.jobs_adapter.busy
@@ -447,6 +463,7 @@ class MainWindow(QMainWindow):
             log.exception("Worker could not be started early")  # reported on first run
 
     def simulate(self):
+        commit_fields(self.panel)  # Ctrl+Enter leaves the focus in a half-typed field
         if not self.simulate_button.isEnabled():
             return
         request = self.current_request()
@@ -455,7 +472,8 @@ class MainWindow(QMainWindow):
             self.jobs_adapter.submit(request if mode == request.mode else request.with_changes(mode=mode))
 
     def sweep(self):
-        dialog = SweepDialog(self.current_request(mode="tem"), self)
+        commit_fields(self.panel)
+        dialog = SweepDialog(self.current_request(), self)
         if dialog.exec():
             self.start_sweep(dialog.plan, dialog.folder)
 
@@ -504,6 +522,8 @@ class MainWindow(QMainWindow):
             self.results.add_result(event.result)
             if in_sweep:
                 sweep["results"][event.job_id] = event.result
+            if self._narrow:
+                self.arrange(0, 1)
             self._set_dirty(True)
             self._say(f"Finished in {event.result.elapsed_seconds:.1f} s")
         elif event.state == "cancelled":
@@ -551,10 +571,24 @@ class MainWindow(QMainWindow):
     def _say(self, text):
         self.status.setText(text)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        narrow = self.width() < NARROW
+        if narrow != self._narrow:
+            self._narrow = narrow
+            self.pane_button.setVisible(narrow)
+            # Two squeezed panes would clip the image; show one at a time.
+            self.arrange(*((0, 1) if narrow and self.results.current else (1, 0) if narrow else (1, 1)))
+
+    def _swap_pane(self):
+        showing_results = self.splitter.sizes()[2] > 0
+        self.arrange(*((1, 0) if showing_results else (0, 1)))
+
     def arrange(self, specimen, results):
         available = max(self.splitter.width() - 350, 400)
         share = available // (specimen + results)
         self.splitter.setSizes([350, share * specimen, share * results])
+        self.pane_button.setText("Show specimen" if results else "Show results")
 
     def _next_region(self, step):
         regions = [self.rail, self.centre, self.results]
@@ -601,7 +635,7 @@ class MainWindow(QMainWindow):
             area = self.screen().availableGeometry()
             self.resize(min(1440, area.width()), min(900, area.height()))
         if not (isinstance(splitter, QByteArray) and self.splitter.restoreState(splitter)):
-            QTimer.singleShot(0, lambda: self.arrange(1, 1))
+            QTimer.singleShot(0, lambda: self._narrow or self.arrange(1, 1))
 
     def dragEnterEvent(self, event):
         if len(event.mimeData().urls()) == 1 and event.mimeData().urls()[0].isLocalFile():

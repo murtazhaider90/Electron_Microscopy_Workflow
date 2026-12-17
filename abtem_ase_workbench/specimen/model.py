@@ -9,7 +9,8 @@ from ase.data import atomic_numbers, covalent_radii, reference_states
 from ase import build, io
 from ase.cell import Cell
 from ase.cluster import Icosahedron, Decahedron, Octahedron
-from ase.neighborlist import natural_cutoffs, neighbor_list
+from ase.neighborlist import natural_cutoffs
+from scipy.spatial import cKDTree
 from ..core.errors import WorkbenchError
 from ..core.specimen_tools import cut_finite_specimen, fit_tilt_safe_box, zone_axis_view
 from ..orientation import set_view_axes, zone_axis_direction, plane_normal_direction
@@ -25,6 +26,43 @@ def element_number(symbol):
     if symbol not in atomic_numbers:
         raise ValueError("Enter a valid element symbol, for example C, Si or Au.")
     return atomic_numbers[symbol]
+
+
+def bonded_pairs(atoms, cutoffs):
+    """``(i, j, shifts)`` with distance below ``cutoffs[i] + cutoffs[j]``.
+
+    Same result as ``ase.neighborlist.neighbor_list("ijS", ...)``, which lays a
+    grid over the whole cell and so needs huge time and memory once a cell is
+    mostly vacuum. The cost here depends on the atoms only.
+    """
+    empty = np.empty(0, int), np.empty(0, int), np.empty((0, 3), int)
+    if not len(atoms):
+        return empty
+    cutoffs = np.asarray(cutoffs, float)
+    reach = 2 * float(cutoffs.max())
+    lengths = np.linalg.norm(atoms.cell.array, axis=1)
+    periodic = np.asarray(atoms.pbc, bool) & (lengths > 1e-9)
+    cell = atoms.cell.complete().array
+    inverse = np.linalg.inv(cell)
+    home = np.floor(atoms.positions @ inverse).astype(int) * periodic
+    positions = atoms.positions - home @ cell
+    spacing = 1 / np.linalg.norm(inverse, axis=0)
+    counts = np.where(periodic, np.ceil(reach / spacing).astype(int), 0)
+    low, high = positions.min(axis=0) - reach, positions.max(axis=0) + reach
+    ghosts, owners, images = [], [], []
+    for image in product(*(range(-n, n + 1) for n in counts)):
+        moved = positions + np.asarray(image) @ cell
+        near = np.flatnonzero(np.all((moved >= low) & (moved <= high), axis=1))
+        ghosts.append(moved[near])
+        owners.append(near)
+        images.append(np.tile(image, (len(near), 1)))
+    ghosts, owners, images = np.vstack(ghosts), np.concatenate(owners), np.vstack(images)
+    pairs = cKDTree(positions).sparse_distance_matrix(cKDTree(ghosts), reach, output_type="ndarray")
+    i, ghost = pairs["i"].astype(int), pairs["j"].astype(int)
+    j, shifts = owners[ghost], images[ghost]
+    keep = (pairs["v"] < cutoffs[i] + cutoffs[j]) & ((i != j) | shifts.any(axis=1))
+    i, j, shifts = i[keep], j[keep], shifts[keep]
+    return i, j, shifts - home[j] + home[i]
 
 
 def validated_axes(value):
@@ -385,7 +423,7 @@ class Specimen:
         a = self._atoms
         segments = np.empty((0, 3))
         if bonds and len(a):
-            i, j, shifts = neighbor_list('ijS', a, natural_cutoffs(a, mult=1.15))
+            i, j, shifts = bonded_pairs(a, natural_cutoffs(a, mult=1.15))
             # Each bond is listed from both ends; keep one direction.
             x, y, z = shifts.T
             forward = (x > 0) | ((x == 0) & ((y > 0) | ((y == 0) & (z > 0))))

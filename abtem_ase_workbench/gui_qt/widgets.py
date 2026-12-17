@@ -1,7 +1,9 @@
 """Shared building blocks: contextual help, labelled fields and messages."""
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel,
+import re
+
+from PySide6.QtCore import QEvent, QLocale, Qt
+from PySide6.QtGui import QKeySequence, QShortcut, QValidator
+from PySide6.QtWidgets import (QAbstractSpinBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel,
                                QMessageBox, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from ..core.errors import WorkbenchError, translate_exception
@@ -78,18 +80,33 @@ class NumberField(QDoubleSpinBox):
         self.setSingleStep(step)
         self.setValue(value)
         self.setKeyboardTracking(False)
-        self.setGroupSeparatorShown(high > 9999)
+        # Plain digits with a point everywhere; a typed comma becomes a point.
+        # Accepting "5,5" as 55 would silently change a setting tenfold.
+        locale = QLocale.c()
+        locale.setNumberOptions(QLocale.NumberOption.OmitGroupSeparator | QLocale.NumberOption.RejectGroupSeparator)
+        self.setLocale(locale)
         self.setMinimumWidth(96)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         if unit:
             self.setSuffix(f" {unit}")
 
+    def validate(self, text, position):
+        if re.search(r",\d{3}(?!\d)", text):  # pasted "50,000" is ambiguous
+            return QValidator.State.Invalid, text, position
+        return super().validate(text.replace(",", "."), position)
+
     def wheelEvent(self, event):
         if self.hasFocus():
             super().wheelEvent(event)
         else:
             event.ignore()
+
+
+def commit_fields(parent):
+    """Take over text that is still being typed, as if the user had left the field."""
+    for field in parent.findChildren(QAbstractSpinBox):
+        field.interpretText()
 
 
 def labelled_row(layout, label, widget, help_key=None):
@@ -174,6 +191,8 @@ class FormDialog(QDialog):
             error = translate_exception(exc)
             self.message.setText(f"{error.summary} {error.action}".strip())
             self.message.show()
+            self.layout().activate()
+            self.resize(self.size().expandedTo(self.sizeHint()))  # do not squash the fields
             return
         super().accept()
 

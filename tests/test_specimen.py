@@ -170,3 +170,33 @@ def test_failed_orientation_io_does_not_replace(tmp_path, asymmetric):
         model.open(path)
     np.testing.assert_array_equal(model.atoms.positions, asymmetric.positions)
     assert not model._undo
+
+
+def test_bonded_pairs_match_ase():
+    from ase.build import bulk, graphene, mx2
+    from ase.neighborlist import natural_cutoffs, neighbor_list
+    from abtem_ase_workbench.specimen.model import bonded_pairs
+    skewed = bulk("Ti")
+    skewed.set_cell(skewed.cell.array + [[0, 0, 0], [0.4, 0, 0], [0.3, 0.6, 0]], scale_atoms=True)
+    unwrapped = bulk("NaCl", "rocksalt", a=5.64, cubic=True)
+    unwrapped.positions[2] += 3 * unwrapped.cell.array[0] - 2 * unwrapped.cell.array[1]
+    half = bulk("Si", cubic=True)
+    half.pbc = [True, False, True]
+    sheet = graphene(vacuum=5)
+    sheet.pbc = [True, True, False]
+    rng = np.random.default_rng(1)
+    cloud = Atoms("C40", positions=rng.uniform(0, 7, (40, 3)))
+    for atoms in (bulk("Si"), skewed, unwrapped, half, sheet, mx2("MoS2", vacuum=5), cloud):
+        cutoffs = natural_cutoffs(atoms, mult=1.15)
+        key = lambda i, j, S: sorted(zip(i.tolist(), j.tolist(), map(tuple, S.tolist())))
+        assert key(*bonded_pairs(atoms, cutoffs)) == key(*neighbor_list("ijS", atoms, cutoffs))
+
+
+def test_bonds_stay_fast_in_a_mostly_empty_cell():
+    import time
+    from ase.build import bulk
+    atoms = bulk("Si", cubic=True).repeat(4)
+    atoms.set_cell(np.eye(3) * 100_000.0)
+    began = time.perf_counter()
+    assert len(Specimen(atoms).geometry(cell=False)[0]) > 100
+    assert time.perf_counter() - began < 2

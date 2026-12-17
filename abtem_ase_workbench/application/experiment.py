@@ -241,7 +241,11 @@ def resample_to_frame(array, alignment, shape, pixel_size, experiment_pixel, anc
     to_position = np.array([[0.0, width], [-height, 0.0]])
     origin = np.array([-width * anchor[0] - alignment.shift_right, height * anchor[1] - alignment.shift_up])
     # Average whole blocks of pixels first: fast, and it prevents aliasing when shrinking.
-    binning = max(1, int(min(width, height) / experiment_pixel + 1e-9))
+    reduction = min(width, height) / experiment_pixel
+    if reduction > max(array.shape):
+        raise WorkbenchError("pixel_too_small", "With this pixel size the experimental image would be "
+                             "smaller than one pixel of the simulation.", "Check the pixel size and its unit.")
+    binning = max(1, min(int(reduction + 1e-9), min(array.shape) // 2))
     source, step = array, experiment_pixel * binning
     if binning > 1 and min(array.shape) >= 2 * binning:
         rows, columns = (n // binning for n in array.shape)

@@ -78,11 +78,14 @@ class ElidedLabel(QLabel):
 class SpecimenView(QWidget):
     """See the module docstring. The main window uses the public methods only."""
     physics_changed = Signal()  # atoms, cell, boundaries or the view matrix changed
+    document_replaced = Signal()  # Build or Import started a new specimen
     message = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.source = ""
+        self.document_id = 0         # counts specimens, not edits
+        self.confirm_replace = None  # callable; False keeps the current specimen
         self.error_box = None
         self.model = Specimen()
         self.canvas = SpecimenCanvas(self.model)
@@ -99,7 +102,6 @@ class SpecimenView(QWidget):
         layout.addLayout(self._make_tilt_row())
         layout.addWidget(self.canvas, 1)
         layout.addLayout(self._make_status_row())
-        self.setAcceptDrops(True)
         self._readout_timer = QTimer(self, singleShot=True, interval=60)
         self._readout_timer.timeout.connect(self._update_readout)
         self.canvas.orientation_moved.connect(self._orientation_moving)
@@ -381,6 +383,7 @@ class SpecimenView(QWidget):
             notes.append(f"The cell has no size along {missing}. Use “Centre and vacuum” or “Cell and boundaries” "
                          "before simulating.")
         self.canvas.cancel_gesture()
+        self.document_id += 1
         self.source = str(source)
         self.canvas.auto_fit = True
         self.show_notice(" ".join(notes))
@@ -517,13 +520,22 @@ class SpecimenView(QWidget):
         self.canvas.cancel_gesture()
         self._run(kind(self, *args))
 
+    def _replace_document(self, dialog):
+        """Dialogs that start a new specimen: ask first, then announce it."""
+        if self.confirm_replace is not None and not self.confirm_replace():
+            return
+        before = self.document_id
+        self._open_dialog(dialog)
+        if self.document_id != before:
+            self.document_replaced.emit()
+
     @safe
     def build(self):
-        self._open_dialog(dialogs.BuildDialog)
+        self._replace_document(dialogs.BuildDialog)
 
     @safe
     def import_database(self):
-        self._open_dialog(dialogs.DatabaseDialog)
+        self._replace_document(dialogs.DatabaseDialog)
 
     @safe
     def edit_atoms(self):
@@ -707,21 +719,6 @@ class SpecimenView(QWidget):
         else:
             return False
         return True
-
-    def dragEnterEvent(self, event):
-        urls = event.mimeData().urls()
-        if len(urls) == 1 and urls[0].isLocalFile():
-            event.acceptProposedAction()
-
-    @safe
-    def _dropped(self, path):
-        self.open_path(path)
-
-    def dropEvent(self, event):
-        event.acceptProposedAction()
-        path = event.mimeData().urls()[0].toLocalFile()
-        # Leave the drag before a dialog may open, or the source program waits.
-        QTimer.singleShot(0, self, lambda: self._dropped(path))
 
     def closeEvent(self, event):
         self._readout_timer.stop()

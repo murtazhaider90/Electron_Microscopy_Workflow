@@ -251,3 +251,64 @@ def test_oriented_export_turns_the_remembered_lattice_too(tmp_path):
     exported = ase.io.read(save_oriented_specimen(request(atoms, axes), tmp_path / "cut.extxyz"))
     direction = np.array([1, 1, 1]) @ np.reshape(exported.info["crystal_cell_angstrom"], (3, 3))
     np.testing.assert_allclose(direction / np.linalg.norm(direction), [0, 0, 1], atol=1e-7)
+
+
+def _tampered(tmp_path, change):
+    """A saved project with its manifest altered."""
+    result = SimulationResult(request(), np.ones((3, 4)), {"a": 1})
+    path = save_project(ProjectState(request(), [result]), tmp_path / "good.emw")
+    bad = tmp_path / "bad.emw"
+    with zipfile.ZipFile(path) as source, zipfile.ZipFile(bad, "w") as target:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == "manifest.json":
+                manifest = json.loads(data)
+                change(manifest)
+                data = json.dumps(manifest)
+            target.writestr(name, data)
+    return bad
+
+
+@pytest.mark.parametrize("change", [
+    lambda m: m["setup"]["request"]["microscope"].update(voltage_kv="200"),
+    lambda m: m["setup"]["request"]["numerics"].update(grid_points=None),
+    lambda m: m["setup"]["request"].update(view_axes=[[1, 0], [0, 1]]),
+    lambda m: m["results"][0].update(metadata=[1]),
+    lambda m: m["results"][0].update(image="specimens/0/array0.npy"),
+    lambda m: m.update(ui="dark"),
+    lambda m: m.update(results=None),
+])
+def test_malformed_projects_are_refused_before_use(tmp_path, change):
+    with pytest.raises(WorkbenchError) as caught:
+        load_project(_tampered(tmp_path, change))
+    assert caught.value.code == "bad_file"
+
+
+def test_zip_bomb_is_refused_without_unpacking(tmp_path):
+    bomb = tmp_path / "bomb.emw"
+    with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", "{}")
+        archive.writestr("big.npy", bytes(300 * 1024 ** 2))
+    with pytest.raises(WorkbenchError) as caught:
+        load_project(bomb)
+    assert caught.value.code == "bad_file"
+
+
+def test_unknown_values_in_file_metadata_do_not_block_saving(tmp_path):
+    atoms = particle()
+    atoms.info["bandgap"] = float("nan")
+    atoms.info["table"] = np.array([1.0, np.inf])
+    loaded = load_project(save_project(ProjectState(request(atoms)), tmp_path / "nan.emw"))
+    assert loaded.setup.specimen.info["bandgap"] is None and loaded.setup.specimen.info["table"] == [1.0, None]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+def test_saved_projects_have_ordinary_permissions(tmp_path):
+    umask = os.umask(0o022)
+    try:
+        path = save_project(ProjectState(request()), tmp_path / "p.emw")
+        assert path.stat().st_mode & 0o777 == 0o644
+        path.chmod(0o664)
+        assert save_project(ProjectState(request()), path).stat().st_mode & 0o777 == 0o664
+    finally:
+        os.umask(umask)

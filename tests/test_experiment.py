@@ -303,3 +303,17 @@ def test_free_stem_numbers_the_whole_group(tmp_path):
     (tmp_path / "run.json").touch()
     (tmp_path / "run_2.png").touch()
     assert ex.free_stem(tmp_path, "run", (".png", ".json")) == "run_3"
+
+
+def test_absurd_pixel_sizes_are_explained_not_computed():
+    """A unit mistake (1e-6) once asked for a blur wider than the image and froze."""
+    import time
+    from abtem_ase_workbench.application.experiment import Alignment, resample_to_frame
+    from abtem_ase_workbench.core import WorkbenchError
+    image = np.random.default_rng(0).random((600, 500))
+    began = time.perf_counter()
+    with pytest.raises(WorkbenchError) as caught:
+        resample_to_frame(image, Alignment(), (256, 256), (0.03, 0.03), 1e-6)
+    assert caught.value.code == "pixel_too_small"
+    resample_to_frame(image, Alignment(), (256, 256), (0.03, 0.03), 1e-4)
+    assert time.perf_counter() - began < 5

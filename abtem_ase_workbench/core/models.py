@@ -37,9 +37,11 @@ def _frozen(array, dtype=None):
 def _jsonable(value):
     """Return a JSON-safe copy of ``value`` or raise TypeError."""
     if isinstance(value, np.ndarray):
-        return value.tolist()
+        return _jsonable(value.tolist())
     if isinstance(value, np.generic):
-        return value.item()
+        return _jsonable(value.item())
+    if isinstance(value, float) and not math.isfinite(value):
+        return None  # JSON has no NaN; databases use it for "unknown"
     if isinstance(value, dict):
         return {str(k): _jsonable(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -150,6 +152,19 @@ class DiffractionSettings:
     log_scale: bool = False
 
 
+def _check_numbers(data):
+    """Reject a stored request whose settings have the wrong type, before use."""
+    for section, text_fields in (("microscope", {"preset_id"}), ("numerics", ()), ("tem", ()),
+                                 ("diffraction", {"max_angle_mrad"})):
+        for name, value in data[section].items():
+            if name in text_fields and (value is None or isinstance(value, str) == (name == "preset_id")):
+                continue
+            if not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"{section}.{name} is not a number")
+    if np.shape(data["view_axes"]) != (3, 3):
+        raise ValueError("view_axes must be a 3x3 matrix")
+
+
 @dataclass(frozen=True, eq=False)
 class SimulationRequest:
     """Everything that determines one run, captured at the moment of submission."""
@@ -205,6 +220,7 @@ class SimulationRequest:
             raise WorkbenchError("specimen_mismatch",
                                  "The stored specimen does not match its recorded checksum.",
                                  "The file may be damaged. Use another copy.")
+        _check_numbers(data)
         return cls(specimen=specimen, view_axes=np.asarray(data["view_axes"], float),
                    mode=data["mode"], microscope=MicroscopeSettings(**data["microscope"]),
                    numerics=NumericalSettings(**data["numerics"]), tem=TemSettings(**data["tem"]),

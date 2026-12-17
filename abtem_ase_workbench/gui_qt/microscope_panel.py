@@ -143,7 +143,7 @@ class MicroscopePanel(QFrame):
         tem.setColumnStretch(1, 1)
         for name in list(MICROSCOPE_FIELDS)[2:]:
             self._add_field(tem, name)
-        self.dose = NumberField(5e4, 1e-3, 1e12, 0, 1e4, "e⁻/Å²")
+        self.dose = NumberField(5e4, 0.01, 1e12, 2, 1e4, "e⁻/Å²")
         labelled_row(tem, "Electron dose", self.dose, "dose")
         self.seed = QSpinBox()
         self.seed.setRange(0, 2**31 - 1)

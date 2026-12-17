@@ -224,7 +224,7 @@ Your specimen and settings are kept after any of these messages.
 | There was not enough memory for this calculation. | The grid or the specimen is too large | Choose a lower quality or a smaller specimen |
 | The simulation engine stopped unexpectedly. | The engine process ended. Too little memory is the usual cause | Choose a lower quality, then try again |
 | The simulation engine could not start. | abTEM is missing or damaged | Reinstall |
-| The simulation stopped unexpectedly. | An error without a known cause | Try again, then send the diagnostic log |
+| Something went wrong and this was not completed. | An error without a known cause | Try again, then send the diagnostic log |
 | “…” could not be opened. | The project is damaged, or the file is not a project | Use another copy |
 | This file was saved by a newer version. | | Update the workbench |
 
