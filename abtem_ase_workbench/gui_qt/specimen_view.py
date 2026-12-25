@@ -208,10 +208,14 @@ class SpecimenView(QWidget):
             self.mode_buttons[mode] = button
             row.addWidget(button)
         row.addSpacing(4)
-        row.addWidget(self._action_tool("fit", "Fit"))
-        row.addWidget(self._action_tool("reset_orientation", "Reset"))
-        row.addStretch(1)
-        row.addWidget(self._action_tool("zone_axis", "Zone axis…"))
+        # Compact padding keeps the row within 420 px with wider fonts (DejaVu).
+        for key, text in (("fit", "Fit"), ("reset_orientation", "Reset"), (None, None), ("zone_axis", "Zone axis…")):
+            if key is None:
+                row.addStretch(1)
+                continue
+            button = self._action_tool(key, text)
+            button.setStyleSheet("padding: 4px 5px;")
+            row.addWidget(button)
         row.addWidget(HelpButton("orientation"))
         return row
 
