@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import winreg
 
 APP_ID = "{C855732D-8F90-44C0-ACF9-66B2F2A70658}_is1"
@@ -23,6 +24,14 @@ def installed():
             return winreg.QueryValueEx(key, "DisplayVersion")[0]
     except FileNotFoundError:
         return None
+
+
+def wait_until(finished, seconds=60):
+    """The uninstaller continues in a copy of itself after its own process ends."""
+    started = time.monotonic()
+    while not finished() and time.monotonic() - started < seconds:
+        time.sleep(0.5)
+    print(f"Uninstall settled after {time.monotonic() - started:.1f} s: {finished()}", flush=True)
 
 
 def verify_installer(release, smoke):
@@ -51,9 +60,12 @@ def verify_installer(release, smoke):
                 uninstaller = target / "unins000.exe"
                 if uninstaller.exists():
                     subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES",
-                                    "/NORESTART"], check=True, timeout=900)
+                                    "/NORESTART", f"/LOG={release / ('uninstall-' + (tasks or 'default') + '.log')}"],
+                                   check=True, timeout=900)
+            executable = target / "ElectronMicroscopyWorkbench.exe"
+            wait_until(lambda: not (start.exists() or desktop.exists() or executable.exists() or installed()))
             assert not start.exists() and not desktop.exists(), "Shortcuts survived uninstall"
             assert installed() is None, "Uninstall registration survived uninstall"
-            assert not (target / "ElectronMicroscopyWorkbench.exe").exists()
+            assert not executable.exists(), "Application survived uninstall"
             assert marker.exists(), "Uninstall deleted user data"
             marker.unlink()

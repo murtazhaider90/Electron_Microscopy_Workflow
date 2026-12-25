@@ -52,6 +52,14 @@ jobs:
           name: ElectronMicroscopyWorkbench-windows-x64
           path: release/
           if-no-files-found: error
+      - name: Collect application logs
+        if: failure()
+        shell: pwsh
+        run: |
+          # The upload step takes files from one drive only.
+          New-Item -ItemType Directory -Force release/application-logs | Out-Null
+          Copy-Item "$env:LOCALAPPDATA/ElectronMicroscopyWorkbench/Logs/*" release/application-logs -ErrorAction SilentlyContinue
+          exit 0
       - name: Upload failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -61,7 +69,6 @@ jobs:
             build/ElectronMicroscopyWorkbench/warn-*.txt
             release/**/*.log
             release/**/*.json
-            ~/AppData/Local/ElectronMicroscopyWorkbench/Logs/
           if-no-files-found: ignore
   release:
     if: startsWith(github.ref, 'refs/tags/')
