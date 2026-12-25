@@ -56,8 +56,9 @@ command that produced the file is at its top. The application version comes from
 The `Windows distribution` workflow runs when application or packaging files
 change in a pull request, for tags that start with `v`, and by hand. It installs
 the pinned versions, runs the scientific tests, builds the bundle, runs the checks
-below and uploads `release/`. For a tag it also creates a **draft** release.
-Publishing the draft is a manual step.
+below and uploads `release/`. For a tag it also creates a **draft** release,
+and publishing it is a manual step. If a release for the tag exists, it is completed
+with the notes in `docs/releases/` and the files.
 
 ## Build on your own computer
 
