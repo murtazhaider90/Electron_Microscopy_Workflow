@@ -40,7 +40,10 @@ jobs:
       - name: Scientific regression tests
         run: python -m pytest --run-slow
       - name: Install Inno Setup
-        run: choco install innosetup --version=6.4.3 --yes --no-progress --allow-downgrade
+        # GitHub's Windows image includes Inno Setup 6; install it only if missing.
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup --yes --no-progress }
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /? | Select-Object -First 1
       - name: Bundle, smoke test, install, uninstall and generate artifacts
         run: python packaging/windows/build.py
       - name: Upload release artifacts and acceptance reports
