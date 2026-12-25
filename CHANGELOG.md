@@ -3,7 +3,7 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [2.0.0] - 2026-12-17
+## [2.0.0] - 2026-12-25
 
 ### Scientific correction: repeat earlier images that used an angular spread
 
@@ -28,8 +28,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Also in the ASE window: structures with fixed atoms are rotated, View > Repeat is
   simulated as shown, typed angles are used without pressing Enter, and opening the
   preview no longer changes defocus and dose.
+- With abTEM 1.0.10, atoms whose coordinate was a rounding error below zero were
+  silently left out, for example 4 of 12 in Fe along [111]. They are now kept, and a
+  run stops if the engine would use fewer atoms than the specimen has. abTEM 1.1.0,
+  which the Windows installer contains, was not affected.
 - Angles were checked against ASE's own drawing, and intensities and micrographs
-  against py4DSTEM. See [Verification](docs/VERIFICATION.md).
+  against py4DSTEM. Tilt behaviour, spot intensities and potentials were compared
+  with published measurements. See [Verification](docs/VERIFICATION.md).
 - A repeating sheet thicker than its cell is refused. It used to overlap itself.
 - The older ASE window described the defocus sign the wrong way round. Positive is
   underfocus. Results were not affected, only the label.
@@ -57,7 +62,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   graphics driver.
 - Automated tests on Python 3.11, 3.12 and 3.13, and on the oldest supported
   versions of ASE and abTEM.
-- User guide, science notes, licence file, citation file and application icon.
+- User guide, guide for experimentalists, methods, science notes, licence file, citation file and application icon.
 
 ### Changed
 

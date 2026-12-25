@@ -87,12 +87,25 @@ through each step, and what to do when a simulation stops.
   CBED).
 - **Grey levels are relative.** Each result is scaled from its own darkest to its
   own brightest pixel, so it is not a detector count.
-- **Presets are starting points,** not calibrations. The two presets without Cs
-  correction use a far smaller Cs than a typical uncorrected microscope. Enter
-  your instrument's value.
+- **Presets are starting points,** not calibrations. Enter your instrument's
+  values.
 - A simulated image that matches yours does not prove that the model is right.
 
-[Science notes](docs/SCIENCE_NOTES.md) gives the conventions, units and evidence.
+[For experimentalists](docs/EXPERIMENTALISTS.md) says which conclusions the images
+support, and how to compare them with your own.
+
+## How far it has been checked
+
+| Compared with | Result |
+| --- | --- |
+| ASE's own drawing, ten specimens at many angles | Atoms within 0.08 Å |
+| py4DSTEM, an independent program, seven crystals | Spot intensities within a few per cent, gold 7 % |
+| Published tilt data for two-layer graphene | Spots vanish and peak within 1° of the published angles |
+| Measured spot intensities of graphene | Within about 15 %, mostly because bonding is not modelled |
+| A complete experimental micrograph | Not done yet |
+
+Details, sources and the comparisons that did **not** agree are in
+[Verification](docs/VERIFICATION.md).
 
 ## Use it from Python
 
@@ -161,8 +174,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [TESTING.md](TESTING.md).
 ## Documentation
 
 - [User guide](docs/USER_GUIDE.md)
+- [For experimentalists](docs/EXPERIMENTALISTS.md)
+- [Methods, with equations](docs/METHODS.md)
 - [Science notes](docs/SCIENCE_NOTES.md)
-- [Verification against independent software](docs/VERIFICATION.md)
+- [Verification against software and experiment](docs/VERIFICATION.md)
 - [Changelog](CHANGELOG.md)
 - [All documents](docs/README.md)
 

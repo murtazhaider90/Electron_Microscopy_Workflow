@@ -113,8 +113,8 @@ Do not reproduce obsolete ASE GUI appearance just for compatibility.
 Version 2.0.0, Python 3.12, ASE 3.30.0, abTEM 1.1.0:
 
 - pytest: 410 passed, 0 failed
-- pytest --run-slow: 521 passed, 0 failed
-- xvfb-run -a pytest --run-slow --run-gui: 726 passed, 0 failed, 1 skipped (CIF writer fixture)
+- pytest --run-slow: 530 passed, 0 failed
+- xvfb-run -a pytest --run-slow --run-gui: 735 passed, 0 failed, 1 skipped (CIF writer fixture)
 
 ## DEVELOPMENT SAFETY
 

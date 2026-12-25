@@ -5,7 +5,7 @@ message: >-
 title: Electron Microscopy Workbench
 type: software
 version: 2.0.0
-date-released: 2026-12-17
+date-released: 2026-12-25
 authors:
   - name: Electron Microscopy Workbench contributors
 license: MIT

@@ -138,8 +138,7 @@ To convert from a standard deviation σ, use √2 σ.
 
 ## Microscope presets
 
-The presets are starting values, not calibrations of real instruments. They are
-the same values as in earlier versions.
+The presets are starting values, not calibrations of real instruments.
 
 | Preset | Voltage | Cs | Focus spread | Angular spread |
 | --- | --- | --- | --- | --- |
@@ -212,6 +211,8 @@ other structures, thicknesses and focus values can look the same.
 
 ## Where the evidence is
 
+- [VERIFICATION.md](VERIFICATION.md): comparison with other software and with
+  published measurements.
 - [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md): independent audit against
   direct ASE and abTEM calculations.
 - [SCIENTIFIC_RESOLUTION.md](SCIENTIFIC_RESOLUTION.md): how each finding was

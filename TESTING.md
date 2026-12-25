@@ -30,7 +30,7 @@ If Qt cannot start under Xvfb, install the system libraries listed at the top of
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `Tests` | Pull requests and `main` | Lint and physics tests on Python 3.11, 3.12 and 3.13 and on the oldest supported ASE and abTEM; all window tests on 3.12, failing on an unexpected skip; wheel and source archive |
+| `Tests` | Pull requests and `main` | Lint and physics tests on Python 3.11, 3.12 and 3.13 and on the oldest supported ASE and abTEM; all window tests on 3.12, with the newest and the oldest engines, failing on an unexpected skip; wheel and source archive |
 | `Windows distribution` | Pull requests that change the application or packaging, version tags, by hand | Physics tests on Windows, the installer, and its checks. See [Windows distribution](docs/WINDOWS_DISTRIBUTION.md) |
 
 ## What the scientific tests guard
@@ -46,6 +46,8 @@ These are requirements. If one fails, the change is wrong until shown otherwise.
 | Positive defocus is underfocus | `test_core.py` |
 | A finite particle is never tiled | `test_backend_physics.py` |
 | Silicon [001] obeys the diamond selection rules | `test_backend_physics.py` |
+| A tilted finite particle, spot intensities and potentials against published measurements | `test_published_experiments.py` |
+| No atom is lost on the way into the engine | `test_scientific_resolution.py` |
 | Noise has Poisson statistics for the given dose | `test_backend_physics.py`, `test_scientific_pipeline.py` |
 | An orientation that would need strain is refused | `test_scientific_resolution.py`, `test_core.py` |
 | The input structure is never changed | `test_scientific_geometry.py`, `test_core.py` |

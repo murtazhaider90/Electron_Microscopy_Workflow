@@ -92,9 +92,9 @@ view. The piece has edges, so leave room around the part that interests you.
 
 ## Set the microscope
 
-1. Choose a preset. Presets are starting values, not a calibration. For a
-   microscope without Cs correction, enter your own Cs, because the presets
-   contain a very small one.
+1. Choose a preset. Presets are starting values, not a calibration. Only
+   **Conventional 300 kV** describes a microscope without Cs correction. Enter your
+   own values if you know them.
 2. Set the voltage in kV.
 3. Set the defocus in nm. **Positive is underfocus.** It is
    measured from the middle of the specimen.
