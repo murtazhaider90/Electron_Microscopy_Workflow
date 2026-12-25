@@ -42,6 +42,7 @@ windows-build = ["PyInstaller>=6.22,<7", "pyinstaller-hooks-contrib>=2026.11"]
 
 [project.urls]
 Homepage = "https://github.com/murtazhaider90/electron_microscopy_workflow"
+Issues = "https://github.com/murtazhaider90/electron_microscopy_workflow/issues"
 Changelog = "https://github.com/murtazhaider90/electron_microscopy_workflow/blob/main/CHANGELOG.md"
 
 [project.gui-scripts]

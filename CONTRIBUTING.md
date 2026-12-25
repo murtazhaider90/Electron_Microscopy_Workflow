@@ -1,7 +1,8 @@
 # Contributing
 
 Bug reports, corrections and small, focused pull requests are welcome.
-[AGENTS.md](AGENTS.md) holds the project's rules, and they apply to everyone. The
+[AGENTS.md](AGENTS.md) holds the project's rules, and they apply to everyone, as does the
+[code of conduct](CODE_OF_CONDUCT.md). The
 most important: the orientation in the viewer is the orientation simulated,
 physics is never changed to make a picture look right, and a scientific test is
 never weakened to make it pass.

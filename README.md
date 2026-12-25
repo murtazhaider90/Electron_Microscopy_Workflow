@@ -1,5 +1,8 @@
 # Electron Microscopy Workbench
 
+[![Tests](https://github.com/murtazhaider90/Electron_Microscopy_Workflow/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/murtazhaider90/Electron_Microscopy_Workflow/actions/workflows/tests.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+
 A desktop application that shows how a specimen may look in a transmission
 electron microscope. Open or build an atomic model, turn it to the angle you want,
 choose a microscope, and simulate a TEM image or a diffraction pattern. The view
@@ -18,13 +21,12 @@ scattering by [abTEM](https://abtem.readthedocs.io).
 
 ### Windows
 
-Once a release is published, download `ElectronMicroscopyWorkbench-Setup.exe` from
+Download `ElectronMicroscopyWorkbench-Setup.exe` from
 the [releases page](https://github.com/murtazhaider90/electron_microscopy_workflow/releases),
 run it, and start **Electron Microscopy Workbench** from the Start Menu. It
 installs for your user only and does not need administrator rights or Python. The
-installer is not signed yet, so Windows may warn about an unknown publisher.
-
-If the releases page is empty, install from source.
+installer is not signed yet, so Windows may warn about an unknown publisher. You can
+compare its checksum with `SHA256SUMS.txt` on the same page.
 
 ### From source (Windows, Linux, macOS)
 
@@ -169,7 +171,9 @@ pytest --run-slow                         # and the physics tests
 xvfb-run -a -s "-screen 0 1600x1000x24" pytest --run-slow --run-gui   # everything, on Linux
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [TESTING.md](TESTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [TESTING.md](TESTING.md). Found a problem, or a
+result that disagrees with your microscope?
+[Open an issue](https://github.com/murtazhaider90/Electron_Microscopy_Workflow/issues/new/choose).
 
 ## Documentation
 

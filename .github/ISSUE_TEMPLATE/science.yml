@@ -1,0 +1,30 @@
+name: A simulated result looks wrong
+description: An image, pattern or angle disagrees with a measurement, another program or theory
+labels: [science]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        These are the most useful reports this project can get. Please check the
+        [limits](https://github.com/murtazhaider90/Electron_Microscopy_Workflow/blob/main/docs/SCIENCE_NOTES.md#what-is-not-modelled)
+        first.
+  - type: textarea
+    id: difference
+    attributes:
+      label: What disagrees with what?
+      description: Name the measurement, paper or program you compared with, and its conditions.
+    validations:
+      required: true
+  - type: textarea
+    id: record
+    attributes:
+      label: JSON record of the result
+      description: Export result → Result image and settings writes it next to the image. Paste it here.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: images
+    attributes:
+      label: Images and structure
+      description: The simulated and the expected image, and the structure file if you can share it.
