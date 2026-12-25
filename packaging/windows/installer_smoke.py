@@ -18,10 +18,10 @@ def folder(csidl):
     return Path(buffer.value)
 
 
-def installed():
+def installed(value="DisplayVersion"):
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY) as key:
-            return winreg.QueryValueEx(key, "DisplayVersion")[0]
+            return winreg.QueryValueEx(key, value)[0]
     except FileNotFoundError:
         return None
 
@@ -57,13 +57,20 @@ def verify_installer(release, smoke):
                 marker = Path(paths["data"]) / "installer-smoke-preserve.txt"
                 marker.write_text("preserve user data", encoding="utf-8")
             finally:
-                uninstaller = target / "unins000.exe"
+                # As Windows does, run the registered uninstaller. Its name is not fixed:
+                # it becomes unins001.exe if an earlier one is still being removed.
+                registered = installed("UninstallString")
+                assert registered, "No uninstaller registered"
+                uninstaller = Path(registered.strip('"'))
+                print(f"Uninstalling with {uninstaller.name}; present: "
+                      f"{sorted(path.name for path in target.glob('unins*'))}", flush=True)
                 if uninstaller.exists():
                     subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES",
                                     "/NORESTART", f"/LOG={release / ('uninstall-' + (tasks or 'default') + '.log')}"],
                                    check=True, timeout=900)
             executable = target / "ElectronMicroscopyWorkbench.exe"
-            wait_until(lambda: not (start.exists() or desktop.exists() or executable.exists() or installed()))
+            wait_until(lambda: not (start.exists() or desktop.exists() or executable.exists()
+                                    or installed() or uninstaller.exists()))
             assert not start.exists() and not desktop.exists(), "Shortcuts survived uninstall"
             assert installed() is None, "Uninstall registration survived uninstall"
             assert not executable.exists(), "Application survived uninstall"

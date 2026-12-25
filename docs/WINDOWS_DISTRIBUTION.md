@@ -9,9 +9,7 @@ It built the bundle and installer, ran the packaged smoke test (a real TEM and
 diffraction simulation in a spawned worker, with software OpenGL), started the ASE
 window, then installed, checked and uninstalled the product. It has not been tried
 on a physical Windows 10 or 11 desktop. Publish an installer only from a commit
-where that workflow passed. One run that day reported shortcuts left after uninstalling;
-the same uninstaller passed before and after. The check now waits up to a minute for the
-uninstaller to finish and keeps its log.
+where that workflow passed.
 
 ## What users get
 
