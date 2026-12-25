@@ -208,6 +208,10 @@ def _prepare_potential(work, resolution):
         candidate.set_pbc(pbc)
         method = "abtem_unstrained_commensurate_cut"
 
+    # Rotation leaves coordinates such as -1e-17 Å. abTEM 1.0.10 wraps those to
+    # exactly the far edge, which belongs to no slice, and silently omits the atom.
+    candidate.positions[np.abs(candidate.positions) < 1e-9] = 0.0
+
     potential = abtem.Potential(atoms=candidate.copy(), gpts=resolution,
                                 periodic=not finite, parametrization="lobato",
                                 projection="infinite", slice_thickness=1,
@@ -217,6 +221,10 @@ def _prepare_potential(work, resolution):
     # transform it. Guard this engine boundary, including future API changes.
     if not np.allclose(prepared.cell.array, candidate.cell.array, atol=1e-8, rtol=0) or not np.array_equal(prepared.numbers, candidate.numbers) or not np.allclose(prepared.positions, candidate.positions, atol=1e-8, rtol=0) or not np.array_equal(prepared.pbc, pbc):
         raise ValueError("abTEM preparation changed the validated specimen geometry; simulation blocked.")
+    slices = potential.get_sliced_atoms()
+    used = sum(len(slices.get_atoms_in_slices(index)) for index in range(len(potential)))
+    if used != len(prepared):
+        raise ValueError(f"abTEM preparation would use {used} of {len(prepared)} atoms; simulation blocked.")
     changed = len(prepared) != len(work) or not np.allclose(prepared.cell.array, cell, atol=1e-8, rtol=0)
     provenance = {
         "specimen_type": kind,
