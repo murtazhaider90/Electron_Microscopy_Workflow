@@ -3,11 +3,13 @@
 How the Windows installer is built and checked. People who only want to use the
 workbench need the [README](../README.md) instead.
 
-**Status.** The recipe has been checked on Linux: the version set resolves for
-Windows with a ready-made package for every entry, and the same PyInstaller recipe
-produces a working Linux bundle. The Windows build has to be confirmed by the
-`Windows distribution` workflow. Do not publish an installer until that workflow
-has passed for the same commit.
+**Status.** The `Windows distribution` workflow passed on GitHub's Windows Server
+runner on 25 December 2026 (commit `5d1c1c4` and later on `release/v2.0-integration`).
+It built the bundle and installer, ran the packaged smoke test (a real TEM and
+diffraction simulation in a spawned worker, with software OpenGL), started the ASE
+window, then installed, checked and uninstalled the product. It has not been tried
+on a physical Windows 10 or 11 desktop. Publish an installer only from a commit
+where that workflow passed.
 
 ## What users get
 
@@ -59,9 +61,9 @@ Publishing the draft is a manual step.
 
 ## Build on your own computer
 
-These commands need Windows and were not run while writing this document. Use a
+These commands need Windows. The workflow runs the same build script. Use a
 disposable Windows account: the build installs and uninstalls the product, and
-stops if it is already installed. Install Inno Setup 6.4.3 first.
+stops if it is already installed. Install Inno Setup 6 first.
 
 ```bat
 py -3.11 -m venv .build-venv
