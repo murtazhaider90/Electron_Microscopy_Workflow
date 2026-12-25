@@ -28,7 +28,7 @@ jobs:
           - {python: '3.12', gui: true}
           - {python: '3.13'}
           # The oldest engine versions allowed by pyproject.toml.
-          - {python: '3.12', oldest: true}
+          - {python: '3.12', oldest: true, gui: true}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -114,8 +114,10 @@ def test_source_desktop_smoke(tmp_path):
     # Compiled code goes to the user's cache, also from the simulation worker.
     if sys.platform == "linux":
         assert result["numba_cache"] == str(tmp_path / "cache" / "ElectronMicroscopyWorkbench" / "numba")
-    from pathlib import Path
-    assert any(Path(result["numba_cache"]).rglob("*.nbi"))
+    # abTEM 1.0.10 caches no compiled code that this run uses.
+    if tuple(int(part) for part in result["engines"]["abtem"].split(".")[:2]) >= (1, 1):
+        from pathlib import Path
+        assert any(Path(result["numba_cache"]).rglob("*.nbi"))
 
 
 @pytest.mark.gui

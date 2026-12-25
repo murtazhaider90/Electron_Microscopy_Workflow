@@ -212,14 +212,22 @@ class App:
         for tilt in tilts or ("",):
             self.gui.axes = axes @ rotate(tilt)
             self.gui._do_zoom(6)  # canvas coordinates are whole pixels
-            circles = [item["id"] for item in window._canvas_pools["oval"] if item["visible"]]
+            circles = visible_circles(window)
             box = np.array([window.canvas.coords(i) for i in circles])
             position = np.column_stack([box[:, 0] + box[:, 2], -box[:, 1] - box[:, 3]]) / 2 / self.gui.scale
             found.append((position, np.array([element[window.canvas.itemcget(i, "fill")] for i in circles])))
             self.gui.scale /= 6
         self.gui.axes = axes
-        self.gui.end_interaction()
+        if hasattr(self.gui, "end_interaction"):  # ASE 3.30 and later
+            self.gui.end_interaction()
         return found if tilts else found[0]
+
+
+def visible_circles(window):
+    """Canvas items of the drawn atoms. ASE 3.30 reuses hidden items, 3.29 redraws."""
+    if hasattr(window, "_canvas_pools"):
+        return [item["id"] for item in window._canvas_pools["oval"] if item["visible"]]
+    return [item for item in window.canvas.find_all() if window.canvas.type(item) == "oval"]
 
 
 def press(widget, text):
