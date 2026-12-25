@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.build-venv/
+build/
+dist/
+release/
+.venv/
+venv/
+.ruff_cache/
+smoke*.json

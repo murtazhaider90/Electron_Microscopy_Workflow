@@ -1,12 +1,22 @@
+# The same requirements as pyproject.toml, for running from a source folder without
+# installing. Normally use instead:  pip install ".[qt]"
+
 # Core (required)
-ase>=3.23
-numpy
+ase>=3.29
+numpy>=2
+scipy
+pillow>=10
+platformdirs>=4,<5
 
-# Simulation + image display (required to actually run/preview TEM images)
-abtem>=1.0
-matplotlib
+# Simulation and image output
+abtem>=1.0.10
+matplotlib>=3.8
 
-# System package (not pip): Tkinter is needed by ASE GUI itself.
+# Desktop window
+PySide6>=6.8
+vispy>=0.15
+
+# System package (not pip): Tkinter is needed by the legacy ASE plugin only.
 #   Debian/Ubuntu:  sudo apt install python3-tk
 #   Fedora:         sudo dnf install python3-tkinter
 #   conda:          tk is included with the standard Python

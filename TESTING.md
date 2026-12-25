@@ -1,97 +1,63 @@
-# Verification & regression testing
+# Testing
 
-Two layers: an automated `pytest` suite (`tests/`) and a manual GUI checklist.
+There are automated tests in `tests/` and a short
+[manual checklist](SIMPLE_TEST_CHECKLIST.md) for releases.
 
-## Automated tests
+## Run the tests
 
-```bash
-pip install -e ".[dev]"          # installs pytest
-pytest                            # fast tests only (no abTEM, no GUI, no network)
-pytest --run-slow                 # + abTEM physics gates (small grids)
-xvfb-run -a pytest --run-slow --run-gui   # + Tk GUI smoke tests (headless)
+```sh
+pip install -e ".[qt,dev]"
+pytest                          # fast: geometry, contracts, files, packaging
+pytest --run-slow               # also the physics tests, which run abTEM
+xvfb-run -a -s "-screen 0 1600x1000x24" pytest --run-slow --run-gui   # everything, on Linux
+ruff check .
 ```
 
-- Fast tests always run and need neither abTEM nor a display.
-- `--run-slow` tests skip automatically if abTEM is not installed.
-- `--run-gui` tests skip without a display (use `xvfb-run` on headless boxes).
+| Group | Needs | Skipped when |
+| --- | --- | --- |
+| Fast | ASE | never |
+| `--run-slow` | abTEM | the option is not given, or abTEM is missing |
+| `--run-gui` | Qt, VisPy, Tkinter and a display or Xvfb | the option is not given |
 
-### Scientific hard gates (pass/fail, not advisory)
-- **Anti-tiling** (`test_anti_tiling_finite_particle`): a finite particle in
-  vacuum must leave the frame border featureless (border std < 0.03) and beat
-  the forced-periodic case by >3× — directly guards the "duplicated particles"
-  bug.
-- **Diffraction structure factor** (`test_diffraction_structure_factor_si`):
-  Si [001] must obey diamond selection rules — (200)/(020)/(110) forbidden,
-  (220)/(400) allowed by >50× — on raw abTEM intensities, with reciprocal
-  calibration = 1/a.
-- **Shot noise** (`test_dose_poisson_sqrt_n`): var ≈ mean and SNR ∝ √dose.
-- **Orientation** (`test_orientation.py`): zone-axis beam = normalized
-  `[uvw]·cell`; plane normal from the reciprocal cell; `irotate` round-trip;
-  nearest-zone exact; non-cubic zone ≠ plane.
-- **Exact ASE-view adapter** (`test_rotation_policy.py`): a deliberately
-  asymmetric 3×3 view matrix must produce the same relative projected x/y
-  coordinates as ASE's `positions @ gui.axes`; periodic cells must receive the
-  same matrix; reflections are rejected; abTEM x-first arrays are converted to
-  ASE-screen image orientation with a fixed presentation transform.
-- **Rotation policy / anti-tiling mechanism**: finite→cell unchanged & orthogonal,
-  periodic→skewed; input atoms never mutated.
+One test is expected to be skipped in a full run: `test_local_import_cif` uses a
+structure that ASE cannot write as CIF. Any other skip in a full run means that
+part of the product was not tested. Read the reason with `pytest -rs`.
 
-## Manual GUI checklist
+If Qt cannot start under Xvfb, install the system libraries listed at the top of
+`.github/workflows/tests.yml`.
 
-**Startup**
-1. `pip install .`  → `abtem-ase-gui`
-2. ASE GUI opens; **Tools → abTEM TEM simulation ...** present.
+## Continuous integration
 
-**A — finite nanoparticle (Pt13)**
-1. Build/import Pt13 (pbc F,F,F). 2. Rotation mode = Finite particle.
-3. Rotate the view → X/Y/Z fields update. 4. Run TEM / HRTEM Image.
-5. Confirm **one particle, no tiling** and that its projected orientation
-   matches the ASE canvas (left/right/up/down). 6. Check JSON:
-   `orientation_transform=ase_view_matrix`, `image_presentation=ase_gui_screen`,
-   `rotate_cell=false`, `rotation_mode=finite_particle`.
+| Workflow | When | What |
+| --- | --- | --- |
+| `Tests` | Pull requests and `main` | Lint and physics tests on Python 3.11, 3.12 and 3.13 and on the oldest supported ASE and abTEM; all window tests on 3.12, with the newest and the oldest engines, failing on an unexpected skip; wheel and source archive |
+| `Windows distribution` | Pull requests that change the application or packaging, version tags, by hand | Physics tests on Windows, the installer, and its checks. See [Windows distribution](docs/WINDOWS_DISTRIBUTION.md) |
 
-**B — 3D crystal (Si)**
-1. Load Si. 2. Click [100], [110], [111]; check zone-axis readout.
-3. Set plane (111). 4. Run Diffraction; 5. Run TEM. 6. Check metadata
-   orientation fields.
+## What the scientific tests guard
 
-**C — 2D slab (graphene, then MoS₂)**
-1. Import structure. 2. Center slab + set 2D PBC. 3. Run TEM. 4. Run
-   Diffraction. 5. Repeat for MoS₂. 6. Check `structure_pbc=[true,true,false]`.
+These are requirements. If one fails, the change is wrong until shown otherwise.
 
-**D — local file import** — load `.extxyz`, POSCAR/VASP, CIF; confirm it loads
-into the *same* ASE GUI session (no second window).
+| Guarantee | Test files |
+| --- | --- |
+| The viewer's matrix reaches abTEM unchanged, for every boundary type. Fixtures are asymmetric, so that a mirror or an extra turn shows | `test_rotation_policy.py`, `test_scientific_geometry.py`, `test_core.py`, `test_specimen.py` |
+| The heaviest atom appears in the image where the viewer shows it | `test_core.py` |
+| Images and diffraction patterns equal those of abTEM called directly | `test_scientific_pipeline.py`, `test_core.py`, `test_ctf_units.py` |
+| Units at the boundary to abTEM, including angular spread in mrad | `test_ctf_units.py`, `test_core.py` |
+| Positive defocus is underfocus | `test_core.py` |
+| A finite particle is never tiled | `test_backend_physics.py` |
+| Silicon [001] obeys the diamond selection rules | `test_backend_physics.py` |
+| A tilted finite particle, spot intensities and potentials against published measurements | `test_published_experiments.py` |
+| No atom is lost on the way into the engine | `test_scientific_resolution.py` |
+| Noise has Poisson statistics for the given dose | `test_backend_physics.py`, `test_scientific_pipeline.py` |
+| An orientation that would need strain is refused | `test_scientific_resolution.py`, `test_core.py` |
+| The input structure is never changed | `test_scientific_geometry.py`, `test_core.py` |
+| Projects are restored without loss, and replay bundles repeat a run | `test_application.py` |
+| `core` and `application` work without Qt, VisPy or Tk | `test_core.py`, `test_package.py` |
 
-**E — 2DMatPedia JSONL** — load `examples/sample_2dmatpedia.jsonl`; search;
-load a selected structure; confirm provenance in JSON.
+## Adding a test
 
-**Preview + sweep** — move sliders, Update Preview; run a tiny sweep
-(defocus `-1,-2`, focal `2.0`, angular `0.2e-3`) → CSV + PNGs + JSONs.
-
-**Failure handling** — invalid Miller `[0 0 0]`, plane `(0 0 0)`, missing
-database path, abTEM-missing message: all should give a readable dialog, not a
-traceback.
-
-### Phase-3 refactor gates (new in v1.3)
-- Package public API importable (`from abtem_ase_workbench import ...`).
-- Pure submodules (backend, orientation, validators, presets, export,
-  database_2d) do not import Tkinter at load time (verified in a subprocess).
-- Backward-compat shims (`abtem_tem_backend`, `abtem_tem`, `abtem_2d_database`)
-  resolve to the SAME module objects as the real submodules, so monkey-patches
-  and attribute writes affect both namespaces.
-
-### Exact-view gates (new in v1.4)
-- `gui.axes` is the only orientation source used by Run TEM, Preview,
-  Diffraction, Sweep, oriented-structure export, and reproducible-script export.
-- X/Y/Z values are display/edit controls only; they are not converted back into
-  a second independent atom rotation at simulation time.
-- Image presentation correction is separate from the physical atom/cell
-  transform, so a display mirror/transpose fix cannot alter the simulated
-  specimen orientation.
-
-## Known limitations (see Phase 1C report)
-- CIF *write* may be unavailable in minimal ASE installs (read is fine).
-- Tilting a 2D slab out-of-plane uses periodic cell rotation; large tilts can
-  make the slab approach its z periodic image — in-plane viewing is unaffected.
-- The `orthogonalize_cell` fallback can repeat/cut a cell to make it orthogonal;
-  `orthogonalized=true` is recorded in metadata when this happens.
+- Every scientific fix needs a test that fails without it.
+- Every orientation test needs a specimen without symmetry.
+- Compare with ASE or abTEM called directly, not with a stored image.
+- Mark tests that run abTEM with `slow` and tests that open a window with `gui`.
+- Do not loosen a tolerance or add a skip to make a test pass.

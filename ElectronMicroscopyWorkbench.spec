@@ -1,96 +1,79 @@
-# PyInstaller spec for a portable Windows folder containing
-# ElectronMicroscopyWorkbench.exe and all Python/scientific dependencies.
-from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
+"""PyInstaller recipe: a one-folder bundle of the Qt workbench.
 
-block_cipher = None
+Release builds are made on Windows x64 in a clean environment that holds the
+versions in packaging/windows/constraints.txt. The same recipe also runs on
+Linux, which is useful for checking collection and the frozen worker process,
+but a Linux bundle is not a release artifact.
+"""
+from pathlib import Path
+import sys
+import tomllib
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules, copy_metadata
 
-datas = []
-binaries = []
-hiddenimports = []
+root = Path(SPECPATH)
+version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+icon = root / "packaging/windows/app.ico"
+info = None
+if sys.platform == "win32":
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo)
+    version_tuple = tuple(int(part) for part in version.split(".")) + (0,)
+    info = VSVersionInfo(
+        ffi=FixedFileInfo(filevers=version_tuple, prodvers=version_tuple,
+                          mask=0x3f, flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
+        kids=[StringFileInfo([StringTable("040904B0", [
+            StringStruct("CompanyName", "Electron Microscopy Workbench contributors"),
+            StringStruct("FileDescription", "Electron Microscopy Workbench"),
+            StringStruct("FileVersion", version), StringStruct("ProductVersion", version),
+            StringStruct("ProductName", "Electron Microscopy Workbench"),
+            StringStruct("LegalCopyright", "Workbench source: MIT. This bundle contains abTEM and is distributed under GPL-3.0-or-later."),
+            StringStruct("OriginalFilename", "ElectronMicroscopyWorkbench.exe"),
+        ])]), VarFileInfo([VarStruct("Translation", [1033, 1200])])],
+    )
 
-# Conservative collection is intentional: abTEM/ASE and the scientific stack
-# use dynamic imports/plugins. The result is larger but more reliable.
-for package in [
-    "ase",
-    "abtem",
-    "matplotlib",
-    "scipy",
-    "dask",
-    "zarr",
-    "numba",
-    "skimage",
-]:
-    try:
-        d, b, h = collect_all(package)
-        datas += d
-        binaries += b
-        hiddenimports += h
-    except Exception:
-        try:
-            hiddenimports += collect_submodules(package)
-            datas += collect_data_files(package)
-        except Exception:
-            pass
+datas, binaries, hiddenimports = [], [], []
+# The engines import modules and read parameter tables dynamically, so they are
+# collected whole, without their test suites.
+def without_tests(name):
+    return not {"test", "tests"} & set(name.split("."))
 
-hiddenimports += [
-    "abtem_ase_workbench",
-    "abtem_ase_workbench.backend",
-    "abtem_ase_workbench.database_2d",
-    "abtem_ase_workbench.export",
-    "abtem_ase_workbench.gui",
-    "abtem_ase_workbench.launcher",
-    "abtem_ase_workbench.orientation",
-    "abtem_ase_workbench.presets",
-    "abtem_ase_workbench.validators",
-    "abtem_ase_workbench.widgets",
-    "abtem_tem",
-    "abtem_tem_backend",
-    "abtem_2d_database",
-    "tkinter",
-    "tkinter.ttk",
-    "matplotlib.backends.backend_tkagg",
-]
 
-a = Analysis(
-    ["windows_app.py"],
-    pathex=["."],
-    binaries=binaries,
-    datas=datas,
-    hiddenimports=hiddenimports,
-    hookspath=[],
-    hooksconfig={},
-    runtime_hooks=[],
-    excludes=[],
-    noarchive=False,
-)
+for package in ("ase", "abtem", "dask", "distributed", "zarr", "numba", "llvmlite", "pyfftw"):
+    data, binary, hidden = collect_all(package, filter_submodules=without_tests,
+                                       exclude_datas=["**/test/**", "**/tests/**"])
+    datas += data
+    binaries += binary
+    hiddenimports += hidden
+# Package metadata supplies the version numbers recorded in every result, and
+# the licence texts of everything in the bundle.
+for distribution in ("abtem-ase-tem-tool", "PySide6", "vispy"):
+    datas += copy_metadata(distribution, recursive=True)
+# The workbench itself: lazily imported modules, icon and other resources.
+hiddenimports += collect_submodules("abtem_ase_workbench")
+datas += collect_data_files("abtem_ase_workbench")
+datas += [(str(root / "LICENSE"), ".")]
+# VisPy chooses its backend by name and reads shaders and fonts from files.
+datas += collect_data_files("vispy")
+hiddenimports += ["vispy.app.backends._pyside6", "vispy.glsl",
+                  "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
+                  "PySide6.QtOpenGL", "PySide6.QtOpenGLWidgets"]
+# The legacy ASE plugin (--ase-workbench) needs Tk. Pillow loads its part by name.
+hiddenimports += ["tkinter", "tkinter.ttk", "matplotlib.backends.backend_tkagg",
+                  "PIL.ImageTk", "PIL._tkinter_finder"]
 
-pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
-
-exe = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name="ElectronMicroscopyWorkbench",
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=True,
-    console=False,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-)
-
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.zipfiles,
-    a.datas,
-    strip=False,
-    upx=True,
-    upx_exclude=[],
-    name="ElectronMicroscopyWorkbench",
-)
+a = Analysis([str(root / "windows_app.py")], pathex=[str(root)],
+             binaries=binaries, datas=datas, hiddenimports=hiddenimports,
+             hookspath=[], hooksconfig={"matplotlib": {"backends": ["TkAgg", "Agg"]}}, runtime_hooks=[],
+             # One Qt binding only, and none of the parts of Qt we never use.
+             excludes=["PyQt5", "PyQt6", "PySide2", "pytest", "pytestqt",
+                       "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
+                       "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.QtMultimedia",
+                       "PySide6.Qt3DCore", "PySide6.QtCharts", "PySide6.QtDataVisualization"],
+             noarchive=False)
+pyz = PYZ(a.pure)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True,
+          name="ElectronMicroscopyWorkbench", console=False, debug=False,
+          strip=False, upx=False, disable_windowed_traceback=True,
+          version=info, icon=str(icon))
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False,
+               name="ElectronMicroscopyWorkbench")

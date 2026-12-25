@@ -1,11 +1,18 @@
-"""Windows GUI entry point for the packaged Electron Microscopy Workbench.
+"""Frozen entry point. From source, run ``emw`` or ``python -m emworkbench.desktop``."""
+import multiprocessing
+import os
+import sys
 
-Built with PyInstaller in windowed mode so users can double-click the .exe
-without opening PowerShell or a console window. Any file dropped onto the exe
-(or passed on the command line) is forwarded to ASE GUI.
-"""
-from abtem_ase_workbench.launcher import main
-
+# A windowed executable has no console, so progress bars and warnings in the
+# simulation worker would otherwise be written to None. The application itself
+# sends such output to its crash log (emworkbench.runtime).
+if "--multiprocessing-fork" in sys.argv:
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
 if __name__ == "__main__":
-    main()
+    multiprocessing.freeze_support()
+    from emworkbench.desktop import main
+    raise SystemExit(main())

@@ -110,6 +110,17 @@ def _abtem_ctf_supported_keys():
     return supported
 
 
+def angular_spread_to_engine(angular_spread):
+    """Convert the workbench angular spread [rad] to abTEM's unit [mrad].
+
+    The public API, presets and GUI express the illumination semi-angle in
+    radians.  ``abtem.CTF(angular_spread=...)`` expects milliradians (checked
+    in abTEM 1.0.10 and 1.1.0: the envelope divides by 1e3).  Passing radians
+    straight through made the spatial-coherence envelope ~1000x too weak.
+    """
+    return float(angular_spread) * 1e3
+
+
 def _validate_dose(dose):
     try:
         if isinstance(dose, (bool, np.bool_)) or np.ndim(dose) != 0:
@@ -172,6 +183,9 @@ def _prepare_potential(work, resolution):
             # Current supported slab convention is periodic xy, vacuum z.
             if not np.array_equal(pbc, [True, True, False]) or not np.allclose(cell[:2, 2], 0, atol=1e-8, rtol=0) or not np.allclose(cell[2, :2], 0, atol=1e-8, rtol=0) or cell[2, 2] <= 0:
                 raise ValueError("Periodic slab orientation is not exactly representable: periodic directions must lie in xy and the nonperiodic vacuum vector along z. Use an aligned slab or an explicitly finite specimen.")
+            # A sheet thicker than its vacuum vector would wrap onto itself.
+            if len(work) and np.ptp(work.positions[:, 2]) > cell[2, 2] + 1e-9:
+                raise ValueError("Periodic slab is thicker than its vacuum cell vector. Add vacuum along z before simulation.")
         # allow_transform=False leaves the integer ASE cut unstrained. Test
         # the resulting CELL, not abTEM's optional affine/Euler readout.
         candidate = abtem.orthogonalize_cell(work.copy(), allow_transform=False,
@@ -194,6 +208,10 @@ def _prepare_potential(work, resolution):
         candidate.set_pbc(pbc)
         method = "abtem_unstrained_commensurate_cut"
 
+    # Rotation leaves coordinates such as -1e-17 Å. abTEM 1.0.10 wraps those to
+    # exactly the far edge, which belongs to no slice, and silently omits the atom.
+    candidate.positions[np.abs(candidate.positions) < 1e-9] = 0.0
+
     potential = abtem.Potential(atoms=candidate.copy(), gpts=resolution,
                                 periodic=not finite, parametrization="lobato",
                                 projection="infinite", slice_thickness=1,
@@ -203,6 +221,10 @@ def _prepare_potential(work, resolution):
     # transform it. Guard this engine boundary, including future API changes.
     if not np.allclose(prepared.cell.array, candidate.cell.array, atol=1e-8, rtol=0) or not np.array_equal(prepared.numbers, candidate.numbers) or not np.allclose(prepared.positions, candidate.positions, atol=1e-8, rtol=0) or not np.array_equal(prepared.pbc, pbc):
         raise ValueError("abTEM preparation changed the validated specimen geometry; simulation blocked.")
+    slices = potential.get_sliced_atoms()
+    used = sum(len(slices.get_atoms_in_slices(index)) for index in range(len(potential)))
+    if used != len(prepared):
+        raise ValueError(f"abTEM preparation would use {used} of {len(prepared)} atoms; simulation blocked.")
     changed = len(prepared) != len(work) or not np.allclose(prepared.cell.array, cell, atol=1e-8, rtol=0)
     provenance = {
         "specimen_type": kind,
@@ -222,6 +244,10 @@ def _prepare_potential(work, resolution):
         "slice_thickness_angstrom": list(potential.slice_thickness),
         "real_space_grid_shape_xy": list(potential.gpts),
         "real_space_grid_sampling_angstrom": list(potential.sampling),
+        # abTEM images the wave at the exit face of the box, so defocus is
+        # relative to that plane. Recorded so it can be referred to the specimen.
+        "specimen_centre_to_exit_face_angstrom": float(
+            prepared.cell.array[2, 2] - (prepared.positions[:, 2].min() + prepared.positions[:, 2].max()) / 2),
         "geometry_tolerance_angstrom": 1e-8,
         "commensurate_search_max_repetitions": 5 if not finite else None,
     }
@@ -394,7 +420,9 @@ def apply_view_rotation(atoms, view_axes, recenter=True, rotate_cell=None):
     # ASE uses row-vector coordinates and displays X @ axes.  Keep exactly
     # that convention here so the transformed structure is the ASE view made
     # physical under abTEM's fixed +z beam.
-    work.set_positions(np.asarray(work.get_positions(), dtype=float) @ axes)
+    # Constraints (fixed atoms) are for relaxation and must not stop the rotation.
+    work.set_positions(np.asarray(work.get_positions(), dtype=float) @ axes,
+                       apply_constraint=False)
 
     if rotate_cell:
         work.set_cell(np.asarray(original_cell.array, dtype=float) @ axes,
@@ -494,6 +522,7 @@ def simulate_tem_from_atoms(
     gaussian_spread=None,
     rng_seed=12345,
     extra_metadata=None,
+    defocus_reference="exit_face",
 ):
     """Run a normal-mode TEM simulation from an already-loaded ASE ``Atoms``.
 
@@ -503,9 +532,16 @@ def simulate_tem_from_atoms(
       * ``pre_rotation=(x, y, z)`` -- legacy fixed X -> Y -> Z degrees.
       * else single-axis ``rotation_angle`` about ``rotation_axis`` (legacy).
 
+    ``defocus_reference`` says where ``defocus`` is measured from: the
+    ``"exit_face"`` of the calculation box (abTEM's own plane, the default for
+    existing scripts) or the ``"specimen_centre"``, which does not change when
+    vacuum is added around the specimen.
+
     Returns ``(image_array, metadata)`` -- a normalized [0, 1] grayscale image
     and a JSON-serializable metadata dict. The input ``atoms`` is never mutated.
     """
+    if defocus_reference not in ("exit_face", "specimen_centre"):
+        raise ValueError("defocus_reference must be 'exit_face' or 'specimen_centre'.")
     image_size = _positive_integer(image_size, "image_size")
     wave_resolution = _positive_integer(wave_resolution, "wave_resolution")
     dose = _validate_dose(dose)
@@ -567,8 +603,12 @@ def simulate_tem_from_atoms(
 
     # 6) CTF -- pass only keys the installed abTEM actually supports.
     supported = _abtem_ctf_supported_keys()
+    # The exit wave must be refocused by the extra distance it travelled.
+    engine_defocus = float(defocus)
+    if defocus_reference == "specimen_centre":
+        engine_defocus += preparation["specimen_centre_to_exit_face_angstrom"]
     requested_ctf = {
-        "defocus": defocus,
+        "defocus": engine_defocus,
         "Cs": Cs,
         "C5": C5,
         "astigmatism": astigmatism,
@@ -586,6 +626,10 @@ def simulate_tem_from_atoms(
         if v is None:
             continue
         (ctf_kwargs if k in supported else unsupported_ctf)[k] = v
+    # abTEM takes milliradians here; everything else shares our units.
+    if "angular_spread" in ctf_kwargs:
+        ctf_kwargs["angular_spread"] = angular_spread_to_engine(
+            ctf_kwargs["angular_spread"])
 
     ctf = abtem.CTF(energy=float(voltage), **ctf_kwargs)
     image_wave = exit_wave.apply_ctf(ctf)
@@ -635,6 +679,8 @@ def simulate_tem_from_atoms(
         "source_cell_angstrom": atoms.cell.array.tolist(),
         "accelerating_voltage": float(voltage),
         "defocus": float(defocus),
+        "defocus_reference": defocus_reference,
+        "engine_defocus_angstrom": engine_defocus,
         "sampling": float(sampling),
         "electron_dose": float(dose),
         "electron_dose_units": "electrons/angstrom^2",
@@ -649,6 +695,8 @@ def simulate_tem_from_atoms(
             "coma_angle": float(coma_angle),
             "focal_spread": float(focal_spread),
             "angular_spread": float(angular_spread),
+            "angular_spread_units": "rad",
+            "engine_angular_spread_mrad": ctf_kwargs.get("angular_spread"),
             "gaussian_spread": (None if gaussian_spread is None
                                 else float(gaussian_spread)),
         },

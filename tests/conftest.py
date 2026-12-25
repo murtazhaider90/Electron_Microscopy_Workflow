@@ -109,3 +109,25 @@ def mos2_slab():
 
 
 SI_A = 5.43  # Å, used by the diffraction structure-factor gate
+
+
+@pytest.fixture(autouse=True)
+def _isolated_tk_root(request):
+    """Give every Tk GUI test its own interpreter.
+
+    ASE creates a new ``Tk()`` per GUI, but Tk images bind to the *default*
+    root.  A root leaked by an earlier test makes later ones fail with
+    ``image "pyimageN" doesn't exist``, which the GUI fixtures report as a
+    missing display and skip.  Destroy leftovers so those tests really run.
+    """
+    yield
+    tkinter = sys.modules.get("tkinter")
+    if "gui" not in request.keywords or tkinter is None:
+        return
+    root = getattr(tkinter, "_default_root", None)
+    if root is not None:
+        try:
+            root.destroy()
+        except tkinter.TclError:
+            pass
+        tkinter._default_root = None

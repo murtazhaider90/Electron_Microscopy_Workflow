@@ -249,3 +249,40 @@ def test_finite_skew_box_rejected_not_tiled(pt13):
     with pytest.raises(ValueError, match='axis-aligned'):
         be.simulate_tem_from_atoms(pt13, view_axes=rotate('20x,15y'),
                                    rotate_cell=True, wave_resolution=32)
+
+
+@pytest.mark.slow
+def test_no_atom_is_lost_to_rounding():
+    """abTEM 1.0.10 left out atoms at coordinates like -1e-17 Å, without a word."""
+    from ase.build import bulk
+    from abtem_ase_workbench.core.specimen_tools import zone_axis_view
+    be._load_abtem()
+
+    def mean(atoms):
+        potential, _ = be._prepare_potential(atoms, 64)
+        return float(np.asarray(potential.build().compute().array).sum(axis=0).mean())
+
+    for pbc in (True, False):
+        for axis in range(3):
+            safe, edge = [2.0, 2.0, 5.0], [2.0, 2.0, 5.0]
+            safe[axis], edge[axis] = 1.0, -1e-17
+            cell = [4.0, 4.0, 10.0]
+            assert mean(Atoms("C", [edge], cell=cell, pbc=pbc)) == pytest.approx(
+                mean(Atoms("C", [safe], cell=cell, pbc=pbc)), rel=1e-3)
+    iron = bulk("Fe", cubic=True)
+    turned = be.apply_view_rotation(iron, zone_axis_view([1, 1, 1], iron.cell.array))
+    potential, info = be._prepare_potential(turned, 64)
+    volume = potential.get_transformed_atoms().get_volume()
+    per_atom = mean(turned) * info["prepared_cell_angstrom"][0][0] * info["prepared_cell_angstrom"][1][1]
+    assert info["prepared_atom_count"] / volume == pytest.approx(len(iron) / iron.get_volume())
+    assert per_atom / info["prepared_atom_count"] == pytest.approx(mean(iron) * iron.cell[0, 0] ** 2 / len(iron), rel=1e-3)
+
+
+@pytest.mark.slow
+def test_a_lost_atom_stops_the_run(monkeypatch):
+    be._load_abtem()
+    sliced = type(be.abtem.Potential(Atoms("C", [[1, 1, 1]], cell=[4, 4, 4]), gpts=16).get_sliced_atoms())
+    original = sliced.get_atoms_in_slices
+    monkeypatch.setattr(sliced, "get_atoms_in_slices", lambda self, *a, **k: original(self, *a, **k)[:0])
+    with pytest.raises(ValueError, match="0 of 1 atoms"):
+        be._prepare_potential(Atoms("C", [[1, 1, 1]], cell=[4, 4, 4]), 16)

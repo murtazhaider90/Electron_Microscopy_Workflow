@@ -1,0 +1,33 @@
+name: Something does not work
+description: The program stops, shows an error or behaves unexpectedly
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see? Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: See Help → About. Include the ASE and abTEM versions.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Computer
+      options: [Windows installer, Windows from source, Linux, macOS]
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files
+      description: >-
+        If you can share it, attach the project (.emw, zipped) or structure file. For a crash, add
+        the newest file from Help → Open diagnostic logs. Issues are public, and logs can contain
+        file names and folder paths, so read them first.

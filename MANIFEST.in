@@ -1,0 +1,6 @@
+include *.md *.cff requirements.txt install.py gui.py.patch windows_app.py build_windows_exe.bat ElectronMicroscopyWorkbench.spec
+graft docs
+graft examples
+graft packaging
+graft tests
+global-exclude __pycache__ *.py[cod]
