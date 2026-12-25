@@ -81,11 +81,23 @@ jobs:
         with:
           name: ElectronMicroscopyWorkbench-windows-x64
           path: release
-      - name: Create draft release for review
+      - uses: actions/checkout@v4
+        with:
+          path: source
+      - name: Fill in the release, or create a draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" --verify-tag --draft --title "Electron Microscopy Workbench $RELEASE_TAG" --generate-notes
-          find release -type f \( -name '*.exe' -o -name '*.zip' -o -name 'SHA256SUMS.txt' -o -name 'dependencies.txt' \) -exec gh release upload "$RELEASE_TAG" {} +
+          title="Electron Microscopy Workbench ${RELEASE_TAG#v}"
+          notes="source/docs/releases/$RELEASE_TAG.md"
+          # A release made on GitHub's page exists already; a pushed tag has none yet.
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            if [ -f "$notes" ]; then gh release edit "$RELEASE_TAG" --title "$title" --notes-file "$notes"; fi
+          elif [ -f "$notes" ]; then
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "$title" --notes-file "$notes"
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "$title" --generate-notes
+          fi
+          find release -type f \( -name '*.exe' -o -name '*.zip' -o -name 'SHA256SUMS.txt' -o -name 'dependencies.txt' \) -exec gh release upload "$RELEASE_TAG" --clobber {} +

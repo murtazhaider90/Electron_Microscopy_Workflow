@@ -65,9 +65,11 @@ xvfb-run -a -s "-screen 0 1600x1000x24" pytest --run-slow --run-gui   # Linux
 ## Release
 
 1. Set the version in `pyproject.toml`, `abtem_ase_workbench/__init__.py` and
-   `CITATION.cff`, and add it to `CHANGELOG.md`. A test checks that they agree.
+   `CITATION.cff`, and add it to `CHANGELOG.md`. A test checks that they agree. Write
+   the release notes in `docs/releases/v2.0.0.md`, named after the tag.
 2. Merge, then push a tag such as `v2.0.0`. The Windows workflow builds and checks
-   the installer and creates a draft release.
+   the installer and creates a draft release with those notes. If you publish a release
+   on GitHub's page instead, the workflow adds the notes and files to it.
 3. Follow the manual checks in
    [docs/WINDOWS_DISTRIBUTION.md](docs/WINDOWS_DISTRIBUTION.md), then publish the
    draft.
