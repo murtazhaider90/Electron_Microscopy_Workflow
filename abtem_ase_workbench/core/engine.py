@@ -17,6 +17,7 @@ from .models import Channel
 FWHM_TO_SIGMA = 1 / (2 * math.sqrt(2 * math.log(2)))
 PROBE_MARGIN_ANGSTROM = 2.0
 ROWS_PER_STEP = 4  # how often a scan reports progress
+MAX_POTENTIAL_BYTES = 1024 ** 3
 
 
 @dataclass
@@ -127,6 +128,26 @@ def _compute(measurement):
     return backend._mean_over_ensemble(measurement).compute()
 
 
+def _compute_together(measurements):
+    """Averaged measurements and their arrays, from one pass through the specimen.
+
+    abTEM's results are lazy. Computing them one by one would repeat the whole
+    scattering calculation for every detector.
+    """
+    import dask
+    found = measurements if isinstance(measurements, (list, tuple)) else [measurements]
+    found = [backend._mean_over_ensemble(item) for item in found]
+    return found, [np.asarray(array) for array in dask.compute(*(item.array for item in found))]
+
+
+def _scan_potential(native, request):
+    """The potential of a rigid specimen, calculated once instead of once for every block of a scan."""
+    slices, points = len(native.potential), np.prod(native.potential.gpts)
+    if request.thermal.configurations or slices * points * 4 > MAX_POTENTIAL_BYTES:
+        return native.potential
+    return native.potential.build().compute()
+
+
 def scan_region(request, native):
     """``(start, end)`` of the scan in the box, in Å, with x along screen right.
 
@@ -212,22 +233,20 @@ def _scan(request, native, detectors, progress):
                                     semiangle_cutoff=request.probe.semiangle_mrad,
                                     **{**native.ctf_parameters, "defocus": native.ctf_parameters["defocus"] + offset})
             found = matrix.scan(scan=area, detectors=list(detectors), ctf=ctf)
-            found = found if isinstance(found, (list, tuple)) else [found]
-            arrays = [_compute(item) for item in found]
-            totals = [np.asarray(a.array) * weight + (0 if totals is None else t)
-                      for a, t in zip(arrays, totals or arrays)]
-        return totals, arrays, start, step
+            found, arrays = _compute_together(found)
+            totals = [a * weight + (0 if totals is None else t) for a, t in zip(arrays, totals or arrays)]
+        return totals, found, start, step
     blocks = list(_scan_blocks(start, step, shape))
+    potential = _scan_potential(native, request)
     done = 0
     for offset, weight in focus:
         probe = _probe_at_focus(native, request, offset)
         for first, rows, block in blocks:
-            found = probe.scan(native.potential, scan=block, detectors=list(detectors))
-            found = [_compute(item) for item in (found if isinstance(found, (list, tuple)) else [found])]
+            found, arrays = _compute_together(probe.scan(potential, scan=block, detectors=list(detectors)))
             if totals is None:
-                totals = [np.zeros((shape[0], *np.shape(item.array)[1:]), np.float32) for item in found]
-            for total, item in zip(totals, found):
-                total[first:first + rows] += np.asarray(item.array).reshape(rows, *total.shape[1:]) * weight
+                totals = [np.zeros((shape[0], *a.shape[1:]), np.float32) for a in arrays]
+            for total, array in zip(totals, arrays):
+                total[first:first + rows] += array.reshape(rows, *total.shape[1:]) * weight
             done += 1
             progress(f"computing {100 * done // (len(blocks) * len(focus))}%")
     return totals, found, start, step
@@ -339,7 +358,8 @@ def run_cbed(request, progress):
                         "fraction of the beam per pixel")]
     record = _probe_metadata(request, native, position, None)
     record.update(probe_position_angstrom=position.tolist(), reciprocal_sampling_inverse_angstrom=list(reciprocal),
-                  angular_sampling_mrad=[float(v) for v in pattern.angular_sampling])
+                  angular_sampling_mrad=[float(v) for v in pattern.angular_sampling],
+                  zero_angle_index=[size // 2 for size in total.shape])
     return channels, {}, record
 
 

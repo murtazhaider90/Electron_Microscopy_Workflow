@@ -57,6 +57,9 @@ datas += collect_data_files("vispy")
 hiddenimports += ["vispy.app.backends._pyside6", "vispy.glsl",
                   "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
                   "PySide6.QtOpenGL", "PySide6.QtOpenGLWidgets"]
+# Scripts (--script) may import any part of Python's standard library, not only what the workbench uses.
+hiddenimports += sorted(name for name in sys.stdlib_module_names if not name.startswith("_")
+                        and name not in {"antigravity", "this", "idlelib", "turtledemo", "ensurepip", "lib2to3", "venv"})
 # The legacy ASE plugin (--ase-workbench) needs Tk. Pillow loads its part by name.
 hiddenimports += ["tkinter", "tkinter.ttk", "matplotlib.backends.backend_tkagg",
                   "PIL.ImageTk", "PIL._tkinter_finder"]

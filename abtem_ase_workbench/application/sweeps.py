@@ -5,22 +5,55 @@ from itertools import product
 from pathlib import Path
 
 from ..core.errors import WorkbenchError
+from ..core.models import PROBE_MODES
 
-# field -> (label, unit, display value of one request)
+# setting -> (label, unit). A plain name is a microscope setting, "section.name" any other.
 SWEEP_FIELDS = {
     "defocus_angstrom": ("Defocus", "Å"),
     "focal_spread_angstrom": ("Focal spread", "Å"),
     "angular_spread_mrad": ("Beam angular spread", "mrad"),
     "voltage_kv": ("Accelerating voltage", "kV"),
+    "probe.semiangle_mrad": ("Probe semi-angle", "mrad"),
+    "numerics.grid_points": ("Grid", "points"),
+    "numerics.slice_thickness_angstrom": ("Slice thickness", "Å"),
 }
+WHOLE_NUMBERS = {"numerics.grid_points"}
 MAX_SWEEP = 500
+
+
+def sweep_fields(mode):
+    """Settings that change a result of this type."""
+    if mode in ("diffraction", "exit_wave"):
+        names = ["voltage_kv"]  # no lens takes part
+    elif mode in PROBE_MODES:
+        names = ["defocus_angstrom", "voltage_kv", "probe.semiangle_mrad"]
+    else:
+        names = ["defocus_angstrom", "focal_spread_angstrom", "angular_spread_mrad", "voltage_kv"]
+    return names + ["numerics.grid_points", "numerics.slice_thickness_angstrom"]
+
+
+def _path(name):
+    return name.split(".") if "." in name else ["microscope", name]
+
+
+def swept_value(request, name):
+    section, field = _path(name)
+    return getattr(getattr(request, section), field)
+
+
+def _with_values(request, settings):
+    changes = {}
+    for name, value in settings.items():
+        section, field = _path(name)
+        changes[section] = replace(changes.get(section, getattr(request, section)), **{field: value})
+    return changes
 
 
 @dataclass(frozen=True)
 class SweepPlan:
-    """One base request and the microscope values to vary, in the given order."""
+    """One base request and the values to vary, in the given order."""
     base: object
-    values: dict  # {microscope field: [numbers]}
+    values: dict  # {name in SWEEP_FIELDS: [numbers]}
 
     def __post_init__(self):
         unknown = set(self.values) - set(SWEEP_FIELDS)
@@ -43,11 +76,11 @@ class SweepPlan:
         names = list(self.values)
         out = []
         for number, combination in enumerate(product(*self.values.values()), 1):
-            settings = dict(zip(names, (float(v) for v in combination)))
+            settings = {n: round(v) if n in WHOLE_NUMBERS else float(v) for n, v in zip(names, combination)}
             label = ", ".join(f"{SWEEP_FIELDS[n][0]} {v:g} {SWEEP_FIELDS[n][1]}" for n, v in settings.items())
             out.append(self.base.with_changes(
                 purpose="sweep", label=label,
-                microscope=replace(self.base.microscope, **settings),
+                **_with_values(self.base, settings),
                 provenance={**self.base.provenance, "sweep_index": number, "sweep_total": len(self)}))
         return out
 
@@ -64,8 +97,7 @@ def write_sweep_index(results, folder, prefix="sweep"):
         for number, result in enumerate(results, 1):
             path = folder / f"{prefix}_{number:03d}.png"
             save_result(result, path)
-            m = result.request.microscope
-            writer.writerow([path.name, *(getattr(m, name) for name in SWEEP_FIELDS),
+            writer.writerow([path.name, *(swept_value(result.request, name) for name in SWEEP_FIELDS),
                              result.request.tem.dose_per_angstrom2, result.request.tem.seed,
                              result.request.request_id])
     return index

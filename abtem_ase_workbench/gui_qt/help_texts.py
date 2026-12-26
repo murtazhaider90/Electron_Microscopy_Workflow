@@ -62,9 +62,64 @@ HELP = {
     "seed": ("Noise seed", "Starting number for the random noise. The same seed and settings give the same image."),
     "quality": ("Calculation quality", "Number of grid points across the box. More points show finer detail but take "
                 "longer. It does not guarantee that the model matches reality."),
+    "higher_aberrations": ("Higher aberrations", "Remaining aberrations of corrected lenses, with their directions. "
+                           "Take them from the corrector's report, and check its naming and signs first."),
+    "aperture": ("Objective aperture", "Blocks electrons scattered beyond this half-angle, in mrad. It increases "
+                 "contrast and removes detail finer than the wavelength divided by the angle."),
+    "beam_tilt": ("Beam tilt", "Tilts the incoming beam by a small angle, in mrad. With a positive value to the "
+                  "right, electrons travel towards the right through the specimen. It does not change the view."),
+    # -- probe and scan ----------------------------------------------------
+    "semiangle": ("Probe semi-angle", "Half-angle of the cone that forms the focused probe, in mrad. Larger angles "
+                  "give a smaller probe, if the aberrations are small enough, and less depth of focus."),
+    "detectors": ("Detectors", "Rings that collect scattered electrons. A high inner angle (HAADF) shows heavier "
+                  "atoms brighter. A bright field disc (BF) shows phase contrast. Four quadrants give the deflection of "
+                  "the beam (DPC)."),
+    "scan_step": ("Scan step", "Distance between probe positions, in Å. Automatic uses the largest step that "
+                  "keeps all the detail this probe can show."),
+    "scan_area": ("Scan area", "Automatic covers one repeat of a crystal, or a particle with a small margin. A "
+                  "chosen area is measured from the middle of the calculation box."),
+    "scan_dose": ("Electron dose", "Electrons per square ångström over the whole scan. Counting noise is added for "
+                  "each detector, and the result without noise is kept too."),
+    "pattern_angle": ("Largest pattern angle", "Outer limit of each stored pattern, in mrad. Automatic is twice "
+                      "the probe semi-angle. Larger patterns need much more memory."),
+    "source_size": ("Source size", "Full width at half maximum of the electron source, as seen on the specimen, in Å. "
+                    "It blurs the finished scan."),
+    "probe_position": ("Probe position", "Where the probe stands, in Å from the middle of the calculation box. The "
+                       "pattern changes with it when the disks overlap."),
+    "probe_box": ("Smallest box for the probe", "A crystal is repeated until its box is at least this wide, in Å. "
+                  "In a box that is too small, the probe overlaps its own copies."),
+    "prism": ("PRISM", "A faster way to calculate large scans. 1 is accurate. Higher numbers are faster and less "
+              "accurate, so compare one scan with the exact method. It cannot tilt the beam."),
+    # -- specimen physics --------------------------------------------------
+    "vibration": ("Vibrating copies", "Atoms vibrate. This averages the result over copies of the specimen with "
+                  "randomly displaced atoms (frozen phonons), which gives thermal diffuse scattering. More copies "
+                  "give a smoother average and take longer in proportion."),
+    "amplitude": ("Vibration amplitude", "Root mean square displacement along one direction, in Å. Give one number, or one for "
+                  "each element such as: Si 0.076, O 0.1. From a B factor it is the square root of B / 79."),
+    "vibration_seed": ("Vibration seed", "Starting number for the random displacements. The same seed gives the same "
+                       "displacements."),
+    "thickness_series": ("Thickness series", "Also keeps the result every so many Å on the way through the specimen, "
+                         "from the side where the beam enters. Choose the thickness above the picture afterwards."),
+    # -- calculation -------------------------------------------------------
+    "slices": ("Slice thickness", "The specimen is divided into slices along the beam. Thinner slices are more "
+               "accurate and slower. 1 Å suits most work."),
+    "atom_model": ("Atom model", "Published tables of how strongly each element scatters. They agree closely, "
+                   "so a large change between them points to a problem."),
+    "projection": ("Atom slicing", "The fast method puts each atom wholly into its slice. The slow one spreads it over "
+                   "the slices it reaches. The difference matters mainly for thin slices."),
+    "focus_steps": ("Focus steps", "Number of focus values averaged to include the focus spread. Automatic uses a "
+                    "damping envelope for TEM images, and ignores focus spread for scans and CBED."),
+    "device": ("Calculate on", "A graphics card needs an NVIDIA GPU and the package CuPy. The Windows installer "
+               "contains the processor version only."),
+    "script": ("Python script", "Runs your own Python file with the open specimen, all of ASE and abTEM, and these "
+               "settings. Pictures that it sends back appear in the results."),
     # -- diffraction -------------------------------------------------------
-    "mode": ("Simulation type", "TEM image shows the specimen in real space. Diffraction shows how a parallel beam "
-             "is scattered, similar to selected-area diffraction. Both runs the two, one after the other."),
+    "mode": ("Simulation type", "TEM image: what the specimen looks like in a wide beam. Diffraction: how a parallel "
+             "beam is scattered. STEM: a focused probe scans the specimen, and ring detectors collect electrons. CBED: "
+             "the pattern of one still probe. 4D-STEM: a pattern for every scan position. Exit wave: the electron wave "
+             "just behind the specimen, before any lens."),
+    "channel": ("What is shown", "One run can give several pictures, such as one for each detector or thickness. "
+                "Choosing another one calculates nothing."),
     "max_angle": ("Largest angle", "Outer limit of the diffraction pattern, in mrad. Automatic uses the full range "
                   "that the grid supports."),
     "block_direct": ("Hide central beam", "Removes the unscattered beam, which is usually far brighter than the "

@@ -162,6 +162,12 @@ class DiffractionCalibration:
         """
         data = result.metadata
         spacing = data.get("reciprocal_sampling_inverse_angstrom")
+        zero = data.get("zero_angle_index")  # convergent-beam patterns: index of the undeflected direction
+        if zero and spacing and result.is_reciprocal:
+            angular = data.get("angular_sampling_mrad")
+            return cls(centre=(float(zero[0]), result.image.shape[0] - 1 - float(zero[1])),
+                       spacing=(float(spacing[0]), float(spacing[1])),
+                       mrad_per_inverse_angstrom=float(angular[0] / spacing[0]) if angular else None)
         offset = data.get("reciprocal_crop_offset_inverse_angstrom")
         if not spacing or not offset or list(data.get("returned_axis_order", ())) != ["ky_down", "kx"]:
             return None
@@ -365,10 +371,10 @@ def line_profile(array, start, end, pixel_size=None):
 def comparison_record(result, experiment, transform, *, calibrated, contrast, view, profile=None):
     """JSON-safe description that lets someone repeat a comparison by hand."""
     request = result.request
-    unit = "1/nm per pixel" if request.mode == "diffraction" else "nm per pixel"
+    unit = "1/nm per pixel" if result.is_reciprocal else "nm per pixel"
     return {
         "format": "emw-comparison", "schema": COMPARISON_SCHEMA,
-        "simulation": {"request_id": request.request_id, "mode": request.mode, "label": request.label,
+        "simulation": {"request_id": request.request_id, "mode": request.mode, "channel": result.channel, "label": request.label,
                        "specimen_checksum_sha256": request.specimen.checksum, "started_utc": result.started,
                        "shape": list(result.image.shape),
                        "pixel_size": list(result.pixel_size) if result.pixel_size else None, "unit": result.unit},

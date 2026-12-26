@@ -259,7 +259,7 @@ class Detector:
     kind: str = "annular"
 
 
-DEFAULT_DETECTORS = (Detector("HAADF", 80.0, 180.0), Detector("ADF", 30.0, 80.0), Detector("BF", 0.0, 10.0))
+DEFAULT_DETECTORS = (Detector("HAADF", 80.0, 150.0), Detector("ADF", 30.0, 80.0), Detector("BF", 0.0, 10.0))
 
 
 @dataclass(frozen=True)

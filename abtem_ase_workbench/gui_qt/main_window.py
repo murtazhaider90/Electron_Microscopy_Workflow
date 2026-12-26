@@ -1,8 +1,12 @@
 """The workbench window: specimen, microscope, simulation and results in one place."""
 import logging
 from pathlib import Path
+import re
+import shutil
+import tempfile
 
-from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer, QUrl
+from ase.io import write as write_atoms
+from PySide6.QtCore import QByteArray, QProcess, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel,
                                QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea,
@@ -13,11 +17,12 @@ from ..application.jobs import TERMINAL
 from ..application.project_store import ProjectState, load_project, save_project
 from ..application.sweeps import write_sweep_index
 from ..core import SimulationRequest, WorkbenchError
-from ..core.api import validate_request
+from ..core.api import MAX_GRID, validate_request
 from .examples import EXAMPLES
 from .jobs_adapter import JobsAdapter
 from .microscope_panel import MicroscopePanel
-from .results_view import ResultsView
+from .results_view import MODE_LABELS, ResultsView
+from .script_window import ScriptWindow
 from .specimen_view import SpecimenView
 from .sweep_dialog import SweepDialog
 from .theme import apply_theme
@@ -29,6 +34,12 @@ NARROW = 1180  # below this width, specimen and results do not fit side by side
 PROJECT_FILTER = "Workbench projects (*.emw)"
 STAGES = {"": "Starting the engine", "preparing": "Preparing the specimen",
           "computing": "Calculating scattering", "finishing": "Finishing"}
+
+
+def child_command(*args):
+    """This same application with other arguments: the frozen program, or Python from the source tree."""
+    from emworkbench.desktop import child_command as command
+    return command(*args)
 
 
 class WelcomePage(QWidget):
@@ -72,6 +83,8 @@ class WelcomePage(QWidget):
 
 
 class MainWindow(QMainWindow):
+    child_command = staticmethod(child_command)
+
     def __init__(self, settings=None, log_folder=None, service=None):
         super().__init__()
         self.settings = settings if settings is not None else QSettings("ElectronMicroscopyWorkbench", "Workbench")
@@ -81,6 +94,8 @@ class MainWindow(QMainWindow):
         self._loading = False
         self._sweep = None           # {"ids": [...], "results": {}, "folder": Path | None, "failed": n}
         self._dropped_in_batch = False
+        self._script_window = None
+        self._temporary = []         # folders of specimens sent to the ASE window
         self.setAcceptDrops(True)
         self.setMinimumSize(900, 600)
 
@@ -234,7 +249,8 @@ class MainWindow(QMainWindow):
         self._action(menu, "Quit", self.close, "Ctrl+Q")
 
         edit = bar.addMenu("&Edit")
-        groups = (("undo", "redo"), ("select_all", "select_element"), ("add_atom", "edit_atoms", "delete"),
+        groups = (("undo", "redo"), ("select_all", "select_element", "select_invert", "select_fixed"),
+                  ("add_atom", "edit_atoms", "rotate_atoms", "delete"), ("fix_atoms", "release_atoms"),
                   ("cell", "repeat", "supercell", "wrap"), ("vacuum", "fit_box", "cut"))
         specimen_menu = QMenu(self.edit_button)
         for keys in groups:
@@ -269,6 +285,10 @@ class MainWindow(QMainWindow):
         self.cancel_action = self._action(run, "Cancel", self.cancel)
         run.addSeparator()
         self.compare_action = self._action(run, "Compare with experiment…", self.results.compare_current)
+
+        tools = bar.addMenu("&Tools")
+        self.script_action = self._action(tools, "Run a Python script…", self.open_script_window)
+        self.ase_action = self._action(tools, "Open specimen in the ASE window…", self.open_ase_window)
 
         help_menu = bar.addMenu("&Help")
         self._action(help_menu, "Quick start", self.show_quick_start)
@@ -500,14 +520,18 @@ class MainWindow(QMainWindow):
             self.progress.setRange(0, sweep["total"])
             self.progress.setValue(sweep["done"])
         else:
-            self.progress.setRange(0, 0)  # the engine reports no percentage
+            percent = re.search(r"(\d+)%", job.stage) if job else None
+            self.progress.setRange(0, 100 if percent else 0)  # single images report no percentage
+            if percent:
+                self.progress.setValue(int(percent[1]))
         if job is None:
             if self.jobs_adapter.busy:
                 self._say("Starting the engine…")
             return
         what = (f"Run {min(sweep['done'] + 1, sweep['total'])} of {sweep['total']}" if sweep
-                else "Diffraction" if job.request.mode == "diffraction" else "TEM image")
-        self._say(f"{what}: {STAGES.get(job.stage, 'Working').lower()}… {job.elapsed:.0f} s")
+                else MODE_LABELS[job.request.mode])
+        stage, _, percent = job.stage.partition(" ")
+        self._say(f"{what}: {STAGES.get(stage, 'Working').lower()}… {percent + ', ' if percent else ''}{job.elapsed:.0f} s")
 
     def _job_event(self, event):
         if event.kind != "state" or event.state not in TERMINAL:
@@ -561,10 +585,57 @@ class MainWindow(QMainWindow):
         fixes = {"orientation_not_periodic": ("cut", "zone_axis"), "slab_tilt_unsupported": ("cut", "reset_orientation"),
                  "box_too_small": ("fit_box",), "box_skewed": ("fit_box",), "slab_box_too_thin": ("vacuum",), "no_cell": ("fit_box", "cell"),
                  "geometry_changed": ("zone_axis", "cut")}
+        finer = re.search(r"at least (\d+) grid points", error.action) if error.code == "detector_too_wide" else None
+        if finer and int(finer[1]) <= MAX_GRID:
+            button = box.addButton(f"Use {finer[1]} grid points", QMessageBox.ButtonRole.ActionRole)
+            button.clicked.connect(lambda _checked=False: self.panel.set_grid(int(finer[1])))
         for key in fixes.get(error.code, ()):
             action = self.view.actions[key]
             button = box.addButton(action.text().replace("&", ""), QMessageBox.ButtonRole.ActionRole)
             button.clicked.connect(lambda checked=False, a=action: QTimer.singleShot(0, a.trigger))
+
+    # -- scripts and the ASE window -----------------------------------------
+    def open_script_window(self):
+        """The person picks a script there and starts it; nothing runs by itself."""
+        if self._script_window is None:
+            commit_fields(self.panel)
+            self._script_window = ScriptWindow(self.current_request, self.child_command, self,
+                                               self.settings.value("folder", "", str))
+            self._script_window.result_ready.connect(self._script_result)
+            self._script_window.structure_ready.connect(self._script_structure)
+        self._script_window.show()
+        self._script_window.raise_()
+
+    def _script_result(self, result):
+        self.results.add_result(result)
+        self._results_changed()
+        self._say(f"Result “{result.request.label or 'from the script'}” added")
+
+    def _script_structure(self, snapshot):
+        answer = QMessageBox.question(self, APP_NAME, f"The script returned a structure with {len(snapshot)} atoms. "
+                                      "Replace the current specimen with it?")
+        if answer == QMessageBox.StandardButton.Yes and self._confirm_discard():
+            self.view.set_specimen(snapshot.to_atoms(), snapshot.source)
+            self._new_document()
+
+    def open_ase_window(self):
+        """Show a copy of the specimen, at the same angle, in ASE's own window with the original plugin."""
+        folder = Path(tempfile.mkdtemp(prefix="emw-ase-"))
+        self._temporary.append(folder)
+        file = folder / "specimen.traj"
+        try:
+            atoms = self.view.snapshot().to_atoms()
+            atoms.info["specimen_view_axes"] = self.view.view_axes().tolist()
+            write_atoms(file, atoms)
+        except Exception as exc:
+            show_error(self, exc)
+            return
+        program, *arguments = self.child_command("--ase-workbench", str(file))
+        if QProcess.startDetached(program, arguments)[0]:
+            self._say("The ASE window opens with a copy. Save there and open the file here to bring changes back.")
+        else:
+            show_error(self, WorkbenchError("ase_window", "The ASE window could not be started.",
+                                            "Save the specimen and open it with: emw --ase-workbench FILE"))
 
     # -- window -------------------------------------------------------------
     def _say(self, text):
@@ -627,6 +698,7 @@ class MainWindow(QMainWindow):
     def _restore_layout(self):
         self.set_theme(self.settings.value("theme", "light", str))
         self.panel.advanced.button.setChecked(self.settings.value("advanced", False, bool))
+        self.panel.expert.button.setChecked(self.settings.value("expert", False, bool))
         geometry, splitter = self.settings.value("geometry"), self.settings.value("splitter")
         if isinstance(geometry, QByteArray) and self.restoreGeometry(geometry):
             pass
@@ -653,9 +725,14 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self.jobs_adapter.shutdown()
+        if self._script_window is not None:
+            self._script_window.shutdown()
+        for folder in self._temporary:
+            shutil.rmtree(folder, ignore_errors=True)
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("splitter", self.splitter.saveState())
         self.settings.setValue("advanced", self.panel.advanced.button.isChecked())
+        self.settings.setValue("expert", self.panel.expert.button.isChecked())
         self.settings.sync()
         self.view.close()
         super().closeEvent(event)

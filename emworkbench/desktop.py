@@ -10,6 +10,7 @@ import logging
 import multiprocessing
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import threading
@@ -47,6 +48,12 @@ def ase_workbench(files, smoke=False):
     gui = GUI(images=atoms)
     # Open the scientific controls immediately, rather than requiring menu discovery.
     tool = gui.abtem_tem_window()
+    # A structure sent from the main window opens at the same angle.
+    axes = atoms[0].info.get("specimen_view_axes")
+    if axes is not None:
+        import numpy as np
+        gui.axes = np.asarray(axes, float)
+        gui.set_frame()
     if smoke:
         gui.window.win.update()
         tool.win.win.update()
@@ -64,6 +71,29 @@ def ase_workbench(files, smoke=False):
         gui.window.win.report_callback_exception = callback_error
         tool.win.win.report_callback_exception = callback_error
         gui.run()
+
+
+def script_mode(script, files, folder, log_file):
+    """Run a user's script and print where its results went. Its own errors are shown to its author in full."""
+    import traceback
+    if log_file:  # a windowed Windows build has no console, so output goes to a file
+        sys.stdout = sys.stderr = open(log_file, "w", encoding="utf-8", buffering=1)
+    from abtem_ase_workbench.core.errors import WorkbenchError
+    from abtem_ase_workbench.scripting import main as run
+    folder = folder or Path.cwd() / f"{Path(script).stem}-results"
+    if folder.exists() and any(folder.iterdir()):
+        print(f"The folder {folder} already contains files. Choose another one with --output.", file=sys.stderr)
+        return 2
+    try:
+        return run(script, files[0] if files else None, folder)
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else int(exc.code is not None)
+    except WorkbenchError as exc:
+        print(f"{exc.summary} {exc.action}".strip(), file=sys.stderr)
+        return 1
+    except Exception:
+        traceback.print_exc()
+        return 1
 
 
 def create_application():
@@ -151,14 +181,20 @@ def _smoke_specimen():
     return fit_tilt_safe_box(atoms, 4.0), rotate("31x,-17y,63z")
 
 
+SMOKE_SCRIPT = """import ase.optimize, ase.md, abtem
+assert len(atoms) and abtem.GridScan and ase.optimize.BFGS
+workbench.add(workbench.simulate())
+"""
+
+
 def _run_smoke(paths, report):
     import numpy as np
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
     from ase.io import write
     from abtem_ase_workbench.application.jobs import JobService
-    from abtem_ase_workbench.application.project_store import ProjectState, load_project, save_project
-    from abtem_ase_workbench.core import NumericalSettings, SimulationRequest, SpecimenSnapshot
+    from abtem_ase_workbench.application.project_store import ProjectState, load_project, save_project, save_request
+    from abtem_ase_workbench.core import NumericalSettings, ProbeSettings, SimulationRequest, SpecimenSnapshot
     from abtem_ase_workbench.core.api import preset_settings
 
     app = create_application()
@@ -194,6 +230,19 @@ def _run_smoke(paths, report):
                 if not np.array_equal(last.result.metadata["ase_view_axes"], axes):
                     raise RuntimeError(f"{request.mode} run changed the orientation matrix")
                 results[request.mode] = last.result
+            probe = tem.with_changes(mode="cbed", probe=ProbeSettings(semiangle_mrad=15, minimum_box_angstrom=5))
+            script = folder / "script.py"
+            script.write_text(SMOKE_SCRIPT, encoding="utf-8")
+            save_request(probe, folder / "input.emwrun")
+            finished = subprocess.run(child_command(
+                "--script", str(script), "--output", str(folder / "script"), "--script-log", str(folder / "log.txt"),
+                str(folder / "input.emwrun")), timeout=SMOKE_TIMEOUT_SECONDS)
+            if finished.returncode:
+                raise RuntimeError("script run failed: " + (folder / "log.txt").read_text(encoding="utf-8")[-200:])
+            patterns = load_project(folder / "script" / "result-0001.emw").results
+            if not 0.5 < patterns[0].named("Pattern").array.sum() <= 1.0001:
+                raise RuntimeError("the CBED pattern does not hold the beam")
+            report["script"] = [result.request.mode for result in patterns]
             report["image_shape"] = list(results["tem"].image.shape)
             report["diffraction_shape"] = list(results["diffraction"].image.shape)
             report["engines"] = {"ase": results["tem"].metadata.get("ase_version"),
@@ -272,6 +321,10 @@ def main(argv=None):
     parser.add_argument("--software-opengl", action="store_true",
                         help="draw the 3D view without the graphics driver, if it stays blank")
     parser.add_argument("--ase-workbench", action="store_true", help="open the legacy ASE GUI plugin instead")
+    parser.add_argument("--script", type=Path, metavar="SCRIPT.py",
+                        help="run your own Python script with ASE, abTEM and FILE as the specimen, without a window")
+    parser.add_argument("--output", type=Path, metavar="FOLDER", help="new folder for the results of --script")
+    parser.add_argument("--script-log", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--ase-smoke", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     paths = configure_runtime()
@@ -282,6 +335,8 @@ def main(argv=None):
             pass  # explained below, when the window cannot be created
     if args.smoke_test:
         return smoke_test(args.smoke_test, paths)
+    if args.script:
+        return script_mode(args.script, args.files, args.output, args.script_log)
     try:
         if args.ase_workbench or args.ase_smoke:
             ase_workbench(args.files, smoke=args.ase_smoke)

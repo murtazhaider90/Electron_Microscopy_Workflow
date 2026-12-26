@@ -104,6 +104,11 @@ class Session:
         return self.folder / f"{kind}-{self._number:04d}{suffix}"
 
 
+def returned_files(folder):
+    """Completely written results and structures of a script, in order."""
+    return sorted(path for kind in ("result", "structure") for path in Path(folder).glob(f"{kind}-[0-9]*.emw*"))
+
+
 def _versions():
     from . import backend
     return {"abtem_version": backend.ABTEM_VERSION, "ase_version": backend.ASE_VERSION}
@@ -142,6 +147,6 @@ def main(script, inputs, folder):
     else:
         request = SimulationRequest(SpecimenSnapshot.from_atoms(read(inputs), source=Path(inputs).name), np.eye(3))
     session = run_script(script, request, folder)
-    made = sorted(path.name for path in session.folder.glob("*-[0-9][0-9][0-9][0-9].emw*"))
+    made = [path.name for path in returned_files(session.folder)]
     print(json.dumps({"results": made, "folder": str(session.folder)}))
     return 0

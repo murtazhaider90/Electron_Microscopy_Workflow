@@ -117,7 +117,7 @@ def validate_request(request):
             math.isfinite(request.diffraction.max_angle_mrad) and request.diffraction.max_angle_mrad > 0):
         error("bad_angle", "The largest diffraction angle must be greater than zero.",
               "Enter an angle in mrad, or use the automatic range.")
-    _check_new_settings(request, error, report.warnings.append)
+    _check_new_settings(request, error, report.warnings.append, lambda: report.errors)
     if specimen.boundary_kind == "2d_periodic" and tuple(specimen.pbc) == (True, True, False):
         c = specimen.cell[2]
         height = float(np.linalg.norm(c))
@@ -144,7 +144,7 @@ def validate_request(request):
     return report
 
 
-def _check_new_settings(request, error, warn):
+def _check_new_settings(request, error, warn, report_errors):
     """Limits of the settings added in version 2.1."""
     def number(value, low, high):
         return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) \
@@ -174,6 +174,8 @@ def _check_new_settings(request, error, warn):
         values = sigmas.values() if isinstance(sigmas, dict) else [sigmas]
         if not all(number(v, 0, 1) for v in values):
             error("bad_vibration", "Vibration amplitudes must be between 0 and 1 Å.")
+        elif isinstance(sigmas, dict) and not _elements(request.specimen) <= set(sigmas):
+            error("bad_vibration", "Give a vibration amplitude for every element of the specimen.")
         if request.mode == "exit_wave":
             error("phase_of_average", "An exit wave belongs to one arrangement of atoms, so it has no average.",
                   "Turn vibration off for this simulation type.")
@@ -193,7 +195,7 @@ def _check_new_settings(request, error, warn):
     if not number(probe.source_size_angstrom, 0, 100) or not number(probe.minimum_box_angstrom, 0, 1000):
         error("bad_probe", "Source size and probe box must be zero or more.")
     if request.microscope.focal_spread_angstrom and not n.focal_samples:
-        warn("Focus spread is not included in this simulation type unless you set focus steps under Calculation.")
+        warn("Focus spread is not included in this simulation type unless you set focus steps under Calculation details.")
     if request.microscope.objective_aperture_mrad is not None:
         warn("The objective aperture belongs to TEM images and is not used here.")
     if request.specimen.boundary_kind == "finite" and np.min(box_extent(request.specimen)[:2]) < probe.minimum_box_angstrom:
@@ -205,6 +207,11 @@ def _check_new_settings(request, error, warn):
     if scan.region_angstrom is not None and not (len(scan.region_angstrom) == 4 and all(
             number(v, -1e5, 1e5) for v in scan.region_angstrom) and min(scan.region_angstrom[2:]) > 0):
         error("bad_scan", "The scan area needs a width and height greater than zero.")
+    if not report_errors():
+        positions = _scan_positions(request)
+        if positions > 2000:
+            warn(f"The scan has about {positions:,} probe positions and may take long. A chosen scan area, a larger "
+                 "step or PRISM is faster.")
     if scan.dose_per_angstrom2 is not None and not number(scan.dose_per_angstrom2, 1e-6, 1e15):
         error("bad_dose", "Electron dose must be greater than zero.", "Leave it empty for no noise.")
     if scan.prism_interpolation not in range(0, 9):
@@ -225,6 +232,24 @@ def _check_new_settings(request, error, warn):
             outer = math.inf if d.outer_mrad is None else d.outer_mrad
             if d.kind not in ("annular", "quadrant") or not number(d.inner_mrad, 0, 2000) or not d.inner_mrad < outer:
                 error("bad_detectors", f"Detector “{d.name}”: the outer angle must be larger than the inner one.")
+
+
+def _scan_positions(request):
+    """Rough number of probe positions, for a warning before a long run."""
+    from .engine import PROBE_MARGIN_ANGSTROM, scan_step
+    region, specimen = request.scan.region_angstrom, request.specimen
+    if region is not None:
+        size = region[2:]
+    elif specimen.boundary_kind == "finite":
+        size = np.ptp(specimen.arrays["positions"] @ request.view_axes, axis=0)[:2] + 2 * PROBE_MARGIN_ANGSTROM
+    else:
+        size = np.abs(specimen.cell @ request.view_axes).max(axis=0)[:2]
+    return int(np.prod(np.ceil(np.asarray(size) / scan_step(request))))
+
+
+def _elements(specimen):
+    from ase.data import chemical_symbols
+    return {chemical_symbols[number] for number in np.unique(specimen.arrays["numbers"])}
 
 
 def gpu_available():
@@ -324,6 +349,8 @@ def run_simulation(request, progress=None):
         else:
             image, metadata, channels, arrays = _run_native(request, progress)
         progress("finishing")
+    except WorkbenchError:
+        raise  # already explained; naming it as its own cause would make it impossible to send between processes
     except Exception as exc:
         raise translate_exception(exc) from exc
     metadata["boundary_kind"] = request.specimen.boundary_kind

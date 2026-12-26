@@ -23,8 +23,14 @@ if __name__ == "__main__":
 
 def result_record(result):
     """Authoritative JSON record: the captured request plus engine metadata."""
-    return {"request": result.request.to_dict(), "engine_metadata": result.metadata,
-            "started_utc": result.started, "elapsed_seconds": result.elapsed_seconds}
+    record = {"request": result.request.to_dict(), "engine_metadata": result.metadata,
+              "started_utc": result.started, "elapsed_seconds": result.elapsed_seconds}
+    if result.channel:
+        channel = result.named(result.channel)
+        record["picture"] = {"channel": channel.name, "quantity": channel.quantity,
+                             "black": float(np.min(channel.array)), "white": float(np.max(channel.array)),
+                             "pixel_size": list(channel.spacing), "unit": channel.unit}
+    return record
 
 
 def _file_word(text):

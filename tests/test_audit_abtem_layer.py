@@ -416,8 +416,11 @@ def test_impossible_settings_are_explained(changes, code, monkeypatch):
 
 
 def test_missing_vibration_amplitude_is_an_error():
-    with pytest.raises(WorkbenchError, match="No vibration amplitude"):
-        run_simulation(request(thermal=ThermalSettings(2, {"Au": 0.1})))
+    incomplete = request(thermal=ThermalSettings(2, {"Au": 0.1}))
+    with pytest.raises(WorkbenchError, match="for every element"):
+        run_simulation(incomplete)
+    with pytest.raises(ValueError, match="No vibration amplitude"):  # scripts can reach the engine layer directly
+        build_native(incomplete)
 
 
 # -- the box given to the engine ----------------------------------------------

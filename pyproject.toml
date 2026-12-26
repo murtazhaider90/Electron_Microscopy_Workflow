@@ -80,6 +80,7 @@ select = ["E9", "F"]
 [tool.ruff.lint.per-file-ignores]
 # Files from before 2.0: unused names are left as they are.
 "abtem_ase_workbench/backend.py" = ["F401"]
+"examples/scripts/*.py" = ["F821"]  # names that emw --script provides
 "abtem_ase_workbench/database_2d.py" = ["F841"]
 "abtem_ase_workbench/gui.py" = ["F401"]
 "tests/conftest.py" = ["F401"]

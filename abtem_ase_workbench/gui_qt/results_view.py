@@ -18,15 +18,21 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDia
                                QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
 from ..application.experiment import DiffractionCalibration, compress_brightness, free_stem
-from ..application.export import export_replay_bundle, result_record, save_oriented_specimen, save_result
+from ..application.export import export_replay_bundle, result_record, save_oriented_specimen, save_raw, save_result
 from ..core.api import preset_choices
 from ..core.errors import WorkbenchError
-from ..core.models import BOUNDARY_LABELS
+from ..core.models import BOUNDARY_LABELS, PROBE_MODES, SCRIPT_MODE
 from .image_canvas import (COLORMAPS, BrightnessControls, ContrastControls, FlowLayout, ImageCanvas, button,
                            friendly_error, guarded, thumbnail)
+from .microscope_panel import setting_value
+from .setting_dialogs import detector_text, format_amplitudes
 from .widgets import FormDialog, HelpButton, role_label, section_title
 
-MODE_LABELS = {"tem": "TEM image", "diffraction": "Diffraction pattern"}
+MODE_LABELS = {"tem": "TEM image", "diffraction": "Diffraction pattern", "stem": "STEM image", "cbed": "CBED pattern",
+               "4dstem": "4D-STEM", "exit_wave": "Exit wave", "script": "From a script"}
+SHORT_LABELS = {"tem": "TEM", "diffraction": "Diffr.", "stem": "STEM", "cbed": "CBED", "4dstem": "4D", "exit_wave": "Wave",
+                "script": "Script"}
+STANDARD_PICTURE = ""  # the channel name of the picture that TEM and diffraction runs show by default
 _MICROSCOPE_LABELS = {
     "defocus_angstrom": "defocus", "cs_angstrom": "spherical aberration", "c5_angstrom": "fifth-order aberration",
     "astigmatism_angstrom": "astigmatism", "astigmatism_angle_deg": "astigmatism direction",
@@ -41,6 +47,8 @@ def changed_inputs(result_request, request):
     Settings that the result's own type ignores never count: defocus cannot
     make a diffraction pattern out of date. Nor does a preset's name.
     """
+    if result_request.mode == SCRIPT_MODE:
+        return []  # only the script knows what it used
     changed = []
     if result_request.specimen.checksum != request.specimen.checksum:
         changed.append("specimen")
@@ -51,13 +59,52 @@ def changed_inputs(result_request, request):
         changed.append("accelerating voltage")
     if result_request.numerics.grid_points != request.numerics.grid_points:
         changed.append("calculation quality")
-    if result_request.mode == "tem":
-        changed += [label for name, label in _MICROSCOPE_LABELS.items() if getattr(old, name) != getattr(new, name)]
+    return changed + _changed_details(result_request, request)
+
+
+def _changed_details(result_request, request):
+    changed = []
+    mode, probe_mode = result_request.mode, result_request.mode in PROBE_MODES
+    old, new = result_request, request
+
+    def compare(path, label, *modes):
+        if (not modes or mode in modes) and setting_value(old, path) != setting_value(new, path):
+            changed.append(label)
+    if mode == "tem" or probe_mode:
+        lens = [n for n in _MICROSCOPE_LABELS if not probe_mode or n != "angular_spread_mrad"
+                and (n != "focal_spread_angstrom" or old.numerics.focal_samples or new.numerics.focal_samples)]
+        changed += [_MICROSCOPE_LABELS[n] for n in lens if getattr(old.microscope, n) != getattr(new.microscope, n)]
+        compare("microscope.higher_aberrations", "higher aberrations")
+        compare("numerics.focal_samples", "focus steps")
+    compare("microscope.objective_aperture_mrad", "objective aperture", "tem")
+    compare("microscope.beam_tilt_right_mrad", "beam tilt")
+    compare("microscope.beam_tilt_up_mrad", "beam tilt")
+    compare("numerics.slice_thickness_angstrom", "slice thickness")
+    compare("numerics.parametrization", "atom model")
+    compare("numerics.projection", "atom slicing")
+    compare("thickness_step_angstrom", "thickness series", "tem", "diffraction", "exit_wave")
+    if mode != "exit_wave" and old.thermal != new.thermal and (old.thermal.configurations or new.thermal.configurations):
+        changed.append("vibration")
+    if probe_mode:
+        compare("probe.semiangle_mrad", "probe semi-angle")
+        compare("probe.minimum_box_angstrom", "probe box")
+        compare("probe.position_angstrom", "probe position", "cbed")
+        compare("probe.source_size_angstrom", "source size", "stem", "4dstem")
+        compare("scan.step_angstrom", "scan step", "stem", "4dstem")
+        compare("scan.region_angstrom", "scan area", "stem", "4dstem")
+        compare("scan.prism_interpolation", "PRISM", "stem", "4dstem")
+        compare("scan.detectors", "detectors", "stem")
+        compare("scan.dose_per_angstrom2", "electron dose", "stem")
+        compare("scan.max_angle_mrad", "pattern angle", "4dstem")
+        if mode == "stem" and old.scan.dose_per_angstrom2:
+            compare("scan.seed", "noise seed")
+        compare("diffraction.max_angle_mrad", "largest angle", "cbed")
+    if mode == "tem":
         if result_request.tem.dose_per_angstrom2 != request.tem.dose_per_angstrom2:
             changed.append("electron dose")
         if result_request.tem.seed != request.tem.seed:
             changed.append("noise seed")
-    else:
+    elif mode == "diffraction":
         for name, label in (("max_angle_mrad", "largest angle"), ("block_direct_beam", "central beam"),
                             ("log_scale", "logarithmic result")):
             if getattr(result_request.diffraction, name) != getattr(request.diffraction, name):
@@ -89,8 +136,12 @@ def orientation_text(request):
 
 def header_text(result):
     request = result.request
+    if request.mode == SCRIPT_MODE:
+        return f"{result.metadata.get('script_name', 'script')}  ·  the script decides what this shows"
     parts = [f"{_number(request.microscope.voltage_kv)} kV", preset_label(request)]
-    if request.mode == "tem":
+    if request.mode in PROBE_MODES:
+        parts.append(f"probe {_number(request.probe.semiangle_mrad)} mrad")
+    if request.mode == "tem" or request.mode in PROBE_MODES:
         parts.append(f"defocus {defocus_text(request)}")
     parts += [orientation_text(request), BOUNDARY_LABELS[request.specimen.boundary_kind],
               f"took {result.elapsed_seconds:.1f} s"]
@@ -101,7 +152,8 @@ def short_caption(result, number):
     request = result.request
     if request.mode == "tem":
         return f"{number}  TEM\n{request.microscope.defocus_angstrom / 10:+.4g} nm"
-    return f"{number}  Diffr.\n{_number(request.microscope.voltage_kv)} kV"
+    second = request.label if request.mode == SCRIPT_MODE else f"{_number(request.microscope.voltage_kv)} kV"
+    return f"{number}  {SHORT_LABELS[request.mode]}\n{second}"
 
 
 def is_log_scaled(result):
@@ -114,22 +166,32 @@ def detail_rows(result):
     microscope, specimen = request.microscope, request.specimen
     prepared = data.get("preparation") or {}
     rows = [("Type", MODE_LABELS[request.mode])]
+    if request.mode == SCRIPT_MODE:
+        return rows + _script_rows(result)
+    probe_mode = request.mode in PROBE_MODES
     if request.label:
         rows.append(("Name", request.label))
     rows += [("Preset", preset_label(request)), ("Accelerating voltage", f"{_number(microscope.voltage_kv)} kV")]
-    if request.mode == "tem":
-        rows += [("Defocus", defocus_text(request))]
-        rows += [
+    if request.mode == "tem" or probe_mode:
+        rows += [("Defocus", defocus_text(request)),
                  ("Spherical aberration (Cs)", f"{_number(microscope.cs_angstrom * 1e-4)} µm"),
                  ("Fifth-order aberration (C5)", f"{_number(microscope.c5_angstrom * 1e-4)} µm"),
                  ("Astigmatism", f"{_number(microscope.astigmatism_angstrom / 10)} nm at "
                                  f"{_number(microscope.astigmatism_angle_deg)}°"),
-                 ("Coma", f"{_number(microscope.coma_angstrom / 10)} nm at {_number(microscope.coma_angle_deg)}°"),
-                 ("Focus spread", f"{_number(microscope.focal_spread_angstrom / 10)} nm"),
+                 ("Coma", f"{_number(microscope.coma_angstrom / 10)} nm at {_number(microscope.coma_angle_deg)}°")]
+        if microscope.higher_aberrations:
+            rows.append(("Higher aberrations", ", ".join(
+                f"{k} {_number(v)}{'°' if k.startswith('phi') else ' Å'}" for k, v in microscope.higher_aberrations.items())))
+    if request.mode == "tem":
+        rows += [("Focus spread", f"{_number(microscope.focal_spread_angstrom / 10)} nm"),
                  ("Beam angular spread", f"{_number(microscope.angular_spread_mrad)} mrad"),
                  ("Electron dose", f"{request.tem.dose_per_angstrom2:,.6g} e⁻/Å²"),
                  ("Noise seed", str(request.tem.seed))]
-    else:
+        if microscope.objective_aperture_mrad is not None:
+            rows.append(("Objective aperture", f"{_number(microscope.objective_aperture_mrad)} mrad"))
+    elif probe_mode:
+        rows += _probe_rows(result)
+    elif request.mode == "diffraction":
         limit = request.diffraction.max_angle_mrad
         rows += [("Largest angle", "Automatic" if limit is None else f"{_number(limit)} mrad"),
                  ("Central beam", "Hidden" if data.get("block_direct") else "Included"),
@@ -142,19 +204,47 @@ def detail_rows(result):
     cell = prepared.get("prepared_cell_angstrom")
     if cell:
         rows.append(("Thickness along beam (box)", f"{_number(cell[2][2] / 10)} nm"))
-    rows.append(("Calculation grid", f"{request.numerics.grid_points} × {request.numerics.grid_points} points"))
+    if request.thickness_step_angstrom:
+        rows.append(("Thickness series", f"every {_number(request.thickness_step_angstrom)} Å"))
+    if microscope.beam_tilt_right_mrad or microscope.beam_tilt_up_mrad:
+        rows.append(("Beam tilt", f"{_number(microscope.beam_tilt_right_mrad)} mrad right, "
+                                  f"{_number(microscope.beam_tilt_up_mrad)} mrad up"))
+    thermal, numerics = request.thermal, request.numerics
+    if thermal.configurations:
+        rows.append(("Vibration", f"{thermal.configurations} copies, {format_amplitudes(thermal.rms_displacement_angstrom)} Å, "
+                                  f"seed {thermal.seed}"))
+    rows.append(("Calculation grid", f"{numerics.grid_points} × {numerics.grid_points} points"))
+    rows.append(("Slices and atom model", f"{_number(numerics.slice_thickness_angstrom)} Å, "
+                                          f"{numerics.parametrization.capitalize()}, {numerics.projection} projection"))
+    if numerics.focal_samples:
+        rows.append(("Focus steps", str(numerics.focal_samples)))
+    rows += _picture_rows(result)
+    rows += _engine_rows(result)
+    rows += [("Not applied", text) for text in result.warnings]
+    return rows
+
+
+def _picture_rows(result):
+    rows = []
+    if result.channel:
+        rows += [("Picture shown", result.channel), ("Values", result.named(result.channel).quantity)]
     size = result.pixel_size
     if size is None:
         rows.append(("Pixel size", "Unknown"))
     else:
         width, height = size[0] * result.image.shape[1], size[1] * result.image.shape[0]
-        if request.mode == "tem":
+        if not result.is_reciprocal:
             rows += [("Pixel size", f"{_number(size[0])} × {_number(size[1])} Å"),
                      ("Field of view", f"{_number(width / 10)} × {_number(height / 10)} nm")]
         else:
             rows += [("Pixel size", f"{_number(size[0])} × {_number(size[1])} Å⁻¹"),
                      ("Field of view", f"{_number(width)} × {_number(height)} Å⁻¹")]
     rows.append(("Image size", f"{result.image.shape[1]} × {result.image.shape[0]} pixels"))
+    return rows
+
+
+def _engine_rows(result):
+    rows, data = [], result.metadata
     if result.started:
         try:
             local = datetime.datetime.fromisoformat(result.started).astimezone()
@@ -162,8 +252,29 @@ def detail_rows(result):
         except ValueError:
             pass
     rows.append(("Engines", f"abTEM {data.get('abtem_version', 'unknown')}, ASE {data.get('ase_version', 'unknown')}"))
-    rows += [("Not applied", text) for text in result.warnings]
     return rows
+
+
+def _probe_rows(result):
+    request, scan = result.request, result.request.scan
+    rows = [("Probe semi-angle", f"{_number(request.probe.semiangle_mrad)} mrad")]
+    if request.mode == "cbed":
+        right, up = request.probe.position_angstrom
+        return rows + [("Probe position", f"{_number(right)} Å right, {_number(up)} Å up of the box centre")]
+    if request.mode == "stem":
+        rows.append(("Detectors", detector_text(scan.detectors)))
+        dose = scan.dose_per_angstrom2
+        rows.append(("Electron dose", "No noise" if dose is None else f"{dose:,.6g} e⁻/Å², seed {scan.seed}"))
+    rows.append(("Source size", f"{_number(request.probe.source_size_angstrom)} Å"))
+    rows.append(("Scan method", f"PRISM, interpolation {scan.prism_interpolation}" if scan.prism_interpolation
+                 else "Exact multislice"))
+    return rows
+
+
+def _script_rows(result):
+    data = result.metadata
+    rows = [("Script", data.get("script_name", "unknown")), ("Script checksum (SHA-256)", data.get("script_sha256") or "unknown")]
+    return rows + _picture_rows(result) + _engine_rows(result)
 
 
 # ------------------------------------------------------------------- export
@@ -171,10 +282,11 @@ EXPORT_ITEMS = (
     ("figure", "Figure (PNG)", "_figure.png"),
     ("result", "Result image and settings (PNG + JSON)", "_result.png"),
     ("specimen", "Oriented specimen (extended XYZ)", "_specimen.extxyz"),
+    ("raw", "Numbers for analysis (NPZ + 32-bit TIFF)", "_raw.npz"),
     ("bundle", "Replay folder (repeats this run)", "_replay"),
 )
 _ENDINGS = {"figure": ("_figure.png",), "result": ("_result.png", "_result.json"),
-            "specimen": ("_specimen.extxyz",), "bundle": ("_replay",)}
+            "specimen": ("_specimen.extxyz",), "raw": ("_raw.npz",), "bundle": ("_replay",)}
 
 
 def suggested_stem(result):
@@ -205,6 +317,7 @@ def export_items(result, folder, stem, items, figure):
     writers = {"figure": lambda path: save_figure(figure(), path, result),
                "result": lambda path: save_result(result, path),
                "specimen": lambda path: save_oriented_specimen(result.request, path),
+               "raw": lambda path: save_raw(result, path),
                "bundle": lambda path: export_replay_bundle(result, path)}
     saved, failed = [], {}
     for key, _label, ending in EXPORT_ITEMS:
@@ -231,6 +344,7 @@ class ExportDialog(FormDialog):
         notes = {"figure": "As displayed, with contrast, colours and scale bar.",
                  "result": "Linear values from 0 to 1, without display changes, plus all settings.",
                  "specimen": "Atoms turned exactly as simulated. The beam runs along z.",
+                 "raw": "Unscaled values with units, for every picture of this run.",
                  "bundle": "Image, inputs and a script for a colleague who uses Python."}
         if is_log_scaled(result):
             notes["result"] = "The stored logarithmic values from 0 to 1, plus all settings."
@@ -239,6 +353,7 @@ class ExportDialog(FormDialog):
             box.setChecked(key in ("figure", "result"))
             box.setAccessibleDescription(notes[key])
             box.toggled.connect(self._preview)
+            box.setEnabled(not (key == "raw" and not result.channels or key == "bundle" and result.request.mode == SCRIPT_MODE))
             self.body.addWidget(box)
             note = role_label(notes[key])
             note.setContentsMargins(24, 0, 0, 4)
@@ -275,7 +390,7 @@ class ExportDialog(FormDialog):
         self._preview()
 
     def chosen(self):
-        return [key for key, box in self.boxes.items() if box.isChecked()]
+        return [key for key, box in self.boxes.items() if box.isChecked() and box.isEnabled()]
 
     @guarded
     def _browse(self):
@@ -323,7 +438,8 @@ class ResultsView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._results, self._current, self._setup = [], None, None
-        self._contrast = {}                                     # request_id -> (low, high)
+        self._contrast = {}                                     # (request_id, channel) as one text -> (low, high)
+        self._channels = {}                                     # request_id -> channel name
         self._brightness = {False: (True, 4.0), True: (False, 4.0)}  # is_log_scaled -> (on, decades)
         self._display, self._loading, self._dialogs = None, False, []
         outer = QVBoxLayout(self)
@@ -367,6 +483,20 @@ class ResultsView(QWidget):
         column.addLayout(title)
         self.header = role_label()
         column.addWidget(self.header)
+        self.channel_row = QWidget()
+        choose = QHBoxLayout(self.channel_row)
+        choose.setContentsMargins(0, 0, 0, 0)
+        text = QLabel("Show")
+        choose.addWidget(text)
+        self.channel = QComboBox()
+        self.channel.setAccessibleName("Picture shown")
+        self.channel.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.channel.setMinimumContentsLength(12)
+        self.channel.activated.connect(self._channel_chosen)
+        text.setBuddy(self.channel)
+        choose.addWidget(self.channel, 1)
+        choose.addWidget(HelpButton("channel"))
+        column.addWidget(self.channel_row)
         self.badges = QWidget()
         row = FlowLayout(self.badges)
         self.stale_badge = self._badge(row, "Previous settings", "stale", "warning")
@@ -507,6 +637,34 @@ class ResultsView(QWidget):
     def current(self):
         return self._current
 
+    def channel_of(self, result):
+        """Name of the picture shown for a result; empty for the standard TEM or diffraction picture."""
+        return self._channels.get(result.request.request_id, result.metadata.get("display_channel", STANDARD_PICTURE))
+
+    def picture(self, result):
+        """The result with the chosen channel as its image."""
+        name = self.channel_of(result)
+        return result.showing(name) if any(c.name == name for c in result.channels) else result
+
+    @property
+    def shown(self):
+        """What is on screen: the current result with the chosen channel."""
+        return None if self._current is None else self.picture(self._current)
+
+    def show_channel(self, name):
+        """Show another picture of the current result, by channel name."""
+        self._channels[self._current.request.request_id] = name
+        self._show_current()
+        self.history.currentItem().setIcon(self._icon(self._current))
+
+    @guarded
+    def _channel_chosen(self, index):
+        self.show_channel(self.channel.itemData(index))
+
+    def _contrast_key(self, result):
+        name = self.channel_of(result)
+        return result.request.request_id + (f"|{name}" if name else "")
+
     def add_result(self, result, select=True):
         self._results.append(result)
         self._add_history_item(result)
@@ -517,6 +675,7 @@ class ResultsView(QWidget):
         """Replace everything, for example after opening a project; shows the newest."""
         self._results, self._current = list(results), None
         self._contrast.clear()
+        self._channels.clear()
         self._rebuild_history()
         self._select(len(self._results) - 1)
 
@@ -555,7 +714,7 @@ class ResultsView(QWidget):
     def export_current(self):
         if self._current is None:
             return
-        dialog = ExportDialog(self._current, self.canvas, self)
+        dialog = ExportDialog(self.shown, self.canvas, self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.accepted.connect(lambda: self.message.emit(
             f"Saved {', '.join(path.name for path in dialog.saved)} in {dialog.saved[0].parent}"
@@ -568,7 +727,7 @@ class ResultsView(QWidget):
         if self._current is None:
             return
         from .compare_view import CompareView
-        dialog = CompareView(self._current, self, brightness=self.brightness.state)
+        dialog = CompareView(self.shown, self, brightness=self.brightness.state)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self._keep(dialog)
         dialog.show()
@@ -588,7 +747,9 @@ class ResultsView(QWidget):
                 "details_open": self.details_button.isChecked(),
                 "compress_brightness": {"linear_results": list(self._brightness[False]),
                                         "log_scaled_results": list(self._brightness[True])},
-                "contrast": {key: list(value) for key, value in self._contrast.items() if key in known}}
+                "contrast": {key: list(value) for key, value in self._contrast.items()
+                             if key.split("|")[0] in known},
+                "channels": {key: name for key, name in self._channels.items() if key in known}}
 
     def set_display_state(self, state):
         """Restore :meth:`display_state`. Unknown or damaged entries are ignored."""
@@ -609,6 +770,9 @@ class ResultsView(QWidget):
         for key, value in (contrast if isinstance(contrast, dict) else {}).items():
             if pair(value) and value[0] < value[1]:
                 self._contrast[str(key)] = (float(value[0]), float(value[1]))
+        channels = state.get("channels")
+        for key, name in (channels if isinstance(channels, dict) else {}).items():
+            self._channels[str(key)] = str(name)
         index = self.colormap.findData(state.get("colormap"))
         if index >= 0:
             self.colormap.setCurrentIndex(index)
@@ -621,7 +785,8 @@ class ResultsView(QWidget):
     # -- history -----------------------------------------------------------
     def _icon(self, result):
         on, decades = self._brightness[is_log_scaled(result)]
-        diffraction = result.request.mode == "diffraction"
+        result = self.picture(result)
+        diffraction = result.is_reciprocal
         image = compress_brightness(result.image, decades) if diffraction and on else result.image
         pixmap = QPixmap.fromImage(thumbnail(image, result.pixel_size, 56, diffraction))
         icon = QIcon(pixmap)
@@ -667,7 +832,8 @@ class ResultsView(QWidget):
         if result is None:
             self.canvas.clear()
             return
-        diffraction = result.request.mode == "diffraction"
+        picture = self.shown
+        diffraction = picture.is_reciprocal
         number = next(i for i, item in enumerate(self._results, 1) if item is result)
         name = f": {result.request.label}" if result.request.label else ""
         self.title.setText(f"Result {number}  ·  {MODE_LABELS[result.request.mode]}{name}")
@@ -675,7 +841,14 @@ class ResultsView(QWidget):
         self.warning.setText("\n".join(result.warnings))
         self.warning.setVisible(bool(result.warnings))
         self.log_badge.setVisible(is_log_scaled(result))
-        self.beam_badge.setVisible(diffraction and bool(result.metadata.get("block_direct")))
+        self.beam_badge.setVisible(diffraction and not picture.channel and bool(result.metadata.get("block_direct")))
+        self.channel.clear()
+        if result.request.mode in ("tem", "diffraction"):
+            self.channel.addItem("Standard picture", STANDARD_PICTURE)
+        for item in result.channels:
+            self.channel.addItem(item.name, item.name)
+        self.channel.setCurrentIndex(max(0, self.channel.findData(picture.channel)))
+        self.channel_row.setVisible(self.channel.count() > 1)
         self.brightness.setVisible(diffraction)
         self.brightness.set_state(*self._brightness[is_log_scaled(result)])
         self._refresh_image(new_result=True)
@@ -684,15 +857,16 @@ class ResultsView(QWidget):
 
     def _refresh_image(self, new_result=False):
         """Redraw the current result through brightness compression and contrast."""
-        result = self._current
-        diffraction = result.request.mode == "diffraction"
+        result = self.shown
+        diffraction = result.is_reciprocal
         display = self.brightness.apply(result.image) if diffraction else result.image
-        self.canvas.set_image(result.image, result.pixel_size, result.unit, display=display,
+        self.canvas.set_image(result.named(result.channel).array if result.channel else result.image, result.pixel_size, result.unit, display=display,
                               calibration=DiffractionCalibration.from_result(result) if diffraction else None,
                               peaks=diffraction, keep_view=True)
         self._loading = True  # limits set here are not a choice made by the user
         try:
-            self.contrast.set_data(display, result.request.mode, self._contrast.get(result.request.request_id),
+            self.contrast.set_data(display, "diffraction" if diffraction else "tem",
+                                   self._contrast.get(self._contrast_key(self._current)),
                                    (0.0, 1.0))
         finally:
             self._loading = False
@@ -719,7 +893,7 @@ class ResultsView(QWidget):
         self.canvas.set_limits(low, high)
         if self._current is None or self._loading:
             return
-        key = self._current.request.request_id
+        key = self._contrast_key(self._current)
         if (low, high) == self.contrast.full_range:
             self._contrast.pop(key, None)
         else:
@@ -731,10 +905,10 @@ class ResultsView(QWidget):
             return
         self._brightness[is_log_scaled(self._current)] = (on, decades)
         # Limits chosen on the other brightness scale would be meaningless.
-        self._contrast = {k: v for k, v in self._contrast.items() if k != self._current.request.request_id}
+        self._contrast = {k: v for k, v in self._contrast.items() if k != self._contrast_key(self._current)}
         self._refresh_image()
         for row, result in enumerate(self._results):
-            if result.request.mode == "diffraction":
+            if self.picture(result).is_reciprocal:
                 self.history.item(row).setIcon(self._icon(result))
 
     @guarded
@@ -769,8 +943,11 @@ class ResultsView(QWidget):
         if self.canvas.line is not None:
             parts.append(f"Distance {self.canvas.line_text()}")
         text = "\n".join(part for part in parts if part)
-        self.readout.setText(text or "Point at the image, or use the arrow keys on it, to read position and value "
-                             "(0 darkest, 1 brightest).")
+        channel = self.shown.channel if self._current is not None else ""
+        quantity = self.shown.named(channel).quantity if channel else ""
+        meaning = f"({quantity})" if quantity else "(as the script gives it)" if channel else "(0 darkest, 1 brightest)"
+        self.readout.setText(f"{text} {meaning}" if parts[0] and channel else text or (
+            f"Point at the image, or use the arrow keys on it, to read position and value {meaning}."))
 
     # -- details and actions -----------------------------------------------
     @guarded
@@ -780,7 +957,8 @@ class ResultsView(QWidget):
         self._fit_table()
 
     def _fill_details(self):
-        rows = detail_rows(self._current)
+        rows = detail_rows(self.shown)
+        self.use_button.setEnabled(self._current.request.mode != SCRIPT_MODE)
         self.table.setRowCount(len(rows))
         for index, pair in enumerate(rows):
             for column, text in enumerate(pair):
