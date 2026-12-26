@@ -128,8 +128,8 @@ class CompareView(QDialog):
         self.setWindowTitle("Compare with experiment")
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.resize(1120, 780)
-        self.result_data, self.mode = result, result.request.mode
-        self.diffraction = self.mode == "diffraction"
+        self.result_data, self.diffraction = result, result.is_reciprocal
+        self.mode = "diffraction" if self.diffraction else "tem"  # reciprocal or real space, for every mode
         self.experiment = None
         self.alignment = Alignment()
         self._history, self._view, self._showing_experiment = [], "side", False

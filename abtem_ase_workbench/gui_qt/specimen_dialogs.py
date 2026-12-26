@@ -8,7 +8,6 @@ import os
 
 import numpy as np
 from ase import Atom, Atoms
-from ase.build import make_supercell
 from ase.cell import Cell
 from ase.data import atomic_names, atomic_numbers, chemical_symbols
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QThread, QTimer, Signal
@@ -19,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QFileDial
 from .. import database_2d
 from ..core.errors import WorkbenchError, translate_exception
 from ..core.models import BOUNDARY_LABELS, boundary_kind
-from ..core.specimen_tools import fit_tilt_safe_box, zone_axis_view
+from ..core.specimen_tools import fit_tilt_safe_box, make_supercell, other_constraints, zone_axis_view
 from ..specimen import model as recipes
 from .help_texts import HELP
 from .widgets import FormDialog, NumberField, labelled_row, role_label
@@ -62,6 +61,8 @@ SPECIMEN_HELP = {
                 "This makes the layer repeat in its plane only and centres it with vacuum on both sides."),
     "database": ("2D database", "A 2DMatPedia file (JSON or JSON lines), or a folder of structure files such as a C2DB "
                  "download. Nothing is sent over the network."),
+    "rotate_atoms": ("Rotate selected atoms", "Positive angles turn anticlockwise when the axis points towards you. "
+                     "To turn the whole specimen, drag it in the picture instead."),
     "frame": ("Frame", "This file contains several structures, for example the steps of a relaxation. Choose one."),
 }
 for _key, _value in SPECIMEN_HELP.items():
@@ -71,6 +72,12 @@ FINITE_EXPLANATION = "Finite particle: it does not repeat, and its box allows an
 
 
 # -- small building blocks ---------------------------------------------------
+def constraint_notice(names):
+    """What to tell the user when an operation cannot keep some ASE constraints."""
+    return "" if not names else (f"Constraints of type {', '.join(names)} could not be kept. Fixed atoms were kept. "
+                                 "Constraints never affect a simulated image.")
+
+
 class IntField(QSpinBox):
     """Whole-number field that ignores the wheel unless focused."""
 
@@ -847,7 +854,7 @@ class AtomsDialog(SpecimenDialog):
         indices = self.table.indices
 
         def edit(atoms):
-            atoms.numbers[indices] = numbers
+            recipes.change_elements(atoms, indices, numbers)
             atoms.positions[indices] = positions
         self.view.commit("Edit atoms", edit, message=f"Changed {plural(len(indices))}.")
 
@@ -871,6 +878,31 @@ class AddAtomDialog(SpecimenDialog):
             self.view.commit("Add atom", lambda a: a.append(Atom(symbol, position)), message=f"Added {symbol}.")
         else:
             self.view.set_specimen(Atoms([symbol], [position]), "Built atom by atom")
+
+
+class RotateAtomsDialog(SpecimenDialog):
+    """Turn only the selected atoms, unlike tilting the whole specimen."""
+
+    def __init__(self, view):
+        super().__init__("Rotate selected atoms", view, "Rotate",
+                         f"Turns {plural(len(view.model.selection), 'selected atom')} about their centre. The other atoms "
+                         "stay, so distances to them change.")
+        self.axis = QComboBox()
+        for name, vector in (("Beam (out of the screen)", view.model.view.axes[:, 2]),
+                             ("Screen right", view.model.view.axes[:, 0]), ("Screen up", view.model.view.axes[:, 1]),
+                             ("x", (1, 0, 0)), ("y", (0, 1, 0)), ("z", (0, 0, 1))):
+            self.axis.addItem(name, tuple(float(v) for v in vector))
+        labelled_row(self.grid, "About the axis", self.axis, "rotate_atoms")
+        self.angle = NumberField(10, -360, 360, 3, 5, "°")
+        labelled_row(self.grid, "Angle", self.angle)
+
+    def apply(self):
+        model = self.view.model
+        if not model.selection:
+            raise WorkbenchError("no_selection", "No atoms are selected.")
+        self.view.canvas.cancel_gesture()
+        model.rotate_selected(self.angle.value(), self.axis.currentData())
+        self.view.message.emit(f"Rotated {plural(len(model.selection))}.")
 
 
 class SelectElementDialog(SpecimenDialog):
@@ -1053,9 +1085,10 @@ class SupercellDialog(SpecimenDialog):
 
     def apply(self):
         self.count()
-        matrix = self.matrix()
+        matrix, lost = self.matrix(), other_constraints(self.view.model.structure)
         self.view.commit("Supercell", lambda a: make_supercell(a, matrix), selection=(), refit=True,
                          message="Supercell created.")
+        self.view.show_notice(constraint_notice(lost))
 
 
 class VacuumDialog(SpecimenDialog):
@@ -1189,9 +1222,10 @@ class CutDialog(SpecimenDialog):
         self.report(self.preview, text)
 
     def apply(self):
-        piece = self.cut()
+        piece, lost = self.cut(), other_constraints(self.view.model.structure)
         self.view.commit("Cut finite specimen", lambda a: piece, selection=(), refit=True,
                          message=f"Cut a finite specimen of {plural(len(piece))}.")
+        self.view.show_notice(constraint_notice(lost))
 
 
 # -- orientation ---------------------------------------------------------------

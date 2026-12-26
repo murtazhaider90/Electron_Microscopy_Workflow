@@ -4,9 +4,10 @@ How the Windows installer is built and checked. People who only want to use the
 workbench need the [README](../README.md) instead.
 
 **Status.** The `Windows distribution` workflow passed on GitHub's Windows Server
-runner on 25 December 2026 (commit `df35e9c` on `release/v2.0-integration`).
-It built the bundle and installer, ran the packaged smoke test (a real TEM and
-diffraction simulation in a spawned worker, with software OpenGL), started the ASE
+runner on 26 December 2026 (commit `858d6f9` on `feat/full-engine-access`).
+It built the bundle and installer, ran the packaged smoke test (real TEM and
+diffraction simulations in a spawned worker, and a script that calculates a CBED pattern, with
+software OpenGL), started the ASE
 window, then installed, checked and uninstalled the product. It has not been tried
 on a physical Windows 10 or 11 desktop. Publish an installer only from a commit
 where that workflow passed.

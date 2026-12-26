@@ -7,7 +7,7 @@
 > comparison with an experimental image. Not implemented: the Beginner/Expert
 > switch, searching within advanced settings, the preset before/after preview, the
 > guided tour, and autosave. The usability study and the Windows Narrator check
-> described here have not been carried out. The [user guide](USER_GUIDE.md)
+> described here have not been carried out. The [user guide](../USER_GUIDE.md)
 > describes the window as it is. One correction: where this document says the
 > beam goes into the screen, abTEM's beam (+z) comes out of it, towards the
 > viewer. The image is the view from the exit side.

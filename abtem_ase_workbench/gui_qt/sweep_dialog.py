@@ -5,9 +5,10 @@ import numpy as np
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QSpinBox)
 
-from ..application.sweeps import SWEEP_FIELDS, SweepPlan
+from ..application.sweeps import SWEEP_FIELDS, SweepPlan, swept_value, sweep_fields
+from ..core.api import MAX_GRID
 from ..core.errors import WorkbenchError
-from .microscope_panel import MICROSCOPE_FIELDS
+from .microscope_panel import EXTRA_FIELDS, MICROSCOPE_FIELDS, MODES
 from .widgets import FormDialog, NumberField, role_label, section_title
 
 
@@ -17,18 +18,21 @@ class SweepDialog(FormDialog):
     def __init__(self, base_request, parent=None):
         super().__init__("Parameter sweep", parent, "Run sweep")
         self.base, self.plan, self.folder = base_request, None, None
-        diffraction = base_request.mode == "diffraction"
         self.body.addWidget(section_title("Vary these settings", "sweep"))
-        self.body.addWidget(role_label("Each run calculates a diffraction pattern." if diffraction else
-                                       "Each run calculates a TEM image."))
+        self.body.addWidget(role_label(f"Simulation type of every run: {dict(MODES)[base_request.mode]}."))
         grid = QGridLayout()
         for column, text in enumerate(("Setting", "From", "To", "Values"), 0):
             grid.addWidget(role_label(text), 0, column)
         self.rows = {}
-        # Lens settings do not affect a plane-wave diffraction pattern.
-        for name in (["voltage_kv"] if diffraction else SWEEP_FIELDS):
-            label, _, unit, factor, low, high, decimals, step = MICROSCOPE_FIELDS[name]
-            value = getattr(base_request.microscope, name) * factor
+        for name in sweep_fields(base_request.mode):
+            label, unit = SWEEP_FIELDS[name]
+            if name in MICROSCOPE_FIELDS:
+                label, _, unit, factor, low, high, decimals, step = MICROSCOPE_FIELDS[name]
+            elif name in EXTRA_FIELDS:
+                factor, low, high, decimals, step = EXTRA_FIELDS[name][3:8]
+            else:  # grid points
+                factor, low, high, decimals, step = 1, 16, MAX_GRID, 0, 128
+            value = swept_value(base_request, name) * factor
             use = QCheckBox(label)
             start = NumberField(value, low, high, decimals, step, unit)
             stop = NumberField(value + 4 * step, low, high, decimals, step, unit)
