@@ -2,7 +2,6 @@
 from dataclasses import asdict, fields, replace
 import json
 
-import numpy as np
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
                                QLineEdit, QPushButton, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout,
@@ -10,7 +9,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxL
 
 from ..core import (DiffractionSettings, MicroscopeSettings, NumericalSettings, ProbeSettings, ScanSettings, TemSettings,
                     ThermalSettings)
-from ..core.api import MAX_GRID, box_extent, estimated_pixel_angstrom, preset_choices, preset_defocus, preset_settings
+from ..core.api import (MAX_GRID, estimated_pixel_angstrom, preset_choices, preset_defocus, preset_settings,
+                        probe_pixel_angstrom)
 from ..core.models import PROBE_MODES
 from .setting_dialogs import AberrationsDialog, DetectorsDialog, detector_text, format_amplitudes, parse_amplitudes
 from .widgets import HelpButton, NumberField, attach_help, labelled_row, role_label, section_title
@@ -122,6 +122,7 @@ class MicroscopePanel(QFrame):
     """
 
     changed = Signal()
+    centre_requested = Signal()  # the window knows which atoms are selected
 
     def __init__(self, settings, parent=None):
         super().__init__(parent)
@@ -292,6 +293,19 @@ class MicroscopePanel(QFrame):
         for path in ("scan.dose_per_angstrom2", "scan.max_angle_mrad", "probe.source_size_angstrom",
                      "scan.prism_interpolation", "probe.position_angstrom.0", "probe.position_angstrom.1"):
             self._add_extra(grid, path)
+        self.centre_button = QPushButton("Centre on selected atoms")
+        self.centre_button.clicked.connect(self.centre_requested)
+        grid.addWidget(self.centre_button, grid.rowCount(), 0, 1, 3)
+
+    def place_probe(self, right, up):
+        """Put the still probe, or the scan area, at this distance from the specimen's middle."""
+        if "cbed" in self.requested_modes():
+            self.probe = replace(self.probe, position_angstrom=(right, up))
+        else:
+            region = self.scan.region_angstrom or tuple(field.value() for field in self.area_fields)
+            self.scan = replace(self.scan, region_angstrom=(right, up, *region[2:]))
+        self._show_extra()
+        self._changed()
 
     def _build_specimen(self, grid):
         self._add_extra(grid, "thermal.configurations")
@@ -347,12 +361,12 @@ class MicroscopePanel(QFrame):
         self._show_extra()
         self._changed()
 
-    def show_pixel_size(self, specimen):
+    def show_pixel_size(self, request):
         """Show what the chosen grid means for the current specimen."""
+        specimen = request.specimen
         pixel = estimated_pixel_angstrom(specimen, self.grid_points.value())
-        if pixel and any(specimen.pbc) and set(self.requested_modes()) & PROBES:  # crystals are repeated for the probe
-            sides = box_extent(specimen)[:2]
-            pixel = max(np.ceil(self.probe.minimum_box_angstrom / sides) * sides) / self.grid_points.value()
+        if pixel and request.mode in PROBES:  # crystals are repeated for the probe
+            pixel = probe_pixel_angstrom(request)
         self.pixel_label.setText(f"About {pixel:.3g} Å per pixel" + (
             " before tilting" if all(specimen.pbc) else "") if pixel else "")
         self.pixel_label.setVisible(bool(pixel))

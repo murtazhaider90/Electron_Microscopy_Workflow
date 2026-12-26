@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
         self.results.message.connect(self._say)
         self.results.use_settings_requested.connect(self.use_settings)
         self.panel.changed.connect(self._setup_changed)
+        self.panel.centre_requested.connect(self._centre_on_selection)
         self.jobs_adapter.event.connect(self._job_event)
         self.jobs_adapter.busy_changed.connect(self._busy_changed)
         self._elapsed_timer = QTimer(self)
@@ -437,6 +438,18 @@ class MainWindow(QMainWindow):
         self.panel.set_settings(request)
         self._say("Settings restored from the selected result")
 
+    def _centre_on_selection(self):
+        """Probe position or scan area on the middle of the selected atoms, as seen on screen."""
+        chosen = sorted(self.view.model.selection)
+        if not chosen:
+            self._say("Select one or more atoms in the viewer first, with the Select tool.")
+            return
+        seen = (self.view.snapshot().arrays["positions"] @ self.view.view_axes())[:, :2]
+        middle = (seen.min(axis=0) + seen.max(axis=0)) / 2
+        right, up = seen[chosen].mean(axis=0) - middle
+        self.panel.place_probe(float(right), float(up))
+        self._say(f"Centred on {len(chosen)} selected atom{'' if len(chosen) == 1 else 's'}")
+
     def _specimen_changed(self):
         empty = len(self.view.model) == 0
         self.centre.setCurrentWidget(self.welcome if empty else self.view)
@@ -450,7 +463,7 @@ class MainWindow(QMainWindow):
         request = self.current_request()
         self._report = validate_request(request)
         empty = len(request.specimen) == 0
-        self.panel.show_pixel_size(request.specimen)
+        self.panel.show_pixel_size(request)
         self.results.set_current_setup(None if empty else request)
         messages = [f"{e.summary} {e.action}".strip() for e in self._report.errors] or self._report.warnings
         role = "error" if self._report.errors else "warning"

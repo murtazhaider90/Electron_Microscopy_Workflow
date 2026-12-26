@@ -239,7 +239,8 @@ class ThermalSettings:
 
 @dataclass(frozen=True)
 class ProbeSettings:
-    """A focused probe. ``position_angstrom`` is relative to the box centre, (right, up).
+    """A focused probe. ``position_angstrom`` is (right, up) from the middle of the
+    specimen's outline as seen on screen.
 
     ``minimum_box_angstrom``: a crystal's box is repeated until it is at least this
     wide, so that the probe does not overlap its own periodic images.
@@ -264,8 +265,8 @@ DEFAULT_DETECTORS = (Detector("HAADF", 80.0, 150.0), Detector("ADF", 30.0, 80.0)
 
 @dataclass(frozen=True)
 class ScanSettings:
-    """``region_angstrom`` is (centre right, centre up, width, height) from the box
-    centre, or ``None`` for one repeat of a crystal or the outline of a particle."""
+    """``region_angstrom`` is (centre right, centre up, width, height), measured from
+    the middle of the specimen's outline as seen on screen, or ``None`` for one repeat of a crystal or the outline of a particle."""
     step_angstrom: float | None = None
     region_angstrom: tuple | None = None
     detectors: tuple = DEFAULT_DETECTORS

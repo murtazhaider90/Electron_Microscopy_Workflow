@@ -260,7 +260,7 @@ def _probe_rows(result):
     rows = [("Probe semi-angle", f"{_number(request.probe.semiangle_mrad)} mrad")]
     if request.mode == "cbed":
         right, up = request.probe.position_angstrom
-        return rows + [("Probe position", f"{_number(right)} Å right, {_number(up)} Å up of the box centre")]
+        return rows + [("Probe position", f"{_number(right)} Å right, {_number(up)} Å up from the middle")]
     if request.mode == "stem":
         rows.append(("Detectors", detector_text(scan.detectors)))
         dose = scan.dose_per_angstrom2

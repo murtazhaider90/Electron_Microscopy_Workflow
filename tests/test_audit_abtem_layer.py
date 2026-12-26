@@ -481,3 +481,110 @@ def test_centred_lattice_is_rolled_so_that_it_can_repeat():
     assert np.allclose(axes[:, 2], np.array([1, 1, 0]) / np.sqrt(2))
     _, record = backend._prepare_potential(backend.apply_view_rotation(tin, axes), 32)
     assert record["prepared_atom_count"] == 4
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["particle", "crystal", "sheet"])
+def test_scan_area_and_probe_are_placed_on_the_chosen_atom(name):
+    """Coordinates count from the middle of the specimen on screen, whatever box and repeats are used."""
+    from abtem_ase_workbench.core.specimen_tools import zone_axis_view
+    if name == "particle":
+        atoms = Atoms("CCAuC", positions=[[2, 3, 9], [9, 4, 4], [7, 8.5, 6], [3, 9, 3]], cell=[16, 16, 16])
+        axes = np.array([[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]])
+    elif name == "crystal":  # a zone axis whose exact box holds several cells
+        atoms = Atoms("AuCC", scaled_positions=[[0.13, 0.27, 0.4], [0.6, 0.7, 0.9], [0.9, 0.5, 0.2]], cell=[6, 6, 4], pbc=True)
+        axes = zone_axis_view([1, 1, 0], atoms.cell)
+    else:
+        atoms = Atoms("CAuC", positions=[[0.5, 0.4, 5], [3.1, 2.2, 5], [1.0, 3.9, 5]],
+                      cell=[[5, 0, 0], [-2.5, 5 * 0.75 ** 0.5, 0], [0, 0, 10]], pbc=(True, True, False))
+        axes = np.eye(3)
+    seen = (atoms.positions @ axes)[:, :2]
+    place = seen[atoms.numbers == 79][0] - (seen.min(axis=0) + seen.max(axis=0)) / 2
+    common = dict(specimen=SpecimenSnapshot.from_atoms(atoms), view_axes=axes, numerics=NumericalSettings(256),
+                  probe=ProbeSettings(25.0, position_angstrom=tuple(place), minimum_box_angstrom=11))
+    scan = ScanSettings(0.25, (*place, 2.25, 2.25), (Detector("ring", 40, 90),))
+    image = run_simulation(SimulationRequest(mode="stem", scan=scan, **common)).channels[0].array
+    assert image.shape == (9, 9)
+    # Scan point 4 of 9 lies half a step before the middle, in both directions.
+    assert np.unravel_index(image.argmax(), image.shape) in {(r, c) for r in (3, 4) for c in (4, 5)}
+
+    # Exactly on the atom the pattern has no preferred side; beside it, it has.
+    def lopsided(**changes):
+        probe = replace(common["probe"], **changes)
+        pattern = run_simulation(SimulationRequest(mode="cbed", **{**common, "probe": probe})).channels[0].array
+        middle = pattern.shape[1] // 2
+        x = np.arange(pattern.shape[1]) - middle
+        return abs((pattern * x).sum() / (pattern * np.abs(x)).sum())
+    assert lopsided() < 0.2 * lopsided(position_angstrom=(place[0] + 0.3, place[1]))
+
+
+@pytest.mark.slow
+def test_thickness_series_keeps_the_requested_step():
+    """abTEM may use thinner slices than asked for; the planes must still lie near multiples of the step."""
+    silicon = bulk("Si", "diamond", a=5.431, cubic=True).repeat((1, 1, 8))
+    for step in (20.0, 7.0):
+        result = run_simulation(SimulationRequest(SpecimenSnapshot.from_atoms(silicon), np.eye(3), mode="diffraction",
+                                                  numerics=NumericalSettings(64), thickness_step_angstrom=step))
+        found = result.metadata["thicknesses_angstrom"]
+        whole = 8 * 5.431
+        expected = [step * n for n in range(1, int(np.ceil(whole / step)))] + [whole]
+        assert np.allclose(found, expected, atol=0.51) and found[-1] == pytest.approx(whole)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("grid", [512, 1024])
+def test_loss_between_grid_points_is_what_the_warning_says(grid):
+    import abtem
+
+    from abtem_ase_workbench.core.engine import placement_loss
+    signal = []
+    for shift in (0.0, 0.5):
+        at = (7.5 + shift * 15 / grid,) * 2
+        potential = abtem.Potential(Atoms("C", [[*at, 3]], cell=[15, 15, 6]), gpts=grid, slice_thickness=1)
+        probe = abtem.Probe(energy=200e3, semiangle_cutoff=20)
+        probe.grid.match(potential)
+        found = probe.scan(potential, scan=abtem.CustomScan([at]), detectors=abtem.AnnularDetector(100, 104)).compute()
+        signal.append(float(np.ravel(found.array)[0]))
+    assert 1 - signal[1] / signal[0] == pytest.approx(placement_loss(200, 15 / grid, 100), rel=0.15)
+
+
+def test_probe_warnings():
+    def warnings(**changes):
+        report = validate_request(request(mode="stem", **changes))
+        return " ".join(report.warnings)
+    coarse = ScanSettings(detectors=(Detector("HAADF", 80, 100),))
+    assert "between grid points" in warnings(scan=coarse, numerics=NumericalSettings(256))
+    assert "between grid points" not in warnings(scan=coarse, numerics=NumericalSettings(2048))
+    assert "ring detectors only" in warnings(scan=ScanSettings(detectors=(Detector("q", 0, 20, "quadrant"),), dose_per_angstrom2=1e4))
+    peng = NumericalSettings(1024, parametrization="peng")
+    assert "Peng" in warnings(numerics=peng) and "Peng" not in warnings()
+    assert "Peng" not in warnings(numerics=peng, scan=ScanSettings(detectors=(Detector("ADF", 30, 80),)))
+    assert "thin slices" in warnings(numerics=NumericalSettings(projection="finite"))
+    assert "thin slices" not in warnings(numerics=NumericalSettings(projection="finite", slice_thickness_angstrom=0.25))
+
+
+@pytest.mark.slow
+def test_prism_interpolation_keeps_room_for_the_probe(monkeypatch):
+    crystal = SpecimenSnapshot.from_atoms(bulk("Si", "diamond", a=5.431, cubic=True))
+    for factor, repeats in ((0, 2), (1, 2), (2, 4)):
+        run = build_native(SimulationRequest(crystal, np.eye(3), mode="stem", numerics=NumericalSettings(128), probe=ProbeSettings(
+            20, minimum_box_angstrom=10), scan=ScanSettings(prism_interpolation=factor)))
+        assert run.preparation["probe_box_repeats_xy"] == [repeats, repeats]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("element", ["C", "Sr", "Au"])
+def test_atom_tables_agree_where_the_program_says_so(element):
+    import abtem
+
+    from abtem_ase_workbench.core.api import PENG_LIMIT
+    amplitude = {}
+    for table in ("lobato", "kirkland", "peng"):
+        potential = abtem.Potential(Atoms(element, [[7.5, 7.5, 3]], cell=[15, 15, 6]), gpts=512, slice_thickness=1,
+                                    parametrization=table).build().compute()
+        amplitude[table] = np.abs(np.fft.fft2(potential.array.sum(axis=0)))[1:90, 0]  # up to 6 1/Å
+    k = np.arange(1, 90) / 15
+    assert np.allclose(amplitude["kirkland"] / amplitude["lobato"], 1, atol=0.03)
+    ratio = amplitude["peng"] / amplitude["lobato"]
+    assert np.allclose(ratio[k < PENG_LIMIT], 1, atol=0.04)
+    assert np.abs(ratio[k > PENG_LIMIT] - 1).max() > 0.04  # the warning is needed

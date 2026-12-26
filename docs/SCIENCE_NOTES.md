@@ -61,11 +61,13 @@ accepts a cell only if it is an exact repeat of your lattice to within 10⁻⁸ 
 
 In practice:
 
-- Cubic crystals work along common zone axes. Si was checked along [001], [110],
-  [111], [112], [123], [012], [103], [113] and [114].
-- Hexagonal Ti works along [001], [100], [110] and [120], but not along [101].
-- The search for a cell is limited, so a blocked orientation is not proof that no
-  suitable cell exists.
+- Cubic crystals work along every zone axis, up to a size limit. Si was checked along
+  [001] to [134], among others.
+- Hexagonal Ti works along [001], [100], [110] and [120], but not along [101], where
+  no exact cell exists.
+- The search stops at 100 lattice steps and 500 000 atoms, so a blocked orientation is
+  not always proof that no suitable cell exists. [Crystallography](CRYSTALLOGRAPHY.md)
+  has the exact condition.
 - The rotation about the beam matters too. **Zone axis** chooses one that puts a
   lattice row horizontally, which usually makes the cell fit. A further free turn
   can undo that.
@@ -161,6 +163,10 @@ workbench multiplies it by the dose and the pixel area, draws Poisson noise from
 the result, then scales the image so that its darkest pixel is 0 and its
 brightest is 1.
 
+**Raw values.** Since 2.1, every result also keeps the unscaled numbers: electrons per
+pixel, intensity without noise, or fractions of the beam. Choose them with **Show** above
+the picture, or export them. What follows describes the standard picture.
+
 **Diffraction.** abTEM gives the intensity of each diffracted beam. The central
 beam is removed unless you keep it, and the pattern is scaled from 0 to 1 in the
 same way. No noise is added.
@@ -174,8 +180,8 @@ It follows that:
 
 - Grey levels of two results are not on the same scale. The same specimen in a
   weak and a strong contrast setting can look equally contrasty.
-- Values are not electron counts and cannot be compared quantitatively with a
-  camera.
+- Values of the standard picture are not electron counts. The raw **Counts** are, for an
+  ideal detector. A real camera also blurs and amplifies.
 - Within one linear diffraction pattern, the values of spots are proportional to
   their intensities. Read them below the image. Do not judge them by eye while
   **Compress brightness** is on.
@@ -190,21 +196,15 @@ It follows that:
   are not square when the box is not. Scale bars use the measured pixel sizes.
 - **Quality** sets that number. It is not a statement of accuracy. To test
   convergence, repeat a run with a finer grid and compare.
-- Fixed settings: Lobato scattering factors, infinite projection, slices of 1 Å,
-  isolated neutral atoms, calculation on the processor (CPU).
+- Defaults: Lobato scattering factors, infinite projection, slices of 1 Å, isolated
+  neutral atoms, calculation on the processor (CPU). All but the neutral atoms can be
+  changed under **Calculation details**. [Numerics](NUMERICS.md) shows their effect.
 
 ## What is not modelled
 
-- Thermal vibration (frozen phonons, Debye–Waller factors), and so thermal
-  diffuse scattering. High-angle spots come out too strong.
-- Inelastic scattering: plasmon and core losses, and the background they cause.
-- Bonding and charge transfer. Atoms are neutral and independent.
-- Beam damage and specimen drift. Dose affects noise only.
-- The detector: no modulation transfer function (MTF), no gain or readout noise.
-- The objective aperture. No angular cut-off is applied to the image.
-- Convergent beams, and with them CBED, STEM and 4D-STEM. Diffraction uses a
-  parallel beam.
-- Amorphous support films and contamination, unless you add their atoms yourself.
+Inelastic scattering, bonding, the detector's blur and gain, beam damage and drift. Atoms are at
+rest unless you switch vibration on. [Limitations](LIMITATIONS.md) has the full list and what each
+point does to a comparison.
 
 A simulation that resembles your image supports a model. It does not prove it:
 other structures, thicknesses and focus values can look the same.

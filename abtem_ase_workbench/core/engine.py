@@ -64,6 +64,23 @@ def oriented_atoms(request):
     return backend.apply_view_rotation(request.specimen.to_atoms(), request.view_axes)
 
 
+def probe_room(request):
+    """Smallest box side for a probe. PRISM with interpolation f sees only 1/f of the box."""
+    factor = request.scan.prism_interpolation if request.mode in ("stem", "4dstem") else 0
+    return request.probe.minimum_box_angstrom * max(1, factor)
+
+
+def placement_loss(voltage_kv, pixel_angstrom, angle_mrad):
+    """Largest fraction of one atom's scattering to ``angle_mrad`` that its place on the grid can cost.
+
+    abTEM's infinite projection shares an atom between its nearest grid points. Half a pixel off
+    the grid, that multiplies the scattered wave by cos(pi k pixel / 2) squared or less in each
+    direction, so equal atoms look unequal at high angles unless the pixels are fine.
+    """
+    frequency = angle_mrad * 1e-3 / electron_wavelength(voltage_kv)
+    return 1 - math.cos(min(math.pi * frequency * pixel_angstrom, math.pi / 2)) ** 2
+
+
 def build_native(request):
     """Native abTEM objects for a request, for scripts that go beyond the window."""
     backend._load_abtem()
@@ -72,7 +89,7 @@ def build_native(request):
     atoms = oriented_atoms(request)
     potential, preparation = backend._prepare_potential(
         atoms, request.numerics.grid_points, options,
-        minimum_extent=request.probe.minimum_box_angstrom if probe_mode else None)
+        minimum_extent=probe_room(request) if probe_mode else None)
     energy = request.microscope.voltage_kv * 1e3
     if not probe_mode:
         return NativeRun(atoms, potential, backend._plane_wave(energy, 0.05, options), {}, preparation)
@@ -148,6 +165,21 @@ def _scan_potential(native, request):
     return native.potential.build().compute()
 
 
+def specimen_middle(native):
+    """Middle of the specimen's outline as seen on screen, in box coordinates (right, up).
+
+    A crystal's box can hold many copies of the specimen. They are all equivalent; the
+    copy nearest to the middle of the box is used.
+    """
+    seen = native.atoms.positions[:, :2]
+    middle = (seen.min(axis=0) + seen.max(axis=0)) / 2
+    if native.preparation["potential_periodic"]:
+        box = np.diag(np.asarray(native.preparation["prepared_cell_angstrom"]))[:2]
+        unit = np.array(native.preparation["unit_box_angstrom"][:2])
+        middle = middle + np.rint((box / 2 - middle) / unit) * unit
+    return middle
+
+
 def scan_region(request, native):
     """``(start, end)`` of the scan in the box, in Å, with x along screen right.
 
@@ -156,7 +188,7 @@ def scan_region(request, native):
     box = np.diag(np.asarray(native.preparation["prepared_cell_angstrom"]))[:2]
     region = request.scan.region_angstrom
     if region is not None:
-        centre, size = box / 2 + np.array(region[:2]), np.array(region[2:])
+        centre, size = specimen_middle(native) + np.array(region[:2]), np.array(region[2:])
         start, end = centre - size / 2, centre + size / 2
     elif native.preparation["potential_periodic"]:
         return np.zeros(2), np.array(native.preparation["unit_box_angstrom"][:2])
@@ -199,7 +231,7 @@ def _detectors(request, native):
         _check_angles(request, native, outer)
         if detector.kind == "annular":
             out.append(engine.AnnularDetector(inner=detector.inner_mrad, outer=outer))
-        else:  # four quadrants, the first one centred on screen right
+        else:  # four quadrants, the first one from screen right to screen up
             out.append(engine.SegmentedDetector(nbins_radial=1, nbins_azimuthal=4, inner=detector.inner_mrad,
                                                 outer=outer, rotation=0.0))
     return out
@@ -342,8 +374,7 @@ def run_4dstem(request, progress):
 def run_cbed(request, progress):
     native = build_native(request)
     _check_angles(request, native, request.probe.semiangle_mrad)
-    box = np.diag(np.asarray(native.preparation["prepared_cell_angstrom"]))[:2]
-    position = box / 2 + np.array(request.probe.position_angstrom, float)
+    position = specimen_middle(native) + np.array(request.probe.position_angstrom, float)
     limit = "cutoff" if request.diffraction.max_angle_mrad is None else float(request.diffraction.max_angle_mrad)
     total = None
     for offset, weight in _focus_samples(request):
@@ -397,7 +428,7 @@ def _probe_metadata(request, native, start, step):
     record.update(
         probe_semiangle_mrad=request.probe.semiangle_mrad, engine_probe_parameters={
             key: float(value) for key, value in native.ctf_parameters.items()},
-        defocus_reference="specimen_centre", largest_angle_mrad=largest_angle(request.microscope.voltage_kv, pixel),
+        defocus_reference="specimen_centre", specimen_middle_angstrom=specimen_middle(native).tolist(), largest_angle_mrad=largest_angle(request.microscope.voltage_kv, pixel),
         focus_offsets_and_weights=_focus_samples(request))
     if step is not None:
         record.update(actual_sampling_angstrom=[float(v) for v in step], scan_start_angstrom=[float(v) for v in start])

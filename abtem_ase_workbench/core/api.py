@@ -24,6 +24,7 @@ from .models import (Channel, MODES, PARAMETRIZATIONS, PROBE_MODES, MicroscopeSe
 from .specimen_tools import occupancy_problem
 
 MAX_GRID = 4096
+PENG_LIMIT = 3.5  # 1/Å; measured, see docs/NUMERICS.md
 MAX_RAW_BYTES = 1024 ** 3  # largest 4D data set that is kept with a result
 
 
@@ -153,6 +154,7 @@ def _check_new_settings(request, error, warn, report_errors):
     if request.mode not in MODES:
         error("script_result", "This result came from a script and cannot be repeated here.", "Run the script again.")
         return
+    from .engine import electron_wavelength
     n, thermal, probe, scan = request.numerics, request.thermal, request.probe, request.scan
     if not number(n.slice_thickness_angstrom, 0.1, 10):
         error("bad_slices", "Slice thickness must be between 0.1 and 10 Å.", "Use 1 Å unless you test convergence.")
@@ -160,6 +162,9 @@ def _check_new_settings(request, error, warn, report_errors):
         warn("Slices above 2 Å are thicker than most atomic layers and make the result less accurate.")
     if n.parametrization not in PARAMETRIZATIONS or n.projection not in ("infinite", "finite"):
         error("bad_potential", "Unknown potential model.", "Choose one from the list.")
+    if n.projection == "finite" and number(n.slice_thickness_angstrom, 0.26, 10):
+        warn("Atoms cut by slices need thin slices, or the result depends on where the cuts fall. "
+             "Use slices of 0.25 Å or less.")
     if n.device not in ("cpu", "gpu"):
         error("bad_device", "The calculation device must be the processor or a graphics card.")
     elif n.device == "gpu" and not gpu_available():
@@ -214,6 +219,8 @@ def _check_new_settings(request, error, warn, report_errors):
                  "step or PRISM is faster.")
     if scan.dose_per_angstrom2 is not None and not number(scan.dose_per_angstrom2, 1e-6, 1e15):
         error("bad_dose", "Electron dose must be greater than zero.", "Leave it empty for no noise.")
+    if scan.dose_per_angstrom2 is not None and (request.mode == "4dstem" or any(d.kind == "quadrant" for d in scan.detectors)):
+        warn("Counting noise is added to ring detectors only, not to quadrants or 4D-STEM patterns.")
     if scan.prism_interpolation not in range(0, 9):
         error("bad_prism", "PRISM interpolation must be between 0 and 8.")
     elif scan.prism_interpolation and not backend.prism_is_reliable():
@@ -232,6 +239,36 @@ def _check_new_settings(request, error, warn, report_errors):
             outer = math.inf if d.outer_mrad is None else d.outer_mrad
             if d.kind not in ("annular", "quadrant") or not number(d.inner_mrad, 0, 2000) or not d.inner_mrad < outer:
                 error("bad_detectors", f"Detector “{d.name}”: the outer angle must be larger than the inner one.")
+        if not report_errors() and n.parametrization == "peng":
+            limit = PENG_LIMIT * electron_wavelength(request.microscope.voltage_kv) * 1e3
+            if any(d.outer_mrad is None or d.outer_mrad > limit for d in scan.detectors):
+                warn(f"Above about {limit:.0f} mrad the Peng atom model differs from the other two by up to 30 % in "
+                     "signal. Use Lobato or Kirkland for this detector.")
+        if not report_errors() and n.projection == "infinite":
+            _warn_about_placement(request, warn)
+
+
+def probe_pixel_angstrom(request):
+    """Largest pixel of the box that a probe calculation will use, before tilting."""
+    from .engine import probe_room
+    sides = box_extent(request.specimen)[:2]
+    if request.specimen.boundary_kind != "finite":
+        sides = np.ceil(probe_room(request) / sides - 1e-9) * sides
+    return float(np.max(sides)) / request.numerics.grid_points
+
+
+def _warn_about_placement(request, warn):
+    from .engine import placement_loss
+    pixel, voltage = probe_pixel_angstrom(request), request.microscope.voltage_kv
+    detector = max((d for d in request.scan.detectors if d.kind == "annular"), key=lambda d: d.inner_mrad, default=None)
+    if detector is None:
+        return
+    loss = placement_loss(voltage, pixel, detector.inner_mrad)
+    if loss > 0.1:
+        needed = next((g for g in range(256, MAX_GRID + 1, 128) if placement_loss(
+            voltage, pixel * request.numerics.grid_points / g, detector.inner_mrad) <= 0.1), MAX_GRID)
+        warn(f"In “{detector.name}”, equal atoms can differ by {100 * loss:.0f} % or more, because atoms fall between "
+             f"grid points. About {needed} grid points bring this below 10 %.")
 
 
 def _scan_positions(request):

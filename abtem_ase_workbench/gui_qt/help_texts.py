@@ -77,14 +77,16 @@ HELP = {
     "scan_step": ("Scan step", "Distance between probe positions, in Å. Automatic uses the largest step that "
                   "keeps all the detail this probe can show."),
     "scan_area": ("Scan area", "Automatic covers one repeat of a crystal, or a particle with a small margin. A "
-                  "chosen area is measured from the middle of the calculation box."),
+                  "chosen area is measured from the middle of the specimen as you see it. To place it on an atom, select the "
+                  "atom and press Centre on selected atoms."),
     "scan_dose": ("Electron dose", "Electrons per square ångström over the whole scan. Counting noise is added for "
                   "each detector, and the result without noise is kept too."),
     "pattern_angle": ("Largest pattern angle", "Outer limit of each stored pattern, in mrad. Automatic is twice "
                       "the probe semi-angle. Larger patterns need much more memory."),
     "source_size": ("Source size", "Full width at half maximum of the electron source, as seen on the specimen, in Å. "
                     "It blurs the finished scan."),
-    "probe_position": ("Probe position", "Where the probe stands, in Å from the middle of the calculation box. The "
+    "probe_position": ("Probe position", "Where the probe stands, in Å from the middle of the specimen as you see it. "
+                       "To place it on an atom, select the atom and press Centre on selected atoms. The "
                        "pattern changes with it when the disks overlap."),
     "probe_box": ("Smallest box for the probe", "A crystal is repeated until its box is at least this wide, in Å. "
                   "In a box that is too small, the probe overlaps its own copies."),
@@ -103,10 +105,10 @@ HELP = {
     # -- calculation -------------------------------------------------------
     "slices": ("Slice thickness", "The specimen is divided into slices along the beam. Thinner slices are more "
                "accurate and slower. 1 Å suits most work."),
-    "atom_model": ("Atom model", "Published tables of how strongly each element scatters. They agree closely, "
-                   "so a large change between them points to a problem."),
+    "atom_model": ("Atom model", "Published tables of how strongly each element scatters. They agree "
+                   "closely at small angles. Lobato and Kirkland also agree at large ones; Peng does not."),
     "projection": ("Atom slicing", "The fast method puts each atom wholly into its slice. The slow one spreads it over "
-                   "the slices it reaches. The difference matters mainly for thin slices."),
+                   "the slices it reaches, and needs slices of 0.25 Å or less."),
     "focus_steps": ("Focus steps", "Number of focus values averaged to include the focus spread. Automatic uses a "
                     "damping envelope for TEM images, and ignores focus spread for scans and CBED."),
     "device": ("Calculate on", "A graphics card needs an NVIDIA GPU and the package CuPy. The Windows installer "

@@ -145,6 +145,22 @@ def test_aberration_dialog_converts_units_and_keeps_digits(qtbot):
     assert dialog.aberrations == {"C23": 1234.56789, "phi23": 12.0, "C34": 25000.0, "phi34": -30.0}
 
 
+def test_centring_on_a_selected_atom(window):  # noqa: F811
+    panel, atoms = window.panel, window.view.snapshot()
+    seen = (atoms.arrays["positions"] @ window.view.view_axes())[:, :2]
+    expected = seen[1] - (seen.min(axis=0) + seen.max(axis=0)) / 2
+    panel.mode.setCurrentIndex(panel.mode.findData("cbed"))
+    panel.centre_button.click()
+    assert panel.probe.position_angstrom == (0.0, 0.0) and "Select" in window.status.text()
+    window.view.model.selection = [1]
+    panel.centre_button.click()
+    assert panel.probe.position_angstrom == pytest.approx(tuple(expected), abs=1e-12)
+    panel.mode.setCurrentIndex(panel.mode.findData("stem"))
+    panel.centre_button.click()
+    assert panel.scan.region_angstrom[:2] == pytest.approx(tuple(expected), abs=1e-12)
+    assert panel.area.currentData() and not panel.area_fields[0].isHidden()
+
+
 # ------------------------------------------------------------------ results
 def several(mode="stem", unit="Å"):
     rows, columns = 12, 18

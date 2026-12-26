@@ -16,6 +16,7 @@ a short explanation, or click it, or press F1 in the field.
 - [Run a defocus series](#run-a-defocus-series)
 - [Compare with your own image](#compare-with-your-own-image)
 - [Save and export](#save-and-export)
+- [Scripts and the ASE window](#scripts-and-the-ase-window)
 - [When something goes wrong](#when-something-goes-wrong)
 - [Keyboard](#keyboard)
 
@@ -59,7 +60,9 @@ each result, and includes vacuum.
 ### Edit atoms
 
 Choose **Select** above the viewer, then click atoms or drag a rectangle. The
-**Edit** menu can add, move, change and delete atoms. Everything can be undone with
+**Edit** menu can add, move, rotate, fix, change and delete atoms. With one to four atoms selected,
+the status line shows position, distance, angle or dihedral. A file with several frames gets a
+slider and a play button. Everything can be undone with
 Ctrl+Z.
 
 ## Turn it to the angle you want
@@ -98,20 +101,54 @@ view. The piece has edges, so leave room around the part that interests you.
 2. Set the voltage in kV.
 3. Set the defocus in nm. **Positive is underfocus.** It is
    measured from the middle of the specimen.
-4. Choose the simulation type: **TEM image**, **Diffraction** or **Both**.
+4. Choose the simulation type:
+
+   | Type | Shows |
+   | --- | --- |
+   | TEM image | The specimen in a wide beam |
+   | Diffraction | How a parallel beam is scattered |
+   | STEM image | A focused probe scans the specimen. One picture for each detector |
+   | Convergent-beam diffraction (CBED) | The pattern of one still probe |
+   | 4D-STEM | A pattern for every scan position |
+   | Exit wave | Phase and amplitude just behind the specimen, before any lens |
+
 5. Choose the quality. **Standard** suits most specimens of a few nanometres. The
    line below shows the pixel size this gives. For lattice detail, aim for about
    0.1 Å or less for each pixel.
 
 **Advanced settings** holds aberrations, focus spread, beam angular spread, electron
-dose, noise seed and diffraction options. Changes to a preset are listed under it.
+dose, noise seed, diffraction options, the scan, vibration and thickness series.
+**Calculation details** holds slices, atom model, beam tilt and the like; the usual values
+suit most work. Only settings that the chosen type uses are shown. Changes to a preset are listed under it.
 **Save…** keeps your values as your own microscope.
+
+### Scans
+
+![The window after a STEM scan of gallium arsenide along [110]. On the left the detectors and scan settings, on the right the HAADF picture with pairs of bright columns and the list of pictures above it.](images/stem_window.png)
+
+1. Choose **STEM image** and set the **Probe semi-angle**.
+2. **Detectors → Edit…** lists the rings. Enter your microscope's angles.
+3. The scan covers one repeat of a crystal, or the whole particle. For one feature, select its
+   atoms with the **Select** tool and press **Centre on selected atoms** under
+   **Advanced settings**, then set width and height.
+4. A scan calculates one pattern for every position, so it takes minutes rather than seconds.
+   The progress is shown in per cent. A smaller area, a larger step or **PRISM** is faster.
+
+For CBED, the same button places the still probe.
+
+### Vibration and thickness
+
+**Vibrating copies** averages over randomly displaced atoms. Set it to 8 for a look, 30 or more for numbers, and give the
+amplitude in Å: one number, or one for each element, such as `Si 0.076, O 0.1`.
+
+**Thickness series step** keeps the result every so many Å on the way through the specimen. Choose
+the thickness above the picture afterwards.
 
 ## Simulate
 
 Press **Simulate** or Ctrl+Enter. The first run takes longer because the engine has
-to start. The time elapsed is shown at the bottom. There is no percentage, because
-the engine does not report one.
+to start. The time elapsed is shown at the bottom, and for scans the
+progress in per cent.
 
 You can keep working during a run. A run uses the specimen and settings from the
 moment you pressed the button. **Cancel** stops it and keeps finished results.
@@ -126,6 +163,10 @@ and colours change the display only.
 
 Values run from 0 (darkest) to 1 (brightest) in each image. They are not electron
 counts, and the grey levels of two results are not on a common scale.
+
+**Show**, above the picture, switches between the pictures of one run: detectors, thicknesses,
+phase and amplitude, or the unscaled numbers behind a TEM image. The value under the pointer then
+has its real unit.
 
 **Previous settings** means that the specimen, orientation or a setting has changed
 since this result. Simulate again to update it. **Use these settings** does the
@@ -162,7 +203,7 @@ the {111} planes. Next come d = 1.92 Å {220}, then 1.36 Å {400} and 1.64 Å {3
 1. Set everything up as for a single image.
 2. Choose **Simulate → Parameter sweep…**.
 3. Tick **Defocus** and enter the first value, the last value and how many. You can
-   also vary voltage, focus spread and angular spread. Every combination is
+   also vary voltage, focus spread, angular spread, probe angle, grid and slices. Every combination is
    simulated, up to 500 runs.
 4. To save all images with an index table (CSV), choose an empty folder.
 5. Press **Run sweep**.
@@ -201,11 +242,20 @@ workbench.
 | --- | --- |
 | Figure (PNG) | Slides and papers. Contrast, colours and scale bar as displayed |
 | Result image and settings (PNG + JSON) | Keeping the unaltered image with its full record |
+| Numbers for analysis (NPZ + 32-bit TIFF) | Unscaled values with units, for Python, ImageJ or DigitalMicrograph |
 | Oriented specimen (extended XYZ) | Using the turned atoms in another program. The beam runs along z |
 | Replay folder | Repeating the run with a Python script |
 
 In a paper, state the workbench, abTEM and ASE versions. They are in the JSON record
 and under **Details**. The [README](../README.md#cite) lists what to cite.
+
+## Scripts and the ASE window
+
+**Tools → Run a Python script…** runs your own file with all of ASE and abTEM. See
+[Scripts](SCRIPTING.md). Run only scripts that you trust.
+
+**Tools → Open specimen in the ASE window…** opens a copy of the specimen, at the same angle, in
+ASE's own window with the original plugin. To bring changes back, save there and open the file here.
 
 ## When something goes wrong
 
@@ -220,6 +270,8 @@ Your specimen and settings are kept after any of these messages.
 | The specimen has no usable calculation box. | The file has no cell, or a side of zero length | **Fit box for any tilt** for a particle. Set the cell for a crystal |
 | Specimens repeating along one direction only are not supported. | For example, an endless nanotube | Switch repeating off under **Cell and boundaries…**, then fit the box |
 | The simulation engine would have altered this specimen, so the run was stopped. | A safety check found a difference between your specimen and the one the engine would use | Choose a zone axis or cut a finite specimen. Please report it |
+| A detector reaches … mrad, but this calculation only holds angles up to … | The grid is too coarse for the detector | Press **Use … grid points**, or lower the outer angle |
+| This would produce more than 1 GB of raw data. | Too many patterns, or too large ones | A smaller area, a larger step or a smaller pattern angle. Or a [script](SCRIPTING.md) |
 | There was not enough memory for this calculation. | The grid or the specimen is too large | Choose a lower quality or a smaller specimen |
 | The simulation engine stopped unexpectedly. | The engine process ended. Too little memory is the usual cause | Choose a lower quality, then try again |
 | The simulation engine could not start. | abTEM is missing or damaged | Reinstall |

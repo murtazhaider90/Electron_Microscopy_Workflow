@@ -279,6 +279,18 @@ def _exact_supercell(work, matrix):
     return out
 
 
+def _planes_nearest(potential, step):
+    """Slice boundaries nearest to every multiple of ``step``, and the exit face.
+
+    abTEM counts whole slices and may make them thinner than requested, so a fixed
+    number of slices would give a shorter step. -1 is the entrance face.
+    """
+    depths = np.cumsum(potential.slice_thickness)
+    wanted = np.arange(1, int(np.ceil(depths[-1] / step - 1e-6))) * step
+    planes = {int(np.argmin(np.abs(depths - depth))) for depth in wanted}
+    return (-1, *sorted(planes | {len(depths) - 1}))
+
+
 def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent=None):
     """Exact box for abTEM: lattice repeats only, never an affine deformation.
 
@@ -344,7 +356,7 @@ def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent
     if options.device:
         kwargs["device"] = options.device
     if options.thickness_step:
-        kwargs["exit_planes"] = max(1, round(options.thickness_step / options.slice_thickness))
+        kwargs["exit_planes"] = _planes_nearest(abtem.Potential(atoms=candidate.copy(), **kwargs), options.thickness_step)
     potential = abtem.Potential(atoms=candidate.copy(), **kwargs)
     prepared = potential.get_transformed_atoms().copy()
     # Once given a positive diagonal cell, abTEM must have no reason to
