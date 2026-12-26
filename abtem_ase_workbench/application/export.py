@@ -6,6 +6,7 @@ import ase.io
 import numpy as np
 
 from ..backend import apply_view_rotation, save_gray_png
+from ..core.errors import WorkbenchError
 
 REPLAY_SCRIPT = '''"""Repeat this simulation. Needs: pip install ase abtem, and abtem_ase_workbench."""
 from pathlib import Path
@@ -24,6 +25,41 @@ def result_record(result):
     """Authoritative JSON record: the captured request plus engine metadata."""
     return {"request": result.request.to_dict(), "engine_metadata": result.metadata,
             "started_utc": result.started, "elapsed_seconds": result.elapsed_seconds}
+
+
+def _file_word(text):
+    return "".join(c if c.isalnum() or c in "-." else "_" for c in text).strip("_") or "channel"
+
+
+def save_raw(result, path):
+    """Write unscaled numbers with units for analysis elsewhere.
+
+    ``NAME.npz`` holds every channel and raw array, plus ``record``, a JSON text
+    with units, calibration and all settings. Each channel is also written as a
+    32-bit TIFF, ``NAME-CHANNEL.tif``, which ImageJ and DigitalMicrograph open.
+    Row 0 is the top of the picture. Returns the written paths.
+    """
+    from PIL import Image
+    if not result.channels:
+        raise WorkbenchError("no_raw_data", "This result was made by version 2.0, which kept no raw data.",
+                             "Run it again to get the numbers.")
+    path = Path(path).with_suffix(".npz")
+    record = result_record(result)
+    record["channels"] = [{"key": f"channel_{i}", "name": c.name, "quantity": c.quantity, "unit": c.unit,
+                           "pixel_size": list(c.spacing)} for i, c in enumerate(result.channels)]
+    record["arrays"] = {name: {"shape": list(a.shape), "axes": result.metadata.get("data_axes")}
+                        for name, a in result.arrays.items()}
+    contents = {f"channel_{i}": c.array for i, c in enumerate(result.channels)}
+    np.savez_compressed(path, record=json.dumps(record, allow_nan=False), **contents, **result.arrays)
+    written = [path]
+    for channel in result.channels:
+        target = path.with_name(f"{path.stem}-{_file_word(channel.name)}.tif")
+        # TIFF resolution is pixels per centimetre; ImageJ reads the unit from the description.
+        note = f"ImageJ=1.53\nunit={'1/Angstrom' if channel.unit == '1/Å' else 'Angstrom'}\n"
+        Image.fromarray(np.asarray(channel.array, np.float32)).save(
+            target, description=note, x_resolution=1 / channel.spacing[0], y_resolution=1 / channel.spacing[1])
+        written.append(target)
+    return written
 
 
 def save_result(result, path):

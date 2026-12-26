@@ -28,6 +28,7 @@ import inspect
 import datetime
 import importlib
 import importlib.util
+from dataclasses import asdict, dataclass, field
 try:
     from importlib import metadata as _importlib_metadata
 except Exception:  # pragma: no cover
@@ -160,12 +161,130 @@ def _check_finite_box(work):
         raise ValueError("Oriented finite specimen exceeds its calculation box. Expand the vacuum box before simulation.")
 
 
-def _prepare_potential(work, resolution):
-    """Use abTEM/ASE lattice cuts, but never permit affine deformation.
+@dataclass(frozen=True)
+class EngineOptions:
+    """Engine settings beyond the original interface. The defaults reproduce it.
 
-    Exact here means Cartesian equality within 1e-8 Å numerical tolerance.
-    A bounded abTEM commensurate-cell search may conservatively reject a case
-    that would need a larger supercell. No approximate orientation is accepted.
+    ``beam_tilt``, ``aperture`` are in mrad and lengths in Å, as in abTEM.
+    ``phonon_sigmas`` is the root mean square displacement along *one* axis in Å,
+    one number or ``{element: number}``. ``aberrations`` uses abTEM's polar names
+    (``C12``, ``phi12``, ...) with angles in radians.
+    """
+    slice_thickness: float = 1.0
+    parametrization: str = "lobato"
+    projection: str = "infinite"
+    phonon_configurations: int = 0
+    phonon_sigmas: object = None
+    phonon_seed: int = 0
+    thickness_step: float | None = None
+    device: str | None = None
+    beam_tilt: tuple = (0.0, 0.0)
+    aperture: float | None = None
+    focal_samples: int = 0
+    aberrations: dict = field(default_factory=dict)
+
+
+DEFAULT_OPTIONS = EngineOptions()
+
+
+def prism_is_reliable():
+    """abTEM 1.0.10 returns wrong PRISM intensities with any aberration or defocus:
+    more electrons than there are in the beam. Checked against its own multislice."""
+    try:
+        return tuple(int(part) for part in str(ABTEM_VERSION).split(".")[:2]) >= (1, 1)
+    except ValueError:
+        return True  # a development version
+
+
+def _options_record(options):
+    record = asdict(options)
+    record["beam_tilt"] = [float(angle) for angle in options.beam_tilt]
+    return record
+
+
+def _count_sliced_atoms(potential, kwargs):
+    """Atoms that abTEM puts into slices, each counted once."""
+    if kwargs["projection"] != "infinite":  # there an atom belongs to every slice it reaches
+        potential = abtem.Potential(atoms=potential.get_transformed_atoms(), **{**kwargs, "projection": "infinite"})
+    slices = potential.get_sliced_atoms()
+    return sum(len(slices.get_atoms_in_slices(index)) for index in range(len(potential)))
+
+
+def _add_vibration(potential_kwargs, atoms, options):
+    """Potential of randomly displaced copies of ``atoms`` (frozen phonons)."""
+    sigmas = options.phonon_sigmas
+    if isinstance(sigmas, dict):
+        missing = sorted(set(atoms.get_chemical_symbols()) - set(sigmas))
+        if missing:
+            raise ValueError(f"No vibration amplitude is given for {', '.join(missing)}.")
+        sigmas = {symbol: float(sigmas[symbol]) for symbol in sorted(set(atoms.get_chemical_symbols()))}
+    phonons = abtem.FrozenPhonons(atoms, num_configs=int(options.phonon_configurations), sigmas=sigmas,
+                                  seed=int(options.phonon_seed))
+    for number, displaced in enumerate(phonons.to_atoms_ensemble().trajectory):
+        used = _count_sliced_atoms(abtem.Potential(atoms=displaced, **potential_kwargs), potential_kwargs)
+        if used != len(atoms):
+            raise ValueError(f"Vibration moved atoms out of the box in copy {number + 1}: {used} of {len(atoms)} "
+                             "remain. Add vacuum; simulation blocked.")
+    return abtem.Potential(atoms=phonons, **potential_kwargs)
+
+
+MAX_LATTICE_INDEX = 100       # largest repeat of a lattice vector along a box axis
+MAX_PREPARED_ATOMS = 500_000  # larger boxes are refused instead of exhausting memory
+
+
+def rectangular_supercell(cell, pbc):
+    """Integer matrix ``P`` with ``P @ cell`` exactly rectangular along x, y and z.
+
+    Returns ``None`` if there is none with indices up to ``MAX_LATTICE_INDEX``.
+    A box axis e needs a lattice vector n @ cell parallel to it, so n must be
+    proportional to ``e @ inverse(cell)``. The smallest integer multiple is found by
+    trying denominators, and accepted only if the vector is parallel to 1e-8 Å.
+    """
+    cell = np.asarray(cell, float)
+    out = np.eye(3, dtype=int)
+    inverse = np.linalg.inv(cell)
+    for axis in range(3):
+        if not pbc[axis]:
+            continue  # the vacuum vector is used once, as it is
+        ratio = inverse[axis] / inverse[axis][np.argmax(np.abs(inverse[axis]))]
+        for scale in range(1, MAX_LATTICE_INDEX + 1):
+            vector = np.rint(ratio * scale).astype(int)
+            along = vector @ cell
+            if abs(along[axis]) > 1e-6 and np.all(np.abs(np.delete(along, axis)) <= 1e-8):
+                out[axis] = vector if along[axis] > 0 else -vector
+                break
+        else:
+            return None
+    return out
+
+
+def _exact_supercell(work, matrix):
+    """The atoms of ``matrix @ cell``, made only by adding lattice vectors.
+
+    abTEM 1.1.0 moves atoms that lie within 0.01 Å of a face onto it when it makes
+    such a cell, which changes distances. ASE's own supercell does not.
+    """
+    from ase.build import make_supercell
+    source = work.copy()
+    source.set_constraint()
+    if np.linalg.det(matrix) * np.linalg.det(source.cell.array) < 0:
+        raise ValueError("The supercell must be right-handed; simulation blocked.")
+    if np.linalg.det(matrix) < 0:  # left-handed input cell: describe the same lattice with c reversed
+        source.set_cell(source.cell.array * [[1], [1], [-1]], scale_atoms=False)
+        matrix = matrix * [1, 1, -1]
+    out = make_supercell(source, matrix, wrap=True)
+    shift = (out.positions - np.tile(work.positions, (len(out) // len(work), 1))) @ np.linalg.inv(work.cell.array)
+    if not np.allclose(shift, np.rint(shift), atol=1e-6, rtol=0):
+        raise ValueError("The supercell moved atoms off their lattice positions; simulation blocked.")
+    return out
+
+
+def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent=None):
+    """Exact box for abTEM: lattice repeats only, never an affine deformation.
+
+    Exact here means Cartesian equality within 1e-8 Å numerical tolerance. The
+    search is bounded, so an orientation that needs a very long repeat is refused
+    although it is commensurate. No approximate orientation is accepted.
     """
     work = work.copy()
     cell = np.asarray(work.cell).copy()
@@ -186,45 +305,57 @@ def _prepare_potential(work, resolution):
             # A sheet thicker than its vacuum vector would wrap onto itself.
             if len(work) and np.ptp(work.positions[:, 2]) > cell[2, 2] + 1e-9:
                 raise ValueError("Periodic slab is thicker than its vacuum cell vector. Add vacuum along z before simulation.")
-        # allow_transform=False leaves the integer ASE cut unstrained. Test
-        # the resulting CELL, not abTEM's optional affine/Euler readout.
-        candidate = abtem.orthogonalize_cell(work.copy(), allow_transform=False,
-                                             return_transform_matrix=True)
-        if isinstance(candidate, tuple):
-            candidate = candidate[0]
+        matrix = rectangular_supercell(cell, pbc)
+        if matrix is None:
+            raise ValueError("Periodic orientation is not exactly representable by an axis-aligned commensurate cell within the bounded search. Simulation blocked to prevent affine strain; choose an exactly commensurate orientation or an explicitly finite specimen.")
+        needed = round(abs(np.linalg.det(matrix))) * len(work)
+        if needed > MAX_PREPARED_ATOMS:
+            raise ValueError(f"This orientation repeats exactly only in a cell of {needed:,} atoms, beyond the bounded search; simulation blocked.")
+        candidate = _exact_supercell(work, matrix)
         diagonal = np.diag(np.diag(candidate.cell.array))
         if not np.allclose(candidate.cell.array, diagonal, atol=1e-8, rtol=0) or np.any(np.diag(diagonal) <= 0):
-            raise ValueError("Periodic orientation is not exactly representable by an axis-aligned commensurate abTEM cell within its bounded search. Simulation blocked to prevent affine strain; choose an exactly commensurate orientation or an explicitly finite specimen.")
+            raise ValueError("The prepared cell is not rectangular; simulation blocked.")
         lattice = candidate.cell.array @ np.linalg.inv(cell)
         integer_lattice = np.rint(lattice)
         if not np.allclose(integer_lattice @ cell, candidate.cell.array, atol=1e-8, rtol=0):
-            raise ValueError("abTEM cell cut is not an exact integer supercell of the oriented lattice; simulation blocked.")
+            raise ValueError("The cell cut is not an exact integer supercell of the oriented lattice; simulation blocked.")
         if not np.all(pbc) and (not np.array_equal(integer_lattice[2], [0, 0, 1]) or np.any(integer_lattice[:2, 2])):
             raise ValueError("abTEM preparation would replicate the nonperiodic vacuum direction; simulation blocked.")
-        if len(candidate) != round(abs(np.linalg.det(integer_lattice))) * len(work):
-            raise ValueError("abTEM commensurate cut changed the expected atom count; simulation blocked.")
+        if len(candidate) != needed:
+            raise ValueError("The commensurate cut changed the expected atom count; simulation blocked.")
         # Only round numerical zero terms; never scale positions.
         candidate.set_cell(diagonal, scale_atoms=False)
         candidate.set_pbc(pbc)
-        method = "abtem_unstrained_commensurate_cut"
+        method = "exact_integer_supercell"
 
     # Rotation leaves coordinates such as -1e-17 Å. abTEM 1.0.10 wraps those to
     # exactly the far edge, which belongs to no slice, and silently omits the atom.
     candidate.positions[np.abs(candidate.positions) < 1e-9] = 0.0
 
-    potential = abtem.Potential(atoms=candidate.copy(), gpts=resolution,
-                                periodic=not finite, parametrization="lobato",
-                                projection="infinite", slice_thickness=1,
-                                plane="xy", origin=(0.0, 0.0, 0.0))
+    # A focused probe needs room. Whole repeats of the box leave the crystal the same.
+    repeats, unit_cell, unit_atoms = (1, 1), candidate.cell.array.copy(), len(candidate)
+    if minimum_extent and not finite:
+        repeats = tuple(int(np.ceil(minimum_extent / side - 1e-9)) or 1 for side in np.diag(unit_cell)[:2])
+        if repeats != (1, 1):
+            candidate = candidate.repeat((*repeats, 1))
+    kwargs = dict(gpts=resolution, periodic=not finite, parametrization=options.parametrization,
+                  projection=options.projection, slice_thickness=options.slice_thickness,
+                  plane="xy", origin=(0.0, 0.0, 0.0))
+    if options.device:
+        kwargs["device"] = options.device
+    if options.thickness_step:
+        kwargs["exit_planes"] = max(1, round(options.thickness_step / options.slice_thickness))
+    potential = abtem.Potential(atoms=candidate.copy(), **kwargs)
     prepared = potential.get_transformed_atoms().copy()
     # Once given a positive diagonal cell, abTEM must have no reason to
     # transform it. Guard this engine boundary, including future API changes.
     if not np.allclose(prepared.cell.array, candidate.cell.array, atol=1e-8, rtol=0) or not np.array_equal(prepared.numbers, candidate.numbers) or not np.allclose(prepared.positions, candidate.positions, atol=1e-8, rtol=0) or not np.array_equal(prepared.pbc, pbc):
         raise ValueError("abTEM preparation changed the validated specimen geometry; simulation blocked.")
-    slices = potential.get_sliced_atoms()
-    used = sum(len(slices.get_atoms_in_slices(index)) for index in range(len(potential)))
+    used = _count_sliced_atoms(potential, kwargs)
     if used != len(prepared):
         raise ValueError(f"abTEM preparation would use {used} of {len(prepared)} atoms; simulation blocked.")
+    if options.phonon_configurations:
+        potential = _add_vibration(kwargs, candidate.copy(), options)
     changed = len(prepared) != len(work) or not np.allclose(prepared.cell.array, cell, atol=1e-8, rtol=0)
     provenance = {
         "specimen_type": kind,
@@ -238,7 +369,10 @@ def _prepare_potential(work, resolution):
         "source_oriented_atom_count": len(work),
         "pbc": pbc.tolist(),
         "potential_periodic": bool(potential.periodic),
-        "engine_settings": {"parametrization": "lobato", "projection": "infinite",
+        "probe_box_repeats_xy": list(repeats),
+        "unit_box_angstrom": np.diag(unit_cell).tolist(),
+        "unit_box_atom_count": unit_atoms,
+        "engine_settings": {"parametrization": options.parametrization, "projection": options.projection,
                             "plane": "xy", "origin_angstrom": [0.0, 0.0, 0.0],
                             "device": str(potential.device)},
         "slice_thickness_angstrom": list(potential.slice_thickness),
@@ -248,8 +382,10 @@ def _prepare_potential(work, resolution):
         # relative to that plane. Recorded so it can be referred to the specimen.
         "specimen_centre_to_exit_face_angstrom": float(
             prepared.cell.array[2, 2] - (prepared.positions[:, 2].min() + prepared.positions[:, 2].max()) / 2),
+        "entrance_face_to_specimen_centre_angstrom": float(
+            (prepared.positions[:, 2].min() + prepared.positions[:, 2].max()) / 2),
         "geometry_tolerance_angstrom": 1e-8,
-        "commensurate_search_max_repetitions": 5 if not finite else None,
+        "commensurate_search_max_repetitions": MAX_LATTICE_INDEX if not finite else None,
     }
     return potential, provenance
 
@@ -497,6 +633,70 @@ def apply_xyz_rotation(atoms, x_deg, y_deg, z_deg, recenter=True,
     return work
 
 
+def _plane_wave(voltage, sampling, options):
+    kwargs = {"device": options.device} if options.device else {}
+    if any(options.beam_tilt):
+        kwargs["tilt"] = tuple(float(angle) for angle in options.beam_tilt)
+    return abtem.PlaneWave(energy=float(voltage), sampling=float(sampling), **kwargs)
+
+
+def _thickness_planes(potential, options):
+    """``[(index, thickness in Å), ...]`` of a thickness series, else ``[(None, None)]``.
+
+    The entrance face, which abTEM also returns, holds no specimen and is left out.
+    """
+    if not options.thickness_step:
+        return [(None, None)]
+    return [(index, float(depth)) for index, depth in enumerate(potential.exit_thicknesses) if depth > 0]
+
+
+def _centre_to_plane(potential, depth):
+    """Distance from the middle of the atoms above ``depth`` to that plane."""
+    heights = np.asarray(potential.frozen_phonons.atoms.positions[:, 2])
+    above = heights[heights <= depth]
+    return float(depth - (above.min() + above.max()) / 2) if len(above) else 0.0
+
+
+def _at_plane(measurement, index, options):
+    if index is None:
+        return measurement
+    return measurement[(slice(None), index)] if options.phonon_configurations else measurement[index]
+
+
+def focal_distribution(focal_spread, samples):
+    """Focus offsets [Å] and weights of the Gaussian that ``focal_spread`` describes.
+
+    ``focal_spread`` is the 1/e half-width, as in the envelope of the contrast
+    transfer function, so the standard deviation is ``focal_spread / sqrt(2)``.
+    """
+    sigma = float(focal_spread) / np.sqrt(2)
+    offsets = np.linspace(-3 * sigma, 3 * sigma, int(samples))
+    weights = np.exp(-offsets ** 2 / (2 * sigma ** 2)) if sigma > 0 else np.ones(len(offsets))
+    return offsets, weights / weights.sum()
+
+
+def _mean_over_ensemble(measurement):
+    """Average over vibrating copies: their images add as intensities."""
+    return measurement.reduce_ensemble() if len(measurement.ensemble_shape) else measurement
+
+
+def _image_intensity(exit_wave, energy, ctf_kwargs, focal_samples=0):
+    """Image intensity, computed. ``focal_samples`` > 1 averages images over focus
+    instead of damping the wave with an envelope (the quasi-coherent approximation)."""
+    if focal_samples and ctf_kwargs.get("focal_spread"):
+        ctf_kwargs = dict(ctf_kwargs)
+        offsets, weights = focal_distribution(ctf_kwargs.pop("focal_spread"), focal_samples)
+        total = None
+        for offset, weight in zip(offsets, weights):
+            shifted = {**ctf_kwargs, "defocus": ctf_kwargs.get("defocus", 0.0) + offset}
+            image = _image_intensity(exit_wave, energy, shifted)
+            total = image * weight if total is None else total + image * weight
+        return total
+    intensity = exit_wave.apply_ctf(abtem.CTF(energy=energy, **ctf_kwargs)).intensity()
+    intensity = _mean_over_ensemble(intensity)
+    return intensity.compute() if hasattr(intensity, "compute") else intensity
+
+
 def simulate_tem_from_atoms(
     atoms,
     output_file=None,
@@ -523,6 +723,8 @@ def simulate_tem_from_atoms(
     rng_seed=12345,
     extra_metadata=None,
     defocus_reference="exit_face",
+    options=DEFAULT_OPTIONS,
+    collect=None,
 ):
     """Run a normal-mode TEM simulation from an already-loaded ASE ``Atoms``.
 
@@ -536,6 +738,11 @@ def simulate_tem_from_atoms(
     ``"exit_face"`` of the calculation box (abTEM's own plane, the default for
     existing scripts) or the ``"specimen_centre"``, which does not change when
     vacuum is added around the specimen.
+
+    ``options`` (:class:`EngineOptions`) holds the settings added in version 2.1.
+    ``collect``, if given, is a dictionary that receives what the picture is made
+    from: ``intensity`` and ``counts`` as abTEM arrays (x first, nothing scaled), the
+    ``exit_wave`` measurement, and ``series`` with one entry per thickness.
 
     Returns ``(image_array, metadata)`` -- a normalized [0, 1] grayscale image
     and a JSON-serializable metadata dict. The input ``atoms`` is never mutated.
@@ -594,10 +801,8 @@ def simulate_tem_from_atoms(
         raise ValueError("Periodic specimen rotations must rotate the lattice with the atoms; use rotate_cell=True.")
 
     # 3) PlaneWave (sampling only -> avoids overspecified-grid warning).
-    wave = abtem.PlaneWave(energy=float(voltage), sampling=float(sampling))
-
-
-    potential, preparation = _prepare_potential(work, wave_resolution)
+    wave = _plane_wave(voltage, sampling, options)
+    potential, preparation = _prepare_potential(work, wave_resolution, options)
     orthogonalized = preparation["orthogonalization_occurred"]
     exit_wave = wave.multislice(potential)
 
@@ -631,16 +836,30 @@ def simulate_tem_from_atoms(
         ctf_kwargs["angular_spread"] = angular_spread_to_engine(
             ctf_kwargs["angular_spread"])
 
-    ctf = abtem.CTF(energy=float(voltage), **ctf_kwargs)
-    image_wave = exit_wave.apply_ctf(ctf)
+    ctf_kwargs.update(options.aberrations)
+    if options.aperture is not None:
+        ctf_kwargs["semiangle_cutoff"] = float(options.aperture)
 
     # 7) Intensity (compute the lazy measurement into real numpy).
-    intensity = image_wave.intensity()
-    if hasattr(intensity, "compute"):
-        intensity = intensity.compute()
-
-    # 8) Poisson noise from electron dose + pixel area.
-    noisy_arr = poisson_noise(intensity, dose, np.random.default_rng(rng_seed))
+    planes = _thickness_planes(potential, options)
+    if len(planes) > 1 or options.focal_samples:
+        exit_wave = exit_wave.compute()
+    rng = np.random.default_rng(rng_seed)
+    series = []
+    for index, thickness in planes:
+        plane_defocus = engine_defocus
+        if index is not None and defocus_reference == "specimen_centre":
+            plane_defocus = float(defocus) + _centre_to_plane(potential, thickness)
+        intensity = _image_intensity(_at_plane(exit_wave, index, options), float(voltage),
+                                     {**ctf_kwargs, "defocus": plane_defocus}, options.focal_samples)
+        # 8) Poisson noise from electron dose + pixel area.
+        noisy_arr = poisson_noise(intensity, dose, rng)
+        series.append({"thickness_angstrom": thickness, "engine_defocus_angstrom": plane_defocus,
+                       "intensity": np.asarray(intensity.array), "counts": noisy_arr})
+    engine_defocus = plane_defocus
+    if collect is not None:
+        collect.update(series=series, intensity=series[-1]["intensity"], counts=series[-1]["counts"],
+                       exit_wave=exit_wave, potential=potential)
     noise_applied = True  # zero dose intentionally yields zero electron counts
 
     # 9) Crop to image_size.
@@ -679,6 +898,7 @@ def simulate_tem_from_atoms(
         "source_cell_angstrom": atoms.cell.array.tolist(),
         "accelerating_voltage": float(voltage),
         "defocus": float(defocus),
+        "engine_options": _options_record(options),
         "defocus_reference": defocus_reference,
         "engine_defocus_angstrom": engine_defocus,
         "sampling": float(sampling),
@@ -752,6 +972,8 @@ def simulate_diffraction_from_atoms(
     block_direct=False,
     log_scale=True,
     extra_metadata=None,
+    options=DEFAULT_OPTIONS,
+    collect=None,
 ):
     """Compute a plane-wave (SAED-style) diffraction pattern from ASE ``Atoms``.
 
@@ -763,7 +985,9 @@ def simulate_diffraction_from_atoms(
 
     Returns ``(image_array, metadata)``. ``max_angle`` is in mrad (None -> the
     grid antialiasing cutoff). ``log_scale`` compresses the large dynamic range
-    for display.
+    for display. ``options`` and ``collect`` are as in
+    :func:`simulate_tem_from_atoms`; ``series`` then holds diffraction intensities
+    as fractions of the incident beam, always including the direct beam.
     """
     image_size = _positive_integer(image_size, "image_size")
     wave_resolution = _positive_integer(wave_resolution, "wave_resolution")
@@ -812,16 +1036,27 @@ def simulate_diffraction_from_atoms(
     if np.any(atoms.pbc) and rotation_applied and not resolved_rotate_cell:
         raise ValueError("Periodic specimen rotations must rotate the lattice with the atoms; use rotate_cell=True.")
 
-    wave = abtem.PlaneWave(energy=float(voltage), sampling=float(sampling))
-    potential, preparation = _prepare_potential(work, wave_resolution)
+    wave = _plane_wave(voltage, sampling, options)
+    potential, preparation = _prepare_potential(work, wave_resolution, options)
     orthogonalized = preparation["orthogonalization_occurred"]
     exit_wave = wave.multislice(potential)
 
     ma = 'cutoff' if max_angle is None else float(max_angle)  # abTEM: mrad
-    dp = exit_wave.diffraction_patterns(max_angle=ma,
-                                        block_direct=bool(block_direct))
+    planes = _thickness_planes(potential, options)
+    if len(planes) > 1:
+        exit_wave = exit_wave.compute()
+    final = _at_plane(exit_wave, planes[-1][0], options)
+    # Vibrating copies add as intensities; this produces thermal diffuse scattering.
+    dp = _mean_over_ensemble(final.diffraction_patterns(max_angle=ma, block_direct=bool(block_direct)))
     if hasattr(dp, "compute"):
         dp = dp.compute()
+    if collect is not None:
+        series = []
+        for index, thickness in planes:
+            full = _mean_over_ensemble(_at_plane(exit_wave, index, options).diffraction_patterns(
+                max_angle=ma, block_direct=False))
+            series.append({"thickness_angstrom": thickness, "intensity": np.asarray(full.compute().array)})
+        collect.update(series=series, exit_wave=exit_wave, potential=potential)
     arr = np.asarray(dp.array, dtype=float)
     if log_scale:
         arr = np.log1p(np.clip(arr, 0.0, None))
@@ -857,6 +1092,7 @@ def simulate_diffraction_from_atoms(
         "wave_resolution": int(wave_resolution),
         "image_size": int(image_size),
         "max_angle_mrad": (None if max_angle is None else float(max_angle)),
+        "engine_options": _options_record(options),
         "block_direct": bool(block_direct),
         "log_scale": bool(log_scale),
         "image_presentation": image_presentation,
