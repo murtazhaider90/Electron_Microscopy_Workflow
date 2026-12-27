@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import QSize, QStandardPaths
-from PySide6.QtWidgets import QCheckBox, QFileDialog, QHBoxLayout, QLineEdit, QVBoxLayout
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout
 
 from ..application import figures
 from ..application.experiment import free_stem
@@ -108,7 +108,7 @@ class ExportDialog(FormDialog):
 
     def __init__(self, result, canvas, parent=None):
         super().__init__("Export result", parent, "Export")
-        self.setMinimumWidth(64 * self.fontMetrics().averageCharWidth())
+        self.setMinimumWidth(84 * self.fontMetrics().averageCharWidth())
         self.result_data, self.canvas, self.saved = result, canvas, []
         notes = {
             "figure": "As displayed, with contrast, colours and scale bar.",
@@ -122,6 +122,10 @@ class ExportDialog(FormDialog):
         if is_log_scaled(result):
             notes["result"] = "The stored logarithmic values from 0 to 1, plus all settings."
         self.boxes = {}
+        items = QGridLayout()  # two columns, so that it fits a small laptop with large letters
+        items.setHorizontalSpacing(4 * GAP)
+        for column in range(2):
+            items.setColumnStretch(column, 1)
         for key, label, _ending in EXPORT_ITEMS:
             box = QCheckBox(label)
             box.setChecked(key in ("figure", "result"))
@@ -149,6 +153,7 @@ class ExportDialog(FormDialog):
                 self.visible_only.setEnabled(canvas.visible_pixels().size() != QSize(*result.image.shape[::-1]))
                 row = QHBoxLayout()
                 row.setContentsMargins(22, GAP, 0, 0)
+                row.setSpacing(2 * GAP)
                 for extra in (self.decorated, self.visible_only):
                     row.addWidget(extra)
                     box.toggled.connect(extra.setVisible)
@@ -160,13 +165,16 @@ class ExportDialog(FormDialog):
                 caption = FieldLabel("Width", self.width_mm, "print_width")
                 row = QHBoxLayout()
                 row.setContentsMargins(22, GAP, 0, 0)
+                row.setSpacing(2 * GAP)
                 for extra in (caption, self.width_mm):
                     row.addWidget(extra)
                     extra.setVisible(False)
                     box.toggled.connect(extra.setVisible)
                 row.addStretch(1)
                 group.addLayout(row)
-            self.body.addLayout(group)
+            group.addStretch(1)
+            items.addLayout(group, (len(self.boxes) - 1) // 2, (len(self.boxes) - 1) % 2)
+        self.body.addLayout(items)
         self.body.addWidget(role_label("Values from 0 to 1 are scaled for display. They are not detector counts."))
         folder = (
             ExportDialog.last_folder
