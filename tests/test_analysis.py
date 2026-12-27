@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from abtem_ase_workbench.application.analysis import (
+    RadialProfile,
     background,
     beam_stop_mask,
     compare_images,
@@ -141,14 +142,30 @@ def test_ring_centre_and_beam_stop():
     assert moved == pytest.approx((132.3, 97.8), abs=0.1)
 
 
-def test_ring_fit_recovers_positions_and_integrated_intensities():
+@pytest.mark.parametrize("shape", ["gaussian", "pseudo-voigt"])
+def test_ring_fit_recovers_positions_and_integrated_intensities(shape):
     profile = radial_average(ring_pattern(0.3), CENTRE)
-    fit = fit_rings(profile, [41, 46, 65], (32, 75), 2.0)
+    fit = fit_rings(profile, [41, 46, 65], (32, 75), 4.0, shape=shape)
+    assert fit.widths == pytest.approx(np.full(3, 1.5 * math.sqrt(8 * math.log(2))), rel=0.05)
+    assert fit.lorentzian_part < 0.05 and fit.misfit < 0.01
     assert fit.positions == pytest.approx([r for r, _ in RINGS.values()], abs=0.1)
     truth = np.array([2 * math.pi * r * h * 1.5 * math.sqrt(2 * math.pi) for r, h in RINGS.values()])
     assert fit.areas / fit.areas.sum() == pytest.approx(truth / truth.sum(), rel=0.03)
     assert fit.areas == pytest.approx(truth, rel=0.05)
     assert np.all(fit.position_errors < 0.1) and np.all(fit.area_errors < 0.1 * truth)
+
+
+def test_ring_fit_with_lorentzian_tails():
+    r = np.arange(200.0) + 1
+    v = 50 + 80 / (1 + ((r - 70) / 4) ** 2) + 40 / (1 + ((r - 120) / 4) ** 2)
+    profile = RadialProfile(r, v, np.zeros(200), np.ones(200), (0, 0), "px")
+    fit = fit_rings(profile, [71, 119], (30, 180), 6, background_order=1)
+    assert fit.lorentzian_part == pytest.approx(1, abs=0.02)
+    assert fit.areas == pytest.approx(
+        [2 * math.pi * 70 * 80 * 4 * math.pi, 2 * math.pi * 120 * 40 * 4 * math.pi], rel=0.02
+    )
+    # The wrong shape shows in the misfit.
+    assert fit_rings(profile, [71, 119], (30, 180), 6, 1, "gaussian").misfit > 10 * fit.misfit
 
 
 def test_spots_are_integrated_above_their_surroundings():

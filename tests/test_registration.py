@@ -7,6 +7,7 @@ import pytest
 
 from abtem_ase_workbench.application.measured import MeasuredData
 from abtem_ase_workbench.application.registration import (
+    average_cell,
     calibrate_real,
     calibrate_reciprocal,
     correlation,
@@ -192,3 +193,20 @@ def test_impossible_requests_are_explained():
     with pytest.raises(WorkbenchError):
         calibrate_real([0], [1])
     assert math.isfinite(correlation(np.ones((3, 3)), np.ones((3, 3))))
+
+
+def test_average_cell_of_an_asymmetric_lattice():
+    a, b, origin = np.array([20.37, 3.11]), np.array([-4.23, 16.61]), np.array([7.3, 5.1])
+    rows, columns = np.indices((150, 170), dtype=float)
+    u, v = np.linalg.solve(np.array([a, b]).T, np.stack([columns.ravel() - origin[0], rows.ravel() - origin[1]]))
+    image = np.cos(2 * np.pi * u) + 0.5 * np.sin(2 * np.pi * (u + 2 * v)) + 0.2 * np.sin(2 * np.pi * v)
+    noisy = image.reshape(150, 170) + np.random.default_rng(0).normal(0, 0.1, (150, 170))
+    found = average_cell(noisy, origin + a - 2 * b, a, b, (8, 10))  # any lattice point will do
+    v, u = np.meshgrid(np.arange(8) / 8, np.arange(10) / 10, indexing="ij")
+    # A bin is the mean over its own area, which weakens a wave by sinc(cycles per bin).
+    truth = np.sinc(0.1) * np.cos(2 * np.pi * u) + 0.2 * np.sinc(1 / 8) * np.sin(2 * np.pi * v)
+    truth += 0.5 * np.sinc(0.1) * np.sinc(2 / 8) * np.sin(2 * np.pi * (u + 2 * v))
+    assert np.abs(found.mean - truth).max() < 0.05
+    assert np.abs(found.mean - np.roll(truth, 1, axis=1)).max() > 0.3  # one bin off is clearly wrong
+    assert found.count.sum() == noisy.size
+    assert np.all(found.error > 0) and found.error.max() < 0.05

@@ -486,3 +486,39 @@ def calibrate_reciprocal(radii_px, d_spacings_angstrom, uncertainty_px=None) -> 
 def with_calibration(data: ProcessedData, calibration: Calibration) -> ProcessedData:
     """Give processed data another pixel size, as a recorded step."""
     return data.apply("calibrate", data.array, calibration, **vars(replace(calibration)))
+
+
+@dataclass(frozen=True, eq=False)
+class AverageCell:
+    """Mean unit cell of a lattice image. ``mean[row, column]`` runs along ``b`` (row) and ``a`` (column).
+
+    ``error`` is the standard error of the mean from the scatter between cells, ``count`` the number of
+    measured pixels in every bin.
+    """
+
+    mean: np.ndarray
+    error: np.ndarray
+    count: np.ndarray
+
+
+def average_cell(image: np.ndarray, origin, a, b, shape: tuple[int, int]) -> AverageCell:
+    """Fold every pixel of an image into one cell with ``shape`` (rows, columns) bins.
+
+    ``origin`` is any lattice point (column, row); ``a`` and ``b`` are lattice vectors (right, down) in
+    pixels. Bin ``[0, 0]`` is centred on the origin. No pixel is interpolated.
+    """
+    image = np.asarray(image, float)
+    rows, columns = np.indices(image.shape, dtype=float)
+    inverse = np.linalg.inv(np.array([a, b], float).T)
+    x, y = columns - origin[0], rows - origin[1]
+    along_a, along_b = inverse[0, 0] * x + inverse[0, 1] * y, inverse[1, 0] * x + inverse[1, 1] * y
+    j = np.floor(np.mod(along_a, 1) * shape[1] + 0.5).astype(int) % shape[1]
+    i = np.floor(np.mod(along_b, 1) * shape[0] + 0.5).astype(int) % shape[0]
+    use = np.isfinite(image)
+    index, values, size = (i * shape[1] + j)[use], image[use], shape[0] * shape[1]
+    count = np.bincount(index, minlength=size)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = np.bincount(index, values, size) / count
+        spread = np.bincount(index, (values - mean[index]) ** 2, size) / (count - 1)
+        error = np.sqrt(spread / count)
+    return AverageCell(mean.reshape(shape), error.reshape(shape), count.reshape(shape))

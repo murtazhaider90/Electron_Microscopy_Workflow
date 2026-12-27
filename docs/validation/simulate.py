@@ -1,6 +1,6 @@
 """Simulations for the experimental validation cases. Run by hand; the results are stored in ``data/``.
 
-    python docs/validation/simulate.py gold | silicon | strontium_titanate
+    python docs/validation/simulate.py gold | gold_at_rest | aluminium | silicon | strontium_titanate
 
 Every number that is not in a data file is listed here with its origin. Nothing in this file was changed
 after a comparison with the measurement: alternatives are further entries, all of which are reported.
@@ -16,8 +16,10 @@ from ase import Atoms
 from ase.build import bulk
 from ase.spacegroup import crystal
 import numpy as np
+from scipy.stats import qmc
 
 from abtem_ase_workbench.application.analysis import radial_average
+from abtem_ase_workbench.application.experiment import DiffractionCalibration
 from abtem_ase_workbench.core import (
     Detector,
     DiffractionSettings,
@@ -45,13 +47,15 @@ RINGS = {  # name: (element, lattice constant [Å], B [Å²])
     "gold": ("Au", 4.0786, 0.624),
     "aluminium": ("Al", 4.0495, 0.786),
 }
-GRAIN_ANGSTROM = 40.0
-ORIENTATIONS = 60
+# From the measured width of the rings, about 0.040 1/Å at half maximum: 0.9 / 0.040 = 23 Å, if grain size alone
+# causes the width. Only the shape of the rings depends on it, not their positions or total intensities.
+GRAIN_ANGSTROM = 25.0
+ORIENTATIONS = 512
 
 
-def random_rotation(rng):
-    """Uniformly distributed rotation matrix (Shoemake's method)."""
-    a, b, c = rng.random(3)
+def rotation(point):
+    """Rotation matrix from a point of the unit cube; uniform points give uniform rotations (Shoemake's method)."""
+    a, b, c = point
     x, y, z, w = (
         math.sqrt(1 - a) * math.sin(2 * math.pi * b),
         math.sqrt(1 - a) * math.cos(2 * math.pi * b),
@@ -79,23 +83,22 @@ def ball(element, a, diameter):
 def rings(name, vibrating=True):
     """Mean radial profile of one round grain in random orientations, each a finite particle at 200 kV."""
     element, a, b = RINGS[name]
-    grain, rng = SpecimenSnapshot.from_atoms(ball(element, a, GRAIN_ANGSTROM)), np.random.default_rng(1)
-    profiles = []
-    for number in range(ORIENTATIONS):
+    grain, profiles = SpecimenSnapshot.from_atoms(ball(element, a, GRAIN_ANGSTROM)), []
+    # Sobol points cover all orientations more evenly than random ones.
+    points = qmc.Sobol(3, seed=1).random(ORIENTATIONS)
+    for number, point in enumerate(points):
         thermal = ThermalSettings(1 if vibrating else 0, rms(b), seed=number + 1)
         request = SimulationRequest(
             grain,
-            random_rotation(rng),
+            rotation(point),
             mode="diffraction",
             microscope=MicroscopeSettings(voltage_kv=200),
-            numerics=NumericalSettings(512),
+            numerics=NumericalSettings(320),
             diffraction=DiffractionSettings(max_angle_mrad=42, block_direct_beam=False),
             thermal=thermal,
         )
         result = run_simulation(request)
         channel = result.channels[0]
-        from abtem_ase_workbench.application.experiment import DiffractionCalibration
-
         centre = DiffractionCalibration.from_result(result).centre
         profile = radial_average(channel.array, centre, channel.spacing, "1/Å", step=min(channel.spacing) / 2)
         profiles.append((profile.radius, np.nan_to_num(profile.values), profile.pixels, channel.spacing))
@@ -194,13 +197,11 @@ def images(name):
 
 if __name__ == "__main__":
     DATA.mkdir(exist_ok=True)
-    if sys.argv[1] == "gold":
-        out = {}
-        for case, vibrating in (("gold", True), ("gold", False), ("aluminium", True)):
-            label = case if vibrating else f"{case}_at_rest"
-            clock = time.time()
-            out |= {f"{label}_{k}": v for k, v in rings(case, vibrating).items()}
-            print(label, f"{time.time() - clock:.0f} s", flush=True)
-            np.savez_compressed(DATA / "rings_simulated.npz", **out)
+    name, file = sys.argv[1], DATA / "rings_simulated.npz"
+    if name in CASES:
+        images(name)
     else:
-        images(sys.argv[1])
+        element = name.removesuffix("_at_rest")
+        stored = dict(np.load(file)) if file.exists() else {}
+        stored |= {f"{name}_{key}": value for key, value in rings(element, element == name).items()}
+        np.savez_compressed(file, **stored)

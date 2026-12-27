@@ -278,11 +278,12 @@ def beam_stop_mask(pattern, threshold: float, grow_px: int = 3) -> np.ndarray:
 
 @dataclass(frozen=True, eq=False)
 class PeakFit:
-    """Rings fitted in a radial profile: Gaussian peaks on a smooth background.
+    """Rings fitted in a radial profile on a smooth background.
 
-    ``positions`` and ``widths`` (standard deviation) are in the unit of the profile. ``areas`` is the
-    intensity integrated over the whole ring, 2 pi g x area under the peak. Errors are one standard
-    deviation of the fit, scaled to its scatter.
+    ``positions`` and ``widths`` (full width at half maximum) are in the unit of the profile. ``areas`` is
+    the intensity of the whole ring, 2 pi g x area under the peak. Errors are one standard deviation of
+    the fit, scaled to its scatter; they do not cover a wrong peak shape or background, which often
+    matter more: compare fits with other choices. ``misfit`` is the rms relative deviation of the model.
     """
 
     positions: np.ndarray
@@ -290,9 +291,11 @@ class PeakFit:
     widths: np.ndarray
     areas: np.ndarray
     area_errors: np.ndarray
+    lorentzian_part: float
     background: np.ndarray
     model: np.ndarray
     radius: np.ndarray
+    misfit: float
 
 
 def fit_rings(
@@ -301,68 +304,76 @@ def fit_rings(
     window: tuple[float, float],
     width: float,
     background_order: int = 3,
-    common_width: bool = True,
+    shape: str = "pseudo-voigt",
 ) -> PeakFit:
     """Fit all rings near ``positions`` at once between the radii ``window``.
 
-    The background is exp(polynomial in log radius) of ``background_order``. ``width`` is the starting
-    standard deviation; with ``common_width`` all rings share one fitted width. Positions may move by
-    three widths. Overlapping rings are separated only as well as the peak shape is right.
+    All rings share one ``width`` (starting value, full width at half maximum) and one shape: ``gaussian``
+    or ``pseudo-voigt``, a mixture of Gaussian and Lorentzian with fitted weight. The background is
+    exp(polynomial of ``background_order`` in log radius). Positions may move by one width. Every point
+    has the same relative weight. Overlapping rings are separated only as well as the peak shape is right.
     """
+    if shape not in ("gaussian", "pseudo-voigt"):
+        raise ValueError("shape must be 'gaussian' or 'pseudo-voigt'")
     use = (profile.radius >= window[0]) & (profile.radius <= window[1]) & np.isfinite(profile.values)
     r, v = profile.radius[use], profile.values[use]
     guess = np.asarray(positions, float)
     n, order = len(guess), background_order
-    if len(r) < 3 * n + order + 2 or np.any(v <= 0):
+    if len(r) < 2 * n + order + 4 or np.any(v <= 0):
         raise WorkbenchError("bad_profile", "The profile has too few points, or values that are not positive.")
     x = np.log(r / math.sqrt(window[0] * window[1]))
-    far = np.min(np.abs(r[:, None] - guess[None]), axis=1) > 2.5 * width
+    distance = np.min(np.abs(r[:, None] - guess[None]), axis=1)
+    far = distance > width
     far = far if np.count_nonzero(far) > order + 2 else np.ones(len(r), bool)
     poly = np.polynomial.polynomial.polyfit(x[far], np.log(v[far]), order)
     smooth = np.exp(np.polynomial.polynomial.polyval(x, poly))
-    heights = np.maximum(np.interp(guess, r, v - smooth), 1e-3 * v.max())
-    widths = n if not common_width else 1
-    top = v.max()
+    level = np.interp(guess, r, v)  # heights are fitted as fractions of the profile at each ring
+    heights = np.clip(np.interp(guess, r, v - smooth) / level, 1e-3, 1)
+    first = order + 1
 
     def unpack(p):
-        c = p[: order + 1]
-        return c, p[order + 1 : order + 1 + n], p[order + 1 + n : order + 1 + 2 * n], p[order + 1 + 2 * n :]
+        return p[:first], p[first : first + n], p[first + n : first + 2 * n], p[first + 2 * n], p[first + 2 * n + 1]
 
     def parts(p):
-        c, centre, height, sigma = unpack(p)
-        sigma = np.broadcast_to(sigma, (n,))
-        peaks = top * height * np.exp(-0.5 * ((r[:, None] - centre) / sigma) ** 2)
+        c, centre, height, full, mix = unpack(p)
+        u2 = ((r[:, None] - centre) / (full / 2)) ** 2
+        peaks = level * height * ((1 - mix) * np.exp(-math.log(2) * u2) + mix / (1 + u2))
         return np.exp(np.polynomial.polynomial.polyval(x, c)), peaks
 
     def residual(p):
         base, peaks = parts(p)
-        return (base + peaks.sum(axis=1) - v) / np.sqrt(v * top)  # about constant relative weight
+        return (base + peaks.sum(axis=1)) / v - 1
 
-    start = np.concatenate([poly, guess, heights / top, np.full(widths, float(width))])
-    low = np.concatenate([np.full(order + 1, -np.inf), guess - 3 * width, np.zeros(n), np.full(widths, width / 5)])
-    high = np.concatenate([np.full(order + 1, np.inf), guess + 3 * width, np.full(n, 2.0), np.full(widths, width * 5)])
-    fit = optimize.least_squares(residual, start, bounds=(low, high), x_scale="jac", max_nfev=2000)
+    lorentz = shape == "pseudo-voigt"
+    start = np.concatenate([poly, guess, heights, [width, 0.3 if lorentz else 0.0]])
+    low = np.concatenate([np.full(first, -np.inf), guess - width, np.zeros(n), [width / 5, 0.0]])
+    high = np.concatenate(
+        [np.full(first, np.inf), guess + width, np.full(n, 3.0), [width * 5, 1.0 if lorentz else 1e-9]]
+    )
+    fit = optimize.least_squares(residual, start, bounds=(low, high), x_scale="jac", max_nfev=3000)
     scatter = float(fit.fun @ fit.fun) / max(1, len(r) - len(fit.x))
     covariance = np.linalg.pinv(fit.jac.T @ fit.jac) * scatter
-    _, centre, height, sigma = unpack(fit.x)
-    base, peaks = parts(fit.x)
 
     def area(p):
-        _, c, h, s = unpack(p)
-        return 2 * math.pi * c * top * h * np.broadcast_to(s, (n,)) * math.sqrt(2 * math.pi)
+        _, centre, height, full, mix = unpack(p)
+        under = (1 - mix) * math.sqrt(math.pi / math.log(2)) + mix * math.pi
+        return 2 * math.pi * centre * level * height * full / 2 * under
 
-    steps = 1e-6 * np.maximum(np.abs(fit.x), 1e-9)
+    steps = 1e-6 * np.maximum(np.abs(fit.x), 1e-6)
     slopes = np.stack([(area(fit.x + d) - area(fit.x)) / d.sum() for d in np.diag(steps)], axis=1)
-    index = np.arange(order + 1, order + 1 + n)
+    _, centre, _, full, mix = unpack(fit.x)
+    base, peaks = parts(fit.x)
     return PeakFit(
         positions=centre,
-        position_errors=np.sqrt(np.diag(covariance)[index]),
-        widths=np.array(np.broadcast_to(sigma, (n,))),
+        position_errors=np.sqrt(np.diag(covariance)[first : first + n]),
+        widths=np.full(n, full),
         areas=area(fit.x),
         area_errors=np.sqrt(np.maximum(np.einsum("ij,jk,ik->i", slopes, covariance, slopes), 0)),
+        lorentzian_part=float(mix),
         background=base,
         model=base + peaks.sum(axis=1),
         radius=r,
+        misfit=float(np.sqrt(np.mean(fit.fun**2))),
     )
 
 
