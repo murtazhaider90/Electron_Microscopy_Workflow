@@ -8,6 +8,7 @@ turned to match the specimen view. abTEM stores ``array[x, y]``; a picture is
 import json
 import os
 from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -26,7 +27,7 @@ def validate_dose(dose: float) -> float:
     return value
 
 
-def poisson_noise(measurement, dose: float, rng: np.random.Generator) -> np.ndarray:
+def poisson_noise(measurement: Any, dose: float, rng: np.random.Generator) -> np.ndarray:
     """Electron counts per pixel with shot noise, for an abTEM image measurement.
 
     ``dose`` is in electrons/Å². The expected count per pixel is
@@ -109,7 +110,9 @@ def save_with_record(img01: np.ndarray, output_file: str, metadata: dict) -> Non
     metadata["metadata_file"] = os.path.basename(meta_path)
 
 
-def grid_record(measurement, img, crop_origin, requested_sampling, reciprocal=False) -> dict:
+def grid_record(
+    measurement: Any, img: np.ndarray, crop_origin: tuple[int, ...], requested_sampling: float, reciprocal: bool = False
+) -> dict:
     """Pixel sizes and crop of ``img``, taken from the engine's measurement."""
     spacing = [float(v) for v in measurement.sampling]
     raw_shape = [int(v) for v in measurement.array.shape]

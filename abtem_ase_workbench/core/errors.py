@@ -9,14 +9,14 @@ class WorkbenchError(Exception):
     ``action``  what the user can do next
     """
 
-    def __init__(self, code, summary, action=""):
+    def __init__(self, code: str, summary: str, action: str = "") -> None:
         super().__init__(summary)
         self.code, self.summary, self.action = code, summary, action
 
     def __reduce__(self):  # keep every field when crossing a process boundary
         return (type(self), (self.code, self.summary, self.action))
 
-    def to_dict(self):
+    def to_dict(self) -> dict[str, str]:
         return {"code": self.code, "summary": self.summary, "action": self.action}
 
 
@@ -69,7 +69,7 @@ _TRANSLATIONS = (
 )
 
 
-def translate_exception(exc):
+def translate_exception(exc: BaseException) -> WorkbenchError:
     """Map any exception to a :class:`WorkbenchError` without leaking a traceback."""
     if isinstance(exc, WorkbenchError):
         return exc

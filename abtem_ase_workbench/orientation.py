@@ -65,13 +65,14 @@ def plane_normal_direction(hkl: ArrayLike, cell_reciprocal: ArrayLike) -> np.nda
 
 @lru_cache(maxsize=16)
 def _reduced_triples(limit):
-    found = {}  # a dictionary keeps the order of discovery
+    found: dict[tuple[int, int, int], None] = {}  # a dictionary keeps the order of discovery
     for triple in product(range(-limit, limit + 1), repeat=3):
         if any(triple):
             divisor = gcd(*triple)
             first = next(index for index in triple if index)
             sign = -1 if first < 0 else 1
-            found[tuple(sign * index // divisor for index in triple)] = None
+            u, v, w = (sign * index // divisor for index in triple)
+            found[u, v, w] = None
     return tuple(found)
 
 
@@ -86,7 +87,7 @@ def nearest_zone_axis(
     """Return (best [uvw], angle_deg) for the integer triple whose crystal
     direction best matches a Cartesian beam direction (sign-flip insensitive).
 
-    Returns ``(None, None)`` if ``beam_cart`` has zero length.
+    Returns ``(None, None)`` if ``beam_cart`` or the whole cell has zero length.
     """
     beam = np.asarray(beam_cart, dtype=float)
     bn = float(np.linalg.norm(beam))
@@ -94,7 +95,7 @@ def nearest_zone_axis(
         return None, None
     beam = beam / bn
     cell = np.asarray(cell, dtype=float)
-    best, best_ang = None, 1e9
+    best, best_ang = (0, 0, 0), 1e9
     for tri in _reduced_triples(int(max_index)):
         d = np.array(tri, dtype=float) @ cell
         nd = float(np.linalg.norm(d))
@@ -105,7 +106,7 @@ def nearest_zone_axis(
         ang = float(np.degrees(np.arccos(cos)))
         if ang < best_ang:
             best_ang, best = ang, tri
-    return best, best_ang
+    return (best, best_ang) if any(best) else (None, None)
 
 
 def validated_view_axes(view_axes: ArrayLike) -> np.ndarray:

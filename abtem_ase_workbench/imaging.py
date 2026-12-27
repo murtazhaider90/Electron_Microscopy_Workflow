@@ -2,10 +2,12 @@
 
 Units here are abTEM's own: electron volt, Å, and mrad for angular spread,
 aperture and beam tilt. :func:`angular_spread_to_engine` converts the one value
-that the public functions take in radians.
+that the public functions take in radians. abTEM's own objects have the type ``Any``:
+its annotations are unions that depend on whether a result is lazy or an ensemble.
 """
 
 import inspect
+from typing import Any
 
 import numpy as np
 
@@ -37,17 +39,17 @@ def angular_spread_to_engine(angular_spread: float) -> float:
     return float(angular_spread) * 1e3
 
 
-def plane_wave(voltage: float, sampling: float, options: EngineOptions):
+def plane_wave(voltage: float, sampling: float, options: EngineOptions) -> Any:
     """abTEM's incident plane wave. ``voltage`` in volt, ``sampling`` in Å."""
     import abtem
 
-    kwargs = {"device": options.device} if options.device else {}
+    kwargs: dict[str, Any] = {"device": options.device} if options.device else {}
     if any(options.beam_tilt):
         kwargs["tilt"] = tuple(float(angle) for angle in options.beam_tilt)
     return abtem.PlaneWave(energy=float(voltage), sampling=float(sampling), **kwargs)
 
 
-def lens_settings(requested: dict, options: EngineOptions) -> tuple:
+def lens_settings(requested: dict, options: EngineOptions) -> tuple[dict, dict]:
     """``(keywords for abtem.CTF, settings that this abTEM does not know)``."""
     supported = supported_lens_settings()
     known, unknown = {}, {}
@@ -75,12 +77,12 @@ def focal_distribution(focal_spread: float, samples: int) -> tuple[np.ndarray, n
     return offsets, weights / weights.sum()
 
 
-def mean_over_ensemble(measurement):
+def mean_over_ensemble(measurement: Any) -> Any:
     """Average over vibrating copies: their images add as intensities."""
     return measurement.reduce_ensemble() if len(measurement.ensemble_shape) else measurement
 
 
-def image_intensity(exit_wave, energy: float, ctf_kwargs: dict, focal_samples: int = 0):
+def image_intensity(exit_wave: Any, energy: float, ctf_kwargs: dict, focal_samples: int = 0) -> Any:
     """Image intensity, computed. ``focal_samples`` > 1 averages images over focus
     instead of damping the wave with an envelope (the quasi-coherent approximation)."""
     import abtem

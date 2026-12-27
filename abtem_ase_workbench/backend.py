@@ -24,6 +24,7 @@ import importlib.metadata
 import importlib.util
 import json
 import os
+from typing import Any
 
 import ase
 import numpy as np
@@ -60,7 +61,7 @@ ASE_VERSION = ase.__version__
 
 # abTEM is imported with the first simulation, because importing it takes longer
 # than starting a window. Until then only its presence and version are looked up.
-abtem = None
+abtem: Any = None
 HAVE_ABTEM = importlib.util.find_spec("abtem") is not None
 try:
     ABTEM_VERSION = importlib.metadata.version("abtem") if HAVE_ABTEM else None
@@ -274,7 +275,7 @@ def simulate_tem_from_atoms(
     # 3) PlaneWave (sampling only -> avoids overspecified-grid warning).
     wave = _plane_wave(voltage, sampling, options)
     potential, preparation = _prepare_potential(work, wave_resolution, options)
-    exit_wave = wave.multislice(potential)
+    exit_wave: Any = wave.multislice(potential)
 
     # 4) The exit wave must be refocused by the extra distance it travelled.
     engine_defocus = float(defocus)
@@ -299,7 +300,7 @@ def simulate_tem_from_atoms(
     if len(planes) > 1 or options.focal_samples:
         exit_wave = exit_wave.compute()
     rng = np.random.default_rng(rng_seed)
-    series = []
+    series, intensity = [], None
     for index, thickness in planes:
         if index is not None and defocus_reference == "specimen_centre":
             engine_defocus = float(defocus) + _centre_to_plane(potential, thickness)
@@ -357,13 +358,14 @@ def simulate_tem_from_atoms(
     return _finished(img, metadata, grid_metadata, ("x", "y"), as_seen, extra_metadata, output_file)
 
 
-def simulate_tem_from_file(input_file, output_file, *arguments, **settings) -> tuple[np.ndarray, dict]:
+def simulate_tem_from_file(input_file: str, output_file: str | None, *arguments, **settings) -> tuple[np.ndarray, dict]:
     """Load a structure with ``ase.io.read`` and run :func:`simulate_tem_from_atoms`.
 
     Everything after ``output_file`` is passed on unchanged, in the same order and
     with the same defaults.
     """
-    img, metadata = simulate_tem_from_atoms(_ase_read(input_file), output_file, *arguments, **settings)
+    atoms: Any = _ase_read(input_file)  # the last image of a file with several, as ASE does
+    img, metadata = simulate_tem_from_atoms(atoms, output_file, *arguments, **settings)
     metadata["input_file"] = os.path.basename(input_file)
     if output_file:
         with open(os.path.splitext(output_file)[0] + ".json", "w") as fh:
@@ -413,7 +415,7 @@ def simulate_diffraction_from_atoms(
     work, orientation = _oriented_copy(atoms, view_axes, pre_rotation, rotation_angle, rotation_axis, rotate_cell)
     wave = _plane_wave(voltage, sampling, options)
     potential, preparation = _prepare_potential(work, wave_resolution, options)
-    exit_wave = wave.multislice(potential)
+    exit_wave: Any = wave.multislice(potential)
 
     planes = _thickness_planes(potential, options)
     if len(planes) > 1:

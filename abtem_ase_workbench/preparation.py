@@ -6,6 +6,7 @@ reports with the one that was asked for. Any difference stops the run.
 """
 
 from dataclasses import asdict, dataclass, field
+from typing import Any
 
 import numpy as np
 from ase import Atoms
@@ -92,7 +93,7 @@ def _planes_nearest(potential, step):
     return (-1, *sorted(planes | {len(depths) - 1}))
 
 
-def thickness_planes(potential, options: EngineOptions) -> list:
+def thickness_planes(potential: Any, options: EngineOptions) -> list[tuple[int | None, float | None]]:
     """``[(index, thickness in Å), ...]`` of a thickness series, else ``[(None, None)]``.
 
     The entrance face, which abTEM also returns, holds no specimen and is left out.
@@ -122,7 +123,7 @@ def _checked_potential(box, options, grid):
     """Potential of ``box``, and the atoms that abTEM made of it, which must be the same."""
     import abtem
 
-    kwargs = dict(
+    kwargs: dict[str, Any] = dict(
         gpts=grid,
         periodic=bool(np.any(box.pbc)),
         parametrization=options.parametrization,
@@ -135,7 +136,7 @@ def _checked_potential(box, options, grid):
         kwargs["device"] = options.device
     if options.thickness_step:
         kwargs["exit_planes"] = _planes_nearest(abtem.Potential(atoms=box.copy(), **kwargs), options.thickness_step)
-    potential = abtem.Potential(atoms=box.copy(), **kwargs)
+    potential: Any = abtem.Potential(atoms=box.copy(), **kwargs)
     prepared = potential.get_transformed_atoms().copy()
     # Once given a positive diagonal cell, abTEM must have no reason to
     # transform it. Guard this engine boundary, including future API changes.
@@ -156,7 +157,7 @@ def _checked_potential(box, options, grid):
 
 def prepare_potential(
     work: Atoms, resolution: int, options: EngineOptions = DEFAULT_OPTIONS, minimum_extent: float | None = None
-) -> tuple:
+) -> tuple[Any, dict]:
     """Exact box for abTEM: lattice repeats only, never an affine deformation.
 
     Exact here means Cartesian equality within 1e-8 Å numerical tolerance. The
