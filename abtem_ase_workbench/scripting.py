@@ -22,12 +22,17 @@ you trust.
 
 import hashlib
 import json
-from pathlib import Path
 import runpy
 import sys
+from pathlib import Path
+from typing import Any
 
 import numpy as np
+from ase import Atoms
 
+from . import backend
+from .core.api import run_simulation
+from .core.engine import NativeRun, build_native
 from .core.errors import WorkbenchError
 from .core.models import SCRIPT_MODE, Channel, SimulationRequest, SimulationResult, SpecimenSnapshot
 
@@ -35,28 +40,33 @@ from .core.models import SCRIPT_MODE, Channel, SimulationRequest, SimulationResu
 class Session:
     """Connects a running script with the window (or with a folder, without one)."""
 
-    def __init__(self, request, folder, script=""):
+    def __init__(self, request: SimulationRequest, folder: str | Path, script: str = "") -> None:
         self.request, self.folder, self.script = request, Path(folder), script
         self._number = 0
 
     @property
-    def atoms(self):
+    def atoms(self) -> Atoms:
+        """A new copy of the open specimen, not turned."""
         return self.request.specimen.to_atoms()
 
-    def native(self, request=None):
+    def native(self, request: SimulationRequest | None = None) -> NativeRun:
         """Native abTEM potential, wave or probe, and oriented atoms for a request."""
-        from .core.engine import build_native
-
         return build_native(request or self.request)
 
-    def simulate(self, request=None, **changes):
+    def simulate(self, request: SimulationRequest | None = None, **changes) -> SimulationResult:
         """Run a normal simulation. ``changes`` replace fields of the request."""
-        from .core.api import run_simulation
-
         request = request or self.request
         return run_simulation(request.with_changes(**changes) if changes else request)
 
-    def show(self, name, data, spacing=None, unit=None, quantity="", orient=True):
+    def show(
+        self,
+        name: str,
+        data: Any,
+        spacing: float | tuple[float, float] | None = None,
+        unit: str | None = None,
+        quantity: str = "",
+        orient: bool = True,
+    ) -> None:
         """Send a picture to the results list.
 
         ``data`` is an abTEM image or diffraction pattern, or a 2D array with
@@ -64,14 +74,14 @@ class Session:
         run x first; they are turned to match the specimen view. Give
         ``orient=False`` for an array whose row 0 is already the top.
         """
-        from .backend import abtem_array_to_ase_screen, safe_normalize
-
         if hasattr(data, "compute"):
             data = data.compute()
         native = hasattr(data, "array") and hasattr(data, "sampling")
         array = np.asarray(data.array if native else data)
         if native:
-            spacing = spacing or tuple(float(v) for v in data.sampling)
+            if spacing is None:
+                right, up = data.sampling
+                spacing = float(right), float(up)
             unit = unit or ("1/Å" if hasattr(data, "angular_sampling") else "Å")
         if array.ndim != 2 or np.iscomplexobj(array) or not np.isfinite(array).all():
             raise ValueError(
@@ -80,8 +90,9 @@ class Session:
             )
         if spacing is None:
             raise ValueError("Give the pixel size as spacing=(right, up).")
-        spacing = (float(spacing),) * 2 if np.ndim(spacing) == 0 else tuple(float(v) for v in spacing)
-        array = (abtem_array_to_ase_screen(array) if native and orient else array).astype(np.float32)
+        right, up = spacing if isinstance(spacing, (tuple, list, np.ndarray)) else (spacing, spacing)
+        spacing = float(right), float(up)
+        array = (backend.abtem_array_to_ase_screen(array) if native and orient else array).astype(np.float32)
         channel = Channel(str(name), array, spacing, unit or "Å", str(quantity))
         key = "reciprocal_sampling_inverse_angstrom" if channel.unit == "1/Å" else "actual_sampling_angstrom"
         source = Path(self.script)
@@ -95,13 +106,15 @@ class Session:
             **_versions(),
         }
         request = self.request.with_changes(mode=SCRIPT_MODE, label=str(name))
-        self._store(SimulationResult(request, safe_normalize(array), record, channels=(channel,), channel=channel.name))
+        self._store(
+            SimulationResult(request, backend.safe_normalize(array), record, channels=(channel,), channel=channel.name)
+        )
 
-    def add(self, result):
+    def add(self, result: SimulationResult) -> None:
         """Send a finished :class:`SimulationResult` to the results list."""
         self._store(result)
 
-    def open_atoms(self, atoms, name="Structure from script"):
+    def open_atoms(self, atoms: Atoms, name: str = "Structure from script") -> None:
         """Offer a structure to the window, which asks before it replaces the specimen."""
         from .application.project_store import save_request
 
@@ -118,18 +131,16 @@ class Session:
         return self.folder / f"{kind}-{self._number:04d}{suffix}"
 
 
-def returned_files(folder):
+def returned_files(folder: str | Path) -> list[Path]:
     """Completely written results and structures of a script, in order."""
     return sorted(path for kind in ("result", "structure") for path in Path(folder).glob(f"{kind}-[0-9]*.emw*"))
 
 
 def _versions():
-    from . import backend
-
     return {"abtem_version": backend.ABTEM_VERSION, "ase_version": backend.ASE_VERSION}
 
 
-def run_script(script, request, folder):
+def run_script(script: str | Path, request: SimulationRequest, folder: str | Path) -> Session:
     """Execute ``script`` in this process. Its own errors propagate unchanged."""
     script, folder = Path(script), Path(folder)
     if not script.is_file():
@@ -155,9 +166,8 @@ def run_script(script, request, folder):
     return session
 
 
-def main(script, inputs, folder):
+def main(script: str | Path, inputs: str | Path | None, folder: str | Path) -> int:
     """``emw --script``: ``inputs`` is a structure, a project, a saved run, or nothing."""
-    from ase import Atoms
     from ase.io import read
 
     if inputs is None:
@@ -171,7 +181,8 @@ def main(script, inputs, folder):
 
         request = load_project(inputs).setup
     else:
-        request = SimulationRequest(SpecimenSnapshot.from_atoms(read(inputs), source=Path(inputs).name), np.eye(3))
+        atoms: Any = read(inputs)  # the last structure of a file with several, as in ASE
+        request = SimulationRequest(SpecimenSnapshot.from_atoms(atoms, source=Path(inputs).name), np.eye(3))
     session = run_script(script, request, folder)
     made = [path.name for path in returned_files(session.folder)]
     print(json.dumps({"results": made, "folder": str(session.folder)}))

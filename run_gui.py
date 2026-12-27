@@ -17,6 +17,5 @@ if _HERE not in sys.path:
 
 from abtem_ase_workbench.launcher import main, register_tool  # noqa: E402,F401
 
-
 if __name__ == "__main__":
     main()

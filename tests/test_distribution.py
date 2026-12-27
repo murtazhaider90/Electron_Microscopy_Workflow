@@ -153,6 +153,7 @@ def test_source_desktop_smoke(tmp_path):
 @pytest.mark.gui
 def test_unexpected_error_dialog_hides_the_traceback(qtbot, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
+
     from abtem_ase_workbench.core import WorkbenchError
     from emworkbench.desktop import install_error_dialog
 

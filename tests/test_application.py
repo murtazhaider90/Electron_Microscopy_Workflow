@@ -10,6 +10,7 @@ import zipfile
 import numpy as np
 import pytest
 from ase.build import bulk
+from test_core import TILT, particle, request
 
 from abtem_ase_workbench.application.export import export_replay_bundle, save_oriented_specimen, save_result
 from abtem_ase_workbench.application.jobs import JobService
@@ -23,8 +24,6 @@ from abtem_ase_workbench.application.project_store import (
 from abtem_ase_workbench.application.sweeps import SweepPlan, write_sweep_index
 from abtem_ase_workbench.backend import apply_view_rotation
 from abtem_ase_workbench.core import NumericalSettings, SimulationResult, WorkbenchError
-
-from test_core import TILT, particle, request
 
 
 # Runners must be importable by the spawned worker.
@@ -261,6 +260,7 @@ def test_save_result_record(tmp_path):
 
 def test_oriented_export_turns_the_remembered_lattice_too(tmp_path):
     import ase.io
+
     from abtem_ase_workbench.core.specimen_tools import zone_axis_view
 
     crystal = bulk("Si", cubic=True)

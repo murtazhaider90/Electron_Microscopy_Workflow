@@ -1,6 +1,7 @@
 """Metadata schema + value-consistency gates (needs abTEM for a real run)."""
 
 import json
+
 import numpy as np
 import pytest
 
@@ -64,9 +65,9 @@ def test_image_metadata_schema(si_bulk, tmp_path):
     assert meta["image_presentation"] == "ase_gui_screen"
     assert np.allclose(np.asarray(meta["ase_view_axes"]), axes)
     # JSON sidecar written and matches
-    disk = json.load(open(str(tmp_path / "img.json")))
+    disk = json.loads((tmp_path / "img.json").read_text())
     assert disk["structure_source"] == "local_file"
-    assert np.isfinite(img).all() and 0.0 <= img.min() and img.max() <= 1.0
+    assert np.isfinite(img).all() and img.min() >= 0.0 and img.max() <= 1.0
 
 
 @pytest.mark.slow
@@ -95,8 +96,9 @@ def test_diffraction_metadata_mode(si_thick, tmp_path):
 @pytest.mark.slow
 def test_metadata_unsupported_orientation_rejected(si_bulk, monkeypatch):
     import abtem
-    from abtem_tem_backend import simulate_tem_from_atoms
     from ase.utils import rotate
+
+    from abtem_tem_backend import simulate_tem_from_atoms
 
     before = si_bulk.copy()
     monkeypatch.setattr(abtem, "Potential", lambda *a, **k: pytest.fail("unsafe Potential created"))

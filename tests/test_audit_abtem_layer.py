@@ -5,8 +5,8 @@ classes on atoms that this file turns itself. Any wrong unit, sign, plane or axi
 in the workbench shows up as a difference.
 """
 
-from dataclasses import replace
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest

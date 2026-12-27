@@ -6,7 +6,7 @@ from itertools import product
 from pathlib import Path
 
 from ..core.errors import WorkbenchError
-from ..core.models import PROBE_MODES
+from ..core.models import PROBE_MODES, SimulationRequest
 
 # setting -> (label, unit). A plain name is a microscope setting, "section.name" any other.
 SWEEP_FIELDS = {
@@ -54,7 +54,7 @@ def _with_values(request, settings):
 class SweepPlan:
     """One base request and the values to vary, in the given order."""
 
-    base: object
+    base: SimulationRequest
     values: dict  # {name in SWEEP_FIELDS: [numbers]}
 
     def __post_init__(self):

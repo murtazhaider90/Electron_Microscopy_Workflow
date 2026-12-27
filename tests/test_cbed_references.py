@@ -3,9 +3,9 @@
 import json
 from pathlib import Path
 
-from ase.build import bulk
 import numpy as np
 import pytest
+from ase.build import bulk
 
 from abtem_ase_workbench.core import (
     MicroscopeSettings,

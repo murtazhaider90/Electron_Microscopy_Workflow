@@ -6,6 +6,7 @@ aliases to the real GUI module so both `abtem_tem` and
 """
 
 import sys as _sys
+
 from abtem_ase_workbench import gui as _gui
 
 _sys.modules[__name__] = _gui

@@ -9,9 +9,9 @@ from ase.constraints import FixAtoms
 
 pytest.importorskip("PySide6")
 pytest.importorskip("vispy")
-from abtem_ase_workbench.core.specimen_tools import fixed_mask  # noqa: E402
-from abtem_ase_workbench.gui_qt import specimen_dialogs as dialogs  # noqa: E402
-from abtem_ase_workbench.gui_qt.specimen_view import SpecimenView  # noqa: E402
+from abtem_ase_workbench.core.specimen_tools import fixed_mask
+from abtem_ase_workbench.gui_qt import specimen_dialogs as dialogs
+from abtem_ase_workbench.gui_qt.specimen_view import SpecimenView
 
 pytestmark = pytest.mark.gui
 

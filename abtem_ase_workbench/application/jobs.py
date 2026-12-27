@@ -17,6 +17,7 @@ import os
 import sys
 import time
 import traceback
+from typing import Any
 import uuid
 
 from ..core.errors import WorkbenchError, translate_exception
@@ -103,7 +104,8 @@ class JobService:
     def __init__(self, runner=None):
         self._runner = runner
         self._context = multiprocessing.get_context("spawn")
-        self._process = self._connection = None
+        self._process: Any = None
+        self._connection: Any = None
         self._ready = self._ready_once = False
         self._queue = OrderedDict()
         self._current = None

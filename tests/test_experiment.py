@@ -351,6 +351,7 @@ def test_free_stem_numbers_the_whole_group(tmp_path):
 def test_absurd_pixel_sizes_are_explained_not_computed():
     """A unit mistake (1e-6) once asked for a blur wider than the image and froze."""
     import time
+
     from abtem_ase_workbench.application.experiment import Alignment, resample_to_frame
     from abtem_ase_workbench.core import WorkbenchError
 

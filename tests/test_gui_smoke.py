@@ -1,6 +1,5 @@
 """Tk GUI smoke tests (marked gui; need a display / Xvfb)."""
 
-import numpy as np
 import pytest
 
 EXPECTED_TABS = [
@@ -17,15 +16,8 @@ EXPECTED_TABS = [
 
 
 @pytest.fixture
-def tool(si_bulk):
-    try:
-        from ase.gui.gui import GUI
-    except Exception as e:  # pragma: no cover
-        pytest.skip(f"ASE GUI import failed: {e}")
-    try:
-        gui = GUI(images=[si_bulk])
-    except Exception as e:  # no display
-        pytest.skip(f"no display for Tk: {e}")
+def tool(si_bulk, ase_window):
+    gui = ase_window(si_bulk)
     import ase.gui.ui as ui
 
     ui.error = lambda *a, **k: None  # don't block on modal dialogs
@@ -33,13 +25,8 @@ def tool(si_bulk):
 
 
 @pytest.mark.gui
-def test_menu_item_registered(si_bulk):
-    try:
-        from ase.gui.gui import GUI
-
-        gui = GUI(images=[si_bulk])
-    except Exception as e:
-        pytest.skip(f"no display: {e}")
+def test_menu_item_registered(si_bulk, ase_window):
+    gui = ase_window(si_bulk)
     labels = [getattr(it, "label", "") for _, items in gui.get_menu_data() for it in items]
     assert any("Workbench" in s for s in labels)
     assert hasattr(gui, "abtem_tem_window")
@@ -71,8 +58,13 @@ def test_window_fits_screen(tool):
 @pytest.mark.gui
 @pytest.mark.slow
 def test_preview_no_extra_windows(tool):
-    before = len(tool._image_windows)
+    def windows():
+        return [w for w in tool.gui.window.win.winfo_children() if w.winfo_class() == "Toplevel"]
+
+    before = len(windows())
+    assert before == 1  # the tool itself
     tool.preview_image_size.value = 48
     tool.preview_wave_res.value = 48
     tool.update_preview()
-    assert len(tool._image_windows) == before  # embedded, no popups
+    assert len(windows()) == before  # embedded, no popups
+    assert tool.status.text == "Preview updated." and tool._preview_ax.images

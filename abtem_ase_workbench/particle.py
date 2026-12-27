@@ -13,6 +13,8 @@ the view matrix is never changed, and a finite specimen never becomes periodic.
 from dataclasses import asdict, dataclass
 
 import numpy as np
+from ase import Atoms
+from numpy.typing import ArrayLike
 
 from . import backend
 from .core.specimen_tools import fit_tilt_safe_box
@@ -32,11 +34,12 @@ class Treatment:
     joined: bool = False
     boxed: bool = False
 
-    def to_dict(self):
+    def to_dict(self) -> dict:
+        """For a result's record."""
         return asdict(self)
 
 
-def empty_gaps(atoms):
+def empty_gaps(atoms: Atoms) -> tuple[np.ndarray, np.ndarray]:
     """Widest atom-free gap [Å] along each lattice direction, and where it ends.
 
     Returns ``(gaps, starts)``. A gap is measured between lattice planes, across
@@ -57,7 +60,7 @@ def empty_gaps(atoms):
     return gaps, starts
 
 
-def isolated_copy(atoms, gap=EMPTY_GAP):
+def isolated_copy(atoms: Atoms, gap: float = EMPTY_GAP) -> Atoms | None:
     """One particle in an empty periodic box, as a whole finite object, or ``None``.
 
     ``None`` means that the structure really continues into its neighbours along
@@ -96,7 +99,9 @@ def _exactly_periodic(atoms, axes):
     return True
 
 
-def as_viewed(atoms, view_axes, treat="auto", vacuum=VACUUM):
+def as_viewed(
+    atoms: Atoms, view_axes: ArrayLike, treat: str = "auto", vacuum: float = VACUUM
+) -> tuple[Atoms, Treatment]:
     """Return ``(copy, Treatment)`` ready for the backend with the same ``view_axes``.
 
     ``treat="auto"``
@@ -152,10 +157,10 @@ def as_viewed(atoms, view_axes, treat="auto", vacuum=VACUUM):
         work = fit_tilt_safe_box(work, vacuum)
         side = work.cell.lengths()[0]
         notes.append(f"Placed in a {side:.1f} Å empty box that fits every angle.")
-    elif not np.isclose(work.cell[0, 0], work.cell[1, 1], rtol=1e-9):
+    elif not np.isclose(work.cell.array[0, 0], work.cell.array[1, 1], rtol=1e-9):
         # Pixels are only square in a square box. Without this, the saved PNG
         # would be stretched and show wrong angles. Only vacuum is added.
         side = work.cell.lengths()[:2].max()
-        work.set_cell([side, side, work.cell[2, 2]])
+        work.set_cell([side, side, work.cell.array[2, 2]])
         notes.append(f"Empty box widened to {side:.1f} × {side:.1f} Å, so that pixels are square.")
     return work, Treatment("isolated", " ".join(notes), joined, boxed)

@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 from ase import Atoms
+
 from abtem_ase_workbench.backend import apply_view_rotation
 
 pytestmark = pytest.mark.gui
@@ -11,8 +12,8 @@ pytestmark = pytest.mark.gui
 def test_asymmetric_framebuffer_projection():
     Qt = pytest.importorskip("PySide6.QtWidgets")
     pytest.importorskip("vispy")
-    from abtem_ase_workbench.specimen.widget import SpecimenCanvas
     from abtem_ase_workbench.specimen import Specimen
+    from abtem_ase_workbench.specimen.widget import SpecimenCanvas
 
     application = Qt.QApplication.instance() or Qt.QApplication([])
     atoms = Atoms("CHON", positions=[[0, 0, 0], [2.7, 0.4, 0.8], [-1.2, 2.6, -0.3], [0.6, -2.3, 1.7]])
@@ -55,6 +56,7 @@ def test_editor_and_mouse_gesture():
     Qt = pytest.importorskip("PySide6.QtWidgets")
     pytest.importorskip("vispy")
     from types import SimpleNamespace as Event
+
     from abtem_ase_workbench.specimen.widget import SpecimenEditor
 
     application = Qt.QApplication.instance() or Qt.QApplication([])

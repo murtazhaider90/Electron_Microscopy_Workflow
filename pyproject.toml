@@ -37,7 +37,7 @@ dependencies = [
 [project.optional-dependencies]
 qt = ["PySide6>=6.8", "vispy>=0.15"]
 pymatgen = ["pymatgen"]
-dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.6"]
+dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.6", "pyright>=1.1.400"]
 windows-build = ["PyInstaller>=6.22,<7", "pyinstaller-hooks-contrib>=2026.11"]
 
 [project.urls]
@@ -70,21 +70,118 @@ markers = [
 ]
 testpaths = ["tests"]
 
+# Static types, extended module by module: run "pyright" in an environment with the
+# package's dependencies. The list below must stay free of errors.
+[tool.pyright]
+pythonVersion = "3.11"
+typeCheckingMode = "standard"
+reportUnnecessaryTypeIgnoreComment = "error"
+include = [
+    "abtem_ase_workbench/core",
+    "abtem_ase_workbench/application",
+    "abtem_ase_workbench/backend.py",
+    "abtem_ase_workbench/cells.py",
+    "abtem_ase_workbench/database_2d.py",
+    "abtem_ase_workbench/export.py",
+    "abtem_ase_workbench/imaging.py",
+    "abtem_ase_workbench/launcher.py",
+    "abtem_ase_workbench/orientation.py",
+    "abtem_ase_workbench/particle.py",
+    "abtem_ase_workbench/pictures.py",
+    "abtem_ase_workbench/preparation.py",
+    "abtem_ase_workbench/presets.py",
+    "abtem_ase_workbench/scripting.py",
+    "abtem_ase_workbench/validators.py",
+]
+ignore = [
+    "abtem_ase_workbench/core/engine.py",  # 12 findings: native abTEM objects are typed as object
+]
+# Not checked: gui_qt, specimen, gui.py, gui_database.py and widgets.py (the toolkits' own
+# annotations are incomplete), emworkbench, tests, examples, packaging.
+
 [tool.ruff]
 target-version = "py311"
 line-length = 120
 
 [tool.ruff.lint]
-# Errors and undefined or unused names only; formatting is left alone.
-select = ["E9", "F"]
+select = [
+    "E", "W", "F",  # style errors, undefined and unused names
+    "I",            # import order
+    "B",            # likely bugs
+    "BLE", "S",     # broad exception handlers, security
+    "C4", "C90", "RUF", "SIM", "UP",
+    "PT",           # pytest style
+    "ANN201",       # public functions of the scripting surface state what they return
+]
+ignore = [
+    "C408",    # dict(name=value) reads better than a literal where the keys are keyword arguments
+    "PT006",   # parametrize names as one text, "a, b"
+    "PT018",   # one assertion may hold several parts; pytest shows the values
+    "RUF001", "RUF002", "RUF003",  # Å, × and − are the right signs in texts about physics
+    "SIM105",  # try/except/pass with a comment on "pass" says more than contextlib.suppress
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.isort]
+known-first-party = ["abtem_ase_workbench", "emworkbench", "abtem_tem", "abtem_tem_backend", "abtem_2d_database"]
 
 [tool.ruff.lint.per-file-ignores]
-# Files from before 2.0: unused names are left as they are.
-"abtem_ase_workbench/backend.py" = ["F401"]
+# ANN201 holds for core and for the modules that scripts import; everything else is exempt.
+"!abtem_ase_workbench/{core/*,backend,cells,export,imaging,orientation,particle,pictures,preparation,presets,scripting,validators}.py" = ["ANN201"]
+"abtem_ase_workbench/core/specimen_tools.py" = ["ANN201"]  # not annotated yet
+"abtem_ase_workbench/backend.py" = ["F401"]  # re-exports: the stable names of this module
+"abtem_ase_workbench/core/api.py" = ["F401"]
 "examples/scripts/*.py" = ["F821"]  # names that emw --script provides
-"abtem_ase_workbench/database_2d.py" = ["F841"]
-"abtem_ase_workbench/gui.py" = ["F401"]
-"tests/conftest.py" = ["F401"]
-"tests/test_errors.py" = ["F401"]
-"tests/test_gui_smoke.py" = ["F401"]
-"tests/test_orientation.py" = ["F401"]
+"abtem_ase_workbench/gui.py" = ["S603", "S606", "S607"]  # opens the person's own output folder
+"windows_app.py" = ["SIM115"]  # replaces the missing output streams for the life of the process
+"tests/**" = [
+    "S",       # tests assert, start this program and run its example scripts
+    "B905",    # a mismatch shows in the assertion that follows
+    "PT011",   # many messages are checked through WorkbenchError codes instead
+    "RUF005", "RUF059", "E731",
+]
+"tests/test_cbed_references.py" = ["E501"]  # lines of printed tables
+"tests/test_diffraction_references.py" = ["E501"]
+"tests/test_specimen.py" = ["E501"]
+"tests/test_scientific_pipeline.py" = ["E741"]  # Miller index l
+# Not cleaned yet, because other people were working on these files when the rules were
+# extended. Remove a line when its file passes; do not add new ones.
+"abtem_ase_workbench/application/experiment.py" = ["I001"]
+"abtem_ase_workbench/application/jobs.py" = ["B023", "BLE001", "I001", "SIM115"]
+"abtem_ase_workbench/application/project_store.py" = ["I001"]
+"abtem_ase_workbench/application/sweeps.py" = ["B905", "RUF005"]
+"abtem_ase_workbench/core/engine.py" = ["ANN201", "B905", "I001"]
+"abtem_ase_workbench/gui_qt/compare_view.py" = ["B905", "I001"]
+"abtem_ase_workbench/gui_qt/help_texts.py" = ["E501"]
+"abtem_ase_workbench/gui_qt/image_canvas.py" = ["B008", "B905"]
+"abtem_ase_workbench/gui_qt/main_window.py" = ["BLE001", "I001"]
+"abtem_ase_workbench/gui_qt/microscope_panel.py" = ["B905", "I001", "RUF059"]
+"abtem_ase_workbench/gui_qt/results_view.py" = ["BLE001", "I001", "RUF005", "RUF021"]
+"abtem_ase_workbench/gui_qt/script_window.py" = ["BLE001", "I001"]
+"abtem_ase_workbench/gui_qt/specimen_dialogs.py" = ["B008", "B905", "BLE001", "E501", "RUF012", "RUF046", "UP032"]
+"abtem_ase_workbench/gui_qt/specimen_view.py" = ["B905", "BLE001", "E501", "I001"]
+"abtem_ase_workbench/gui_qt/sweep_dialog.py" = ["I001"]
+"abtem_ase_workbench/gui_qt/theme.py" = ["E501"]
+"abtem_ase_workbench/gui_qt/widgets.py" = ["BLE001"]
+"abtem_ase_workbench/specimen/model.py" = ["C401", "I001", "RUF046"]
+"abtem_ase_workbench/specimen/widget.py" = ["B905", "BLE001", "E501", "I001", "RUF005", "UP032"]
+"benchmarks/run.py" = ["E501", "I001", "S603"]
+"docs/figures/math_figures.py" = ["B905"]
+"docs/figures/physics_figures.py" = ["I001"]
+"emworkbench/desktop.py" = ["BLE001", "I001", "S101", "S603", "SIM115"]
+"emworkbench/runtime.py" = ["I001"]
+"examples/scripts/vibration_from_dynamics.py" = ["I001"]
+"packaging/make_icon.py" = ["RUF005"]
+"packaging/windows/build.py" = ["I001", "S603"]
+"packaging/windows/installer_smoke.py" = ["B023", "I001", "S101", "S603"]
+"tests/convergence_modes.py" = ["B008", "I001"]
+"tests/published_stem.py" = ["B008", "B023"]
+"tests/reference_data/make_bloch_references.py" = ["E741", "I001", "UP032"]
+"tests/reference_data/make_cbed_references.py" = ["E741", "I001"]
+"tests/test_published_experiments.py" = ["I001"]
+"tests/test_published_stem.py" = ["I001"]
+"tests/test_qt_main.py" = ["I001"]
+"tests/test_qt_new_modes.py" = ["I001", "RUF034", "RUF100"]
+"tests/test_qt_results.py" = ["C420", "I001", "RUF100"]

@@ -105,8 +105,8 @@ def load_experiment(path, reciprocal=False):
     try:
         with Image.open(path) as image:
             pixel = None if reciprocal else _tiff_pixel_nm(image)
-            if getattr(image, "n_frames", 1) > 1:
-                notes.append(f"Only the first of {image.n_frames} images in the file is used.")
+            if (frames := getattr(image, "n_frames", 1)) > 1:
+                notes.append(f"Only the first of {frames} images in the file is used.")
             image.load()
             image = ImageOps.exif_transpose(image)
             if image.mode in ("P", "PA", "CMYK", "YCbCr", "LAB", "HSV", "RGBA", "RGBX", "RGBa"):

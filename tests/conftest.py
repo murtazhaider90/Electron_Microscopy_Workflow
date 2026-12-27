@@ -14,7 +14,6 @@ display / Xvfb); both are skipped unless the corresponding flag is given:
 import os
 import sys
 
-import numpy as np
 import pytest
 
 # Make the flat package modules importable (tests/ sits inside the package).
@@ -26,7 +25,7 @@ try:
     import abtem  # noqa: F401
 
     HAVE_ABTEM = True
-except Exception:
+except ImportError:
     HAVE_ABTEM = False
 
 # Register the Workbench on the ASE GUI class ONCE for the session, so the
@@ -34,10 +33,10 @@ except Exception:
 # the same mechanism the ``abtem-ase-gui`` console command uses.
 try:
     from abtem_ase_workbench.launcher import register_tool as _register_tool
-
-    _register_tool()
-except Exception:
+except ImportError:  # no Tk here; the GUI tests say so themselves
     pass
+else:
+    _register_tool()
 
 
 def pytest_addoption(parser):
@@ -117,6 +116,23 @@ def mos2_slab():
 
 
 SI_A = 5.43  # Å, used by the diffraction structure-factor gate
+
+
+@pytest.fixture
+def ase_window():
+    """Function that opens ASE's window. Only a missing display skips a test; any other error fails it."""
+
+    def start(atoms):
+        import tkinter
+
+        from ase.gui.gui import GUI
+
+        try:
+            return GUI(images=[atoms])
+        except tkinter.TclError as error:
+            pytest.skip(f"no display: {error}")
+
+    return start
 
 
 @pytest.fixture(autouse=True)
