@@ -1,4 +1,5 @@
 """Installer acceptance check for disposable Windows CI accounts only."""
+
 import ctypes
 import json
 from pathlib import Path
@@ -42,11 +43,20 @@ def verify_installer(release, smoke):
     with tempfile.TemporaryDirectory(prefix="EMW install with spaces ") as directory:
         target = Path(directory) / "Application"
         for tasks in ("", "desktopicon"):
-            subprocess.run([str(release / "ElectronMicroscopyWorkbench-Setup.exe"),
-                            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-",
-                            f"/DIR={target}", f"/TASKS={tasks}",
-                            f"/LOG={release / ('install-' + (tasks or 'default') + '.log')}"],
-                           check=True, timeout=900)
+            subprocess.run(
+                [
+                    str(release / "ElectronMicroscopyWorkbench-Setup.exe"),
+                    "/VERYSILENT",
+                    "/SUPPRESSMSGBOXES",
+                    "/NORESTART",
+                    "/SP-",
+                    f"/DIR={target}",
+                    f"/TASKS={tasks}",
+                    f"/LOG={release / ('install-' + (tasks or 'default') + '.log')}",
+                ],
+                check=True,
+                timeout=900,
+            )
             try:
                 assert start.exists(), "Start Menu shortcut missing"
                 assert desktop.exists() == bool(tasks), "Desktop shortcut task incorrect"
@@ -62,15 +72,31 @@ def verify_installer(release, smoke):
                 registered = installed("UninstallString")
                 assert registered, "No uninstaller registered"
                 uninstaller = Path(registered.strip('"'))
-                print(f"Uninstalling with {uninstaller.name}; present: "
-                      f"{sorted(path.name for path in target.glob('unins*'))}", flush=True)
+                print(
+                    f"Uninstalling with {uninstaller.name}; present: "
+                    f"{sorted(path.name for path in target.glob('unins*'))}",
+                    flush=True,
+                )
                 if uninstaller.exists():
-                    subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES",
-                                    "/NORESTART", f"/LOG={release / ('uninstall-' + (tasks or 'default') + '.log')}"],
-                                   check=True, timeout=900)
+                    subprocess.run(
+                        [
+                            str(uninstaller),
+                            "/VERYSILENT",
+                            "/SUPPRESSMSGBOXES",
+                            "/NORESTART",
+                            f"/LOG={release / ('uninstall-' + (tasks or 'default') + '.log')}",
+                        ],
+                        check=True,
+                        timeout=900,
+                    )
             executable = target / "ElectronMicroscopyWorkbench.exe"
-            wait_until(lambda: not (start.exists() or desktop.exists() or executable.exists()
-                                    or installed() or uninstaller.exists()))
+            wait_until(
+                lambda: (
+                    not (
+                        start.exists() or desktop.exists() or executable.exists() or installed() or uninstaller.exists()
+                    )
+                )
+            )
             assert not start.exists() and not desktop.exists(), "Shortcuts survived uninstall"
             assert installed() is None, "Uninstall registration survived uninstall"
             assert not executable.exists(), "Application survived uninstall"

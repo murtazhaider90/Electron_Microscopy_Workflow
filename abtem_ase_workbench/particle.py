@@ -9,6 +9,7 @@ small") or is treated as a crystal that cannot be tilted freely.
 be simulated with the same view matrix. Relative atom positions never change,
 the view matrix is never changed, and a finite specimen never becomes periodic.
 """
+
 from dataclasses import asdict, dataclass
 
 import numpy as np
@@ -25,6 +26,7 @@ VACUUM = 5.0
 @dataclass(frozen=True)
 class Treatment:
     """``kind`` is ``"isolated"`` or ``"periodic"``; ``note`` says what was done and why."""
+
     kind: str
     note: str = ""
     joined: bool = False
@@ -113,8 +115,9 @@ def as_viewed(atoms, view_axes, treat="auto", vacuum=VACUUM):
     if not np.all(np.isfinite(atoms.positions)) or not np.all(np.isfinite(atoms.cell.array)):
         raise ValueError("Some atom positions or cell vectors are not valid numbers.")
     if np.any(atoms.numbers == 0):
-        raise ValueError(f"{np.sum(atoms.numbers == 0)} atoms have no element (symbol X). "
-                         "Give them an element or delete them.")
+        raise ValueError(
+            f"{np.sum(atoms.numbers == 0)} atoms have no element (symbol X). Give them an element or delete them."
+        )
     axes = backend._validated_view_axes(view_axes)
     work, notes, joined = atoms.copy(), [], False
     # ASE constraints (fixed atoms) block set_positions, so part or all of the
@@ -127,8 +130,10 @@ def as_viewed(atoms, view_axes, treat="auto", vacuum=VACUUM):
         particle = isolated_copy(work)
         if particle is not None:
             joined = not np.allclose(particle.positions, work.positions)
-            notes.append("Single particle in an empty box: simulated without repeating neighbours."
-                         + (" Its parts were joined across the cell boundary." if joined else ""))
+            notes.append(
+                "Single particle in an empty box: simulated without repeating neighbours."
+                + (" Its parts were joined across the cell boundary." if joined else "")
+            )
             work = particle
         elif treat == "isolated":
             notes.append("Simulated as exactly the atoms shown, without repeating neighbours.")
@@ -136,8 +141,10 @@ def as_viewed(atoms, view_axes, treat="auto", vacuum=VACUUM):
         elif _exactly_periodic(work, axes):
             return work, Treatment("periodic", "Simulated as a repeating structure.")
         else:
-            notes.append("A repeating structure cannot be exact at this angle, so exactly the atoms shown were "
-                         "simulated. Edges are visible; repeat the cell for a larger piece.")
+            notes.append(
+                "A repeating structure cannot be exact at this angle, so exactly the atoms shown were "
+                "simulated. Edges are visible; repeat the cell for a larger piece."
+            )
             work.pbc = False
 
     boxed = not _fits(work, axes)

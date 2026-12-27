@@ -5,6 +5,7 @@ closely. Intensities are compared with the known error of the independent-atom
 model, which ignores chemical bonding: these tests fix the size of that error so
 that the documentation stays true, and would catch any change to it.
 """
+
 import numpy as np
 import pytest
 
@@ -28,7 +29,8 @@ def test_bilayer_spots_vanish_at_the_published_tilt():
 def test_second_order_bilayer_spot_vanishes_near_eleven_degrees():
     angles = range(7, 14)
     assert lab.extremum(angles, lab.tilt_curve(2, angles, order=3)) == pytest.approx(
-        lab.BILAYER_SECOND_ORDER_ZERO, abs=1.0)
+        lab.BILAYER_SECOND_ORDER_ZERO, abs=1.0
+    )
 
 
 def test_single_layer_has_no_minimum_when_tilted():

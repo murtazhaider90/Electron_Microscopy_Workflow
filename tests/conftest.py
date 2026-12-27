@@ -10,6 +10,7 @@ display / Xvfb); both are skipped unless the corresponding flag is given:
     pytest --run-slow              # + abTEM physics gates
     pytest --run-slow --run-gui    # + GUI smoke tests (use xvfb-run)
 """
+
 import os
 import sys
 
@@ -23,6 +24,7 @@ if _PKG not in sys.path:
 
 try:
     import abtem  # noqa: F401
+
     HAVE_ABTEM = True
 except Exception:
     HAVE_ABTEM = False
@@ -32,16 +34,17 @@ except Exception:
 # the same mechanism the ``abtem-ase-gui`` console command uses.
 try:
     from abtem_ase_workbench.launcher import register_tool as _register_tool
+
     _register_tool()
 except Exception:
     pass
 
 
 def pytest_addoption(parser):
-    parser.addoption("--run-slow", action="store_true", default=False,
-                     help="run abTEM physics tests (slow)")
-    parser.addoption("--run-gui", action="store_true", default=False,
-                     help="run Tk GUI smoke tests (need a display / Xvfb)")
+    parser.addoption("--run-slow", action="store_true", default=False, help="run abTEM physics tests (slow)")
+    parser.addoption(
+        "--run-gui", action="store_true", default=False, help="run Tk GUI smoke tests (need a display / Xvfb)"
+    )
 
 
 def pytest_configure(config):
@@ -70,6 +73,7 @@ def pytest_collection_modifyitems(config, items):
 def pt13():
     """A — finite Pt13 nanoparticle in vacuum, pbc [F,F,F]."""
     from ase.cluster import Icosahedron
+
     a = Icosahedron("Pt", noshells=2)
     a.center(vacuum=6.0)
     return a
@@ -79,6 +83,7 @@ def pt13():
 def si_bulk():
     """B — periodic Si diamond conventional cell, pbc [T,T,T]."""
     from ase.build import bulk
+
     return bulk("Si", "diamond", a=5.43, cubic=True)
 
 
@@ -86,6 +91,7 @@ def si_bulk():
 def si_thick():
     """B' — Si with thickness along z for diffraction (still one in-plane cell)."""
     from ase.build import bulk
+
     return bulk("Si", "diamond", a=5.43, cubic=True) * (1, 1, 6)
 
 
@@ -93,6 +99,7 @@ def si_thick():
 def graphene_slab():
     """C — graphene 2D slab, pbc [T,T,F], vacuum in z."""
     from ase.build import graphene
+
     a = graphene()
     a.center(vacuum=8.0, axis=2)
     a.set_pbc([True, True, False])
@@ -103,6 +110,7 @@ def graphene_slab():
 def mos2_slab():
     """C — MoS2 2D slab, pbc [T,T,F]."""
     from ase.build import mx2
+
     a = mx2(formula="MoS2", kind="2H", a=3.18, thickness=3.19, vacuum=8.0)
     a.set_pbc([True, True, False])
     return a

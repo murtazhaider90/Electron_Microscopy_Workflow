@@ -1,4 +1,5 @@
 """Graceful error handling gates."""
+
 import numpy as np
 import pytest
 from ase import Atoms
@@ -14,8 +15,7 @@ def test_abtem_missing_message(monkeypatch):
         be.simulate_tem_from_atoms(bulk("Si", "diamond", a=5.43, cubic=True))
     assert "abtem" in str(e.value).lower()
     with pytest.raises(RuntimeError):
-        be.simulate_diffraction_from_atoms(bulk("Si", "diamond", a=5.43,
-                                                cubic=True))
+        be.simulate_diffraction_from_atoms(bulk("Si", "diamond", a=5.43, cubic=True))
 
 
 @pytest.mark.slow

@@ -1,4 +1,5 @@
 """Writable per-user paths and diagnostics, independent of scientific engines."""
+
 import faulthandler
 import logging
 from logging.handlers import RotatingFileHandler
@@ -17,8 +18,12 @@ _crash_stream = None
 def user_paths():
     # No version suffix: preferences survive upgrades. No writes to the install tree.
     dirs = PlatformDirs(APP_ID, appauthor=False, roaming=False)
-    paths = {"config": Path(dirs.user_config_dir), "data": Path(dirs.user_data_dir),
-             "cache": Path(dirs.user_cache_dir), "logs": Path(dirs.user_log_dir)}
+    paths = {
+        "config": Path(dirs.user_config_dir),
+        "data": Path(dirs.user_data_dir),
+        "cache": Path(dirs.user_cache_dir),
+        "logs": Path(dirs.user_log_dir),
+    }
     for path in paths.values():
         path.mkdir(parents=True, exist_ok=True)
     return paths
@@ -26,11 +31,13 @@ def user_paths():
 
 def _remove_old_logs(folder):
     """Every process has its own log, so keep only the most recent ones."""
+
     def age(path):
         try:
             return path.stat().st_mtime
         except OSError:
             return 0.0
+
     for path in sorted(folder.glob("workbench-*.log*"), key=age, reverse=True)[KEEP_PROCESS_LOGS:]:
         try:
             path.unlink()
@@ -48,11 +55,12 @@ def configure_runtime():
     os.environ.setdefault("NUMBA_CACHE_DIR", str(paths["cache"] / "numba"))
     _remove_old_logs(paths["logs"])
     # Separate processes must not rotate the same file concurrently.
-    handler = RotatingFileHandler(paths["logs"] / f"workbench-{os.getpid()}.log",
-                                  maxBytes=2_000_000, backupCount=3, encoding="utf-8")
-    logging.basicConfig(level=logging.INFO, handlers=[handler],
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-                        force=True)
+    handler = RotatingFileHandler(
+        paths["logs"] / f"workbench-{os.getpid()}.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8"
+    )
+    logging.basicConfig(
+        level=logging.INFO, handlers=[handler], format="%(asctime)s %(levelname)s %(name)s: %(message)s", force=True
+    )
     _crash_stream = (paths["logs"] / "crash.log").open("a", encoding="utf-8")
     faulthandler.enable(_crash_stream)
     # Windowed PyInstaller applications have no stdout/stderr.
@@ -73,6 +81,7 @@ def use_software_opengl():
     if sys.platform == "win32":
         # Qt and VisPy load OpenGL separately; point both at the renderer Qt ships.
         import PySide6
+
         os.environ["QT_OPENGL"] = "software"
         os.environ["VISPY_GL_LIB"] = str(Path(PySide6.__file__).parent / "opengl32sw.dll")
     else:

@@ -7,6 +7,7 @@ editing your ASE install. All `ase gui` arguments pass straight through:
     python run_gui.py                   # empty ASE GUI
     python run_gui.py structure.cif     # open a file
 """
+
 import os
 import sys
 

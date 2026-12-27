@@ -1,4 +1,5 @@
 """ASE editing and orthographic view contract, independent of any GUI/physics."""
+
 from copy import deepcopy
 from itertools import product
 from math import gcd
@@ -14,14 +15,22 @@ from ase.cluster import Icosahedron, Decahedron, Octahedron
 from ase.neighborlist import natural_cutoffs
 from scipy.spatial import cKDTree
 from ..core.errors import WorkbenchError
-from ..core.specimen_tools import (cut_finite_specimen, fit_tilt_safe_box, fixed_mask,
-                                   make_supercell, with_fixed, zone_axis_view)
+from ..core.specimen_tools import (
+    cut_finite_specimen,
+    fit_tilt_safe_box,
+    fixed_mask,
+    make_supercell,
+    with_fixed,
+    zone_axis_view,
+)
 from ..orientation import set_view_axes, zone_axis_direction, plane_normal_direction
 
-MAX_ATOMS = 200_000            # refuse to build or repeat beyond this
+MAX_ATOMS = 200_000  # refuse to build or repeat beyond this
 HISTORY_ATOM_BUDGET = 4_000_000  # atoms kept alive by undo history
-NONMETALS = np.isin(np.arange(len(covalent_radii)), [
-    1, 2, 5, 6, 7, 8, 9, 10, 14, 15, 16, 17, 18, 32, 33, 34, 35, 36, 51, 52, 53, 54, 85, 86])
+NONMETALS = np.isin(
+    np.arange(len(covalent_radii)),
+    [1, 2, 5, 6, 7, 8, 9, 10, 14, 15, 16, 17, 18, 32, 33, 34, 35, 36, 51, 52, 53, 54, 85, 86],
+)
 CRYSTAL_CELL_KEY = "crystal_cell_angstrom"  # info entry: lattice a finite piece was cut from
 
 
@@ -74,6 +83,7 @@ def same_structure(a, b):
     ``Atoms.__eq__`` compares elements, positions, cell and boundaries only, so
     an edit of tags, moments or fixed atoms would count as "nothing changed".
     """
+
     def described(atoms):
         out = []
         for constraint in atoms.constraints:
@@ -82,10 +92,15 @@ def same_structure(a, b):
             except (AttributeError, NotImplementedError):
                 out.append(repr(constraint))
         return repr(out)
-    return (a == b and a.arrays.keys() == b.arrays.keys()
-            and all(np.array_equal(v, b.arrays[k]) for k, v in a.arrays.items())
-            and np.array_equal(a.get_celldisp(), b.get_celldisp())
-            and described(a) == described(b) and repr(a.info) == repr(b.info))
+
+    return (
+        a == b
+        and a.arrays.keys() == b.arrays.keys()
+        and all(np.array_equal(v, b.arrays[k]) for k, v in a.arrays.items())
+        and np.array_equal(a.get_celldisp(), b.get_celldisp())
+        and described(a) == described(b)
+        and repr(a.info) == repr(b.info)
+    )
 
 
 def change_elements(atoms, indices, numbers):
@@ -127,16 +142,18 @@ def measure(atoms, indices):
         text = f"{drawn:.{digits}f}{unit}"
         if nearest:
             close = function(*args, mic=True)
-            if abs(close - drawn) > 0.5 * 10 ** -digits:
+            if abs(close - drawn) > 0.5 * 10**-digits:
                 text += f" (nearest copies {close:.{digits}f}{unit})"
         return text
+
     try:
         if len(i) == 2:
             return f"{names[0]}–{names[1]} {value(atoms.get_distance, *i, unit=' Å')}"
         if len(i) == 3:
             corners = [(1, 0, 2), (0, 1, 2), (0, 2, 1)]
             return "Angles " + ", ".join(
-                f"at {names[b]} {value(atoms.get_angle, i[a], i[b], i[c], unit='°')}" for a, b, c in corners)
+                f"at {names[b]} {value(atoms.get_angle, i[a], i[b], i[c], unit='°')}" for a, b, c in corners
+            )
         return f"Dihedral {'–'.join(names)} {value(atoms.get_dihedral, *i, unit='°')}"
     except (ZeroDivisionError, ValueError):  # coincident or collinear atoms
         return "–".join(names) + ": no angle is defined"
@@ -144,9 +161,12 @@ def measure(atoms, indices):
 
 def validated_axes(value):
     a = np.asarray(value, dtype=float)
-    if (a.shape != (3, 3) or not np.isfinite(a).all()
-            or not np.allclose(a.T @ a, np.eye(3), atol=1e-10, rtol=0)
-            or not np.isclose(np.linalg.det(a), 1, atol=1e-10, rtol=0)):
+    if (
+        a.shape != (3, 3)
+        or not np.isfinite(a).all()
+        or not np.allclose(a.T @ a, np.eye(3), atol=1e-10, rtol=0)
+        or not np.isclose(np.linalg.det(a), 1, atol=1e-10, rtol=0)
+    ):
         raise ValueError("View matrix must be a finite right-handed orthonormal 3×3 matrix.")
     return a.copy()
 
@@ -158,6 +178,7 @@ class View:
     the observer: the atom with the largest beam coordinate is drawn in front.
     Pan, scale and pivot affect presentation only, never simulation orientation.
     """
+
     def __init__(self):
         self._axes = np.eye(3)
         self.pivot = np.zeros(3)
@@ -182,7 +203,7 @@ class View:
             return
         x, y, z = vector / angle
         k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-        self._turn(np.eye(3) + np.sin(angle)*k + (1-np.cos(angle))*(k @ k))
+        self._turn(np.eye(3) + np.sin(angle) * k + (1 - np.cos(angle)) * (k @ k))
 
     def roll(self, angle):
         """Turn clockwise on screen about the beam, in radians."""
@@ -199,7 +220,7 @@ class View:
     def project(self, positions, size):
         q = (np.asarray(positions) - self.pivot) @ self._axes
         pixels = q[:, :2] * [self.scale, -self.scale]
-        return pixels + np.asarray(size)/2 + self.pan, q[:, 2]
+        return pixels + np.asarray(size) / 2 + self.pan, q[:, 2]
 
     def fit(self, atoms, size, extra=None):
         """Frame the atoms, and optionally further points such as cell corners."""
@@ -209,26 +230,26 @@ class View:
         self.pan[:] = 0
         if not len(points):
             self.pivot = np.zeros(3)
-            extent = np.ones(2)*3
+            extent = np.ones(2) * 3
         else:
             self.pivot = (points.min(axis=0) + points.max(axis=0)) / 2
             q = (points - self.pivot) @ self._axes
             extent = np.ptp(q[:, :2], axis=0) + 3
             middle = (q[:, :2].min(axis=0) + q[:, :2].max(axis=0)) / 2
-        self.scale = float(np.min(np.asarray(size)*0.8/extent))
+        self.scale = float(np.min(np.asarray(size) * 0.8 / extent))
         if len(points):
             self.pan = middle * [-self.scale, self.scale]
 
     def pick(self, positions, size, pixel, radius=12):
         """Front-most atom under ``pixel``; ``radius`` in pixels, one value or one per atom."""
         xy, z = self.project(positions, size)
-        distance = np.linalg.norm(xy-np.asarray(pixel), axis=1)
+        distance = np.linalg.norm(xy - np.asarray(pixel), axis=1)
         candidates = np.flatnonzero(distance <= radius)
         if not len(candidates):
             return None
         depth = z[candidates]
         if np.ndim(radius):  # height of each sphere surface under the pointer
-            depth = depth * self.scale + np.sqrt(np.asarray(radius)[candidates]**2 - distance[candidates]**2)
+            depth = depth * self.scale + np.sqrt(np.asarray(radius)[candidates] ** 2 - distance[candidates] ** 2)
         # Positive beam depth is nearest the observer in this display convention.
         return int(candidates[np.argmax(depth)])
 
@@ -240,6 +261,7 @@ class Specimen:
     history. Observers are called after successful commits/undo/redo. A stored
     structure is never modified in place, so history entries can share it.
     """
+
     def __init__(self, atoms=None, history_limit=100):
         self._atoms = deepcopy(atoms if atoms is not None else Atoms())
         self._selection, self._order = set(), []
@@ -247,9 +269,9 @@ class Specimen:
         if not isinstance(history_limit, int) or history_limit < 1:
             raise ValueError("History limit must be a positive integer.")
         self.history_limit = history_limit
-        self.revision = 0          # changes with the structure, not with the view
+        self.revision = 0  # changes with the structure, not with the view
         self.orientation_source = {"orientation_source": "default"}
-        self.edits = ()            # labels of the structure edits since reset()
+        self.edits = ()  # labels of the structure edits since reset()
         self._undo, self._redo = [], []
         self.observers = []
 
@@ -285,8 +307,7 @@ class Specimen:
         return self._atoms
 
     def _snapshot(self):
-        return (self._atoms, set(self.selection), self.view.axes,
-                dict(self.orientation_source), self.edits)
+        return (self._atoms, set(self.selection), self.view.axes, dict(self.orientation_source), self.edits)
 
     def notify(self):
         for callback in tuple(self.observers):
@@ -294,7 +315,7 @@ class Specimen:
 
     def _remember(self, label, snapshot):
         self._undo.append((label, snapshot))
-        self._undo = self._undo[-self.history_limit:]
+        self._undo = self._undo[-self.history_limit :]
         self._redo.clear()
         # Large structures: drop the oldest steps rather than exhaust memory.
         seen, total = set(), 0
@@ -304,13 +325,16 @@ class Specimen:
                 seen.add(id(atoms))
                 total += len(atoms)
             if total > HISTORY_ATOM_BUDGET and index < len(self._undo) - 1:
-                del self._undo[:index + 1]
+                del self._undo[: index + 1]
                 break
 
     @staticmethod
     def _validated(candidate):
-        if (not isinstance(candidate, Atoms) or not np.isfinite(candidate.positions).all()
-                or not np.isfinite(candidate.cell.array).all()):
+        if (
+            not isinstance(candidate, Atoms)
+            or not np.isfinite(candidate.positions).all()
+            or not np.isfinite(candidate.cell.array).all()
+        ):
             raise ValueError("Structure must contain finite ASE atom positions.")
         return candidate
 
@@ -362,8 +386,11 @@ class Specimen:
             return
         lattice = self.crystal_cell()
         if lattice is not None:
-            direction = (zone_axis_direction(uvw, lattice) if uvw is not None
-                         else plane_normal_direction(hkl, lattice.reciprocal()))
+            direction = (
+                zone_axis_direction(uvw, lattice)
+                if uvw is not None
+                else plane_normal_direction(hkl, lattice.reciprocal())
+            )
             if np.linalg.norm(np.cross(direction, self.view.axes[:, 2])) < 1e-7 * np.linalg.norm(direction):
                 return
         self.orientation_source = {"orientation_source": "kept_after_cell_change", "previous": source}
@@ -430,8 +457,9 @@ class Specimen:
 
     def plane_normal(self, hkl, cell=None):
         cell = self._atoms.cell if cell is None else cell
-        self.orient(plane_normal_view(hkl, cell),
-                    {"orientation_source": "plane_normal", "plane_hkl": [int(i) for i in hkl]})
+        self.orient(
+            plane_normal_view(hkl, cell), {"orientation_source": "plane_normal", "plane_hkl": [int(i) for i in hkl]}
+        )
 
     def select(self, indices):
         indices = set(int(i) for i in indices)
@@ -446,14 +474,18 @@ class Specimen:
 
     def delete(self):
         indices = sorted(self.selection)
+
         def remove(a):
             del a[indices]
+
         self.edit("Delete atoms", remove, selection=())
 
     def move(self, displacement):
         indices = sorted(self.selection)
+
         def move(a):
             a.positions[indices] += np.asarray(displacement, dtype=float)
+
         self.edit("Move atoms", move)
 
     def change(self, symbol):
@@ -474,6 +506,7 @@ class Specimen:
                 part = Atoms(numbers=a.numbers[indices], positions=a.positions[indices])
                 part.rotate(angle, axis, center=part.positions.mean(axis=0) if center is None else center)
                 a.positions[indices] = part.positions
+
         self.edit("Rotate atoms", rotate)
 
     def set_fixed(self, fixed):
@@ -490,6 +523,7 @@ class Specimen:
             others = [c for c in a.constraints if not isinstance(c, FixAtoms)]
             with_fixed(a, mask)
             a.set_constraint([*a.constraints, *others])
+
         self.edit("Fix atoms" if fixed else "Release atoms", edit)
 
     def set_cell(self, cell, scale_atoms=False):
@@ -574,8 +608,9 @@ class Specimen:
                     if corner[axis] == 0:
                         other = list(corner)
                         other[axis] = 1
-                        edges.extend([origin + np.asarray(corner) @ a.cell.array,
-                                      origin + np.asarray(other) @ a.cell.array])
+                        edges.extend(
+                            [origin + np.asarray(corner) @ a.cell.array, origin + np.asarray(other) @ a.cell.array]
+                        )
         return segments, np.asarray(edges, dtype=float).reshape(-1, 3)
 
 
@@ -598,12 +633,19 @@ def plane_normal_view(hkl, cell):
 
 def build_specimen(kind, **parameters):
     """Explicit ASE builder registry, no Python evaluation or physics duplication."""
-    builders = {"bulk": build.bulk, "surface": build.surface,
-                "fcc111": build.fcc111, "bcc110": build.bcc110,
-                "hcp0001": build.hcp0001, "graphene": build.graphene,
-                "mx2": build.mx2, "nanotube": build.nanotube,
-                "icosahedron": Icosahedron, "decahedron": Decahedron,
-                "octahedron": Octahedron}
+    builders = {
+        "bulk": build.bulk,
+        "surface": build.surface,
+        "fcc111": build.fcc111,
+        "bcc110": build.bcc110,
+        "hcp0001": build.hcp0001,
+        "graphene": build.graphene,
+        "mx2": build.mx2,
+        "nanotube": build.nanotube,
+        "icosahedron": Icosahedron,
+        "decahedron": Decahedron,
+        "octahedron": Octahedron,
+    }
     if kind not in builders:
         raise ValueError("Unknown ASE builder.")
     return builders[kind](**parameters)
@@ -635,8 +677,11 @@ SHEETS = {
 
 def check_atom_count(count):
     if count > MAX_ATOMS:
-        raise WorkbenchError("too_many_atoms", f"This would contain {count:,} atoms; the limit is {MAX_ATOMS:,}.",
-                             "Choose a smaller size.")
+        raise WorkbenchError(
+            "too_many_atoms",
+            f"This would contain {count:,} atoms; the limit is {MAX_ATOMS:,}.",
+            "Choose a smaller size.",
+        )
     return count
 
 
@@ -662,8 +707,12 @@ def crystal_unit(formula, structure, a, c=None, conventional=True):
         raise WorkbenchError("bad_lattice", "Lattice constants must be greater than zero.")
     if structure == "perovskite":
         symbols = Atoms(formula).get_chemical_symbols()
-        return Atoms(symbols, scaled_positions=[[0, 0, 0], [.5, .5, .5], [.5, .5, 0], [.5, 0, .5], [0, .5, .5]],
-                     cell=[a, a, a], pbc=True)
+        return Atoms(
+            symbols,
+            scaled_positions=[[0, 0, 0], [0.5, 0.5, 0.5], [0.5, 0.5, 0], [0.5, 0, 0.5], [0, 0.5, 0.5]],
+            cell=[a, a, a],
+            pbc=True,
+        )
     if structure == "hcp":
         return build.bulk(formula, "hcp", a=a, c=c, orthorhombic=conventional)
     return build.bulk(formula, structure, a=a, cubic=conventional and structure != "sc")
@@ -692,14 +741,14 @@ def make_surface(unit, indices, layers, repeats, vacuum):
 def particle_count(shape, *size):
     """Exact atom count of ASE's closed-shell clusters, without building them."""
     if shape == "icosahedron":
-        n, = size
-        return (10*n**3 - 15*n**2 + 11*n - 3) // 3
+        (n,) = size
+        return (10 * n**3 - 15 * n**2 + 11 * n - 3) // 3
     if shape == "octahedron":
         n, cut = size
-        return n*(2*n*n + 1)//3 - cut*(cut + 1)*(2*cut + 1)
+        return n * (2 * n * n + 1) // 3 - cut * (cut + 1) * (2 * cut + 1)
     if shape == "decahedron":
         p, q, r = size
-        height, g = p + q + 2*r - 1, p + 2*r
+        height, g = p + q + 2 * r - 1, p + 2 * r
         rings = 0
         for n in range(1, min(g, height)):
             columns = max(0, min(n - 1, g - r - 1) - max(0, n - g + r + 1) + 1)
@@ -712,9 +761,12 @@ def make_particle(shape, symbol, a, size, vacuum):
     """Finite FCC cluster in a box that allows any tilt."""
     if not np.isfinite(a) or a <= 0:
         raise WorkbenchError("bad_lattice", "Lattice constants must be greater than zero.")
-    if shape == "octahedron" and size[0] < 2*size[1] + 1:
-        raise WorkbenchError("bad_size", "The corner cut is too deep for this edge length.",
-                             "Use at most half of the edge length minus one.")
+    if shape == "octahedron" and size[0] < 2 * size[1] + 1:
+        raise WorkbenchError(
+            "bad_size",
+            "The corner cut is too deep for this edge length.",
+            "Use at most half of the edge length minus one.",
+        )
     check_atom_count(particle_count(shape, *size))
     maker = {"icosahedron": Icosahedron, "decahedron": Decahedron, "octahedron": Octahedron}[shape]
     cluster = maker(symbol, *size, latticeconstant=a)
@@ -754,11 +806,11 @@ def make_sheet(formula, a, thickness, repeats, vacuum, phase="2H"):
 
 
 def nanotube_count(n, m, length):
-    return 4 * (n*n + n*m + m*m) // gcd(2*n + m, 2*m + n) * length
+    return 4 * (n * n + n * m + m * m) // gcd(2 * n + m, 2 * m + n) * length
 
 
 def make_nanotube(n, m, length, bond, vacuum, periodic=False, symbol="C"):
-    length, = positive_integers([length], "Length")
+    (length,) = positive_integers([length], "Length")
     if n < 1 or m < 0 or m > n:
         raise WorkbenchError("bad_size", "Use chiral indices with n of at least 1 and m between 0 and n.")
     if bond <= 0 or vacuum < 0:

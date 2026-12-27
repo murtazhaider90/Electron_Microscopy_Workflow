@@ -1,9 +1,9 @@
 """Parameter sweep dialog: ranges in, a validated SweepPlan out."""
+
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QSpinBox)
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox
 
 from ..application.sweeps import SWEEP_FIELDS, SweepPlan, swept_value, sweep_fields
 from ..core.api import MAX_GRID
@@ -51,8 +51,11 @@ class SweepDialog(FormDialog):
         self.body.addLayout(grid)
         self.total = QLabel()
         self.body.addWidget(self.total)
-        self.body.addWidget(role_label("Every run uses the current specimen, orientation and noise seed. "
-                                       "Results appear in the history."))
+        self.body.addWidget(
+            role_label(
+                "Every run uses the current specimen, orientation and noise seed. Results appear in the history."
+            )
+        )
         row = QHBoxLayout()
         self.path = QLineEdit()
         self.path.setPlaceholderText("Optional: also save images and an index to a folder")
@@ -74,7 +77,9 @@ class SweepDialog(FormDialog):
         out = {}
         for name, (use, start, stop, count, factor) in self.rows.items():
             if use.isChecked():
-                out[name] = [float(f"{v / factor:.12g}") for v in np.linspace(start.value(), stop.value(), count.value())]
+                out[name] = [
+                    float(f"{v / factor:.12g}") for v in np.linspace(start.value(), stop.value(), count.value())
+                ]
         return out
 
     def _update(self, *_):
@@ -89,5 +94,8 @@ class SweepDialog(FormDialog):
         if self.folder:
             self.folder.mkdir(parents=True, exist_ok=True)
             if any(self.folder.iterdir()):
-                raise WorkbenchError("folder_not_empty", "That folder already contains files.",
-                                     "Choose an empty folder so nothing is overwritten.")
+                raise WorkbenchError(
+                    "folder_not_empty",
+                    "That folder already contains files.",
+                    "Choose an empty folder so nothing is overwritten.",
+                )

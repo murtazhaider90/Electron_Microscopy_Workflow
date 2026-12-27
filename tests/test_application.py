@@ -1,4 +1,5 @@
 """Worker lifecycle, sweeps, project files and replay."""
+
 import json
 import os
 import subprocess
@@ -12,8 +13,13 @@ from ase.build import bulk
 
 from abtem_ase_workbench.application.export import export_replay_bundle, save_oriented_specimen, save_result
 from abtem_ase_workbench.application.jobs import JobService
-from abtem_ase_workbench.application.project_store import (ProjectState, load_project, load_request,
-                                                           save_project, save_request)
+from abtem_ase_workbench.application.project_store import (
+    ProjectState,
+    load_project,
+    load_request,
+    save_project,
+    save_request,
+)
 from abtem_ase_workbench.application.sweeps import SweepPlan, write_sweep_index
 from abtem_ase_workbench.backend import apply_view_rotation
 from abtem_ase_workbench.core import NumericalSettings, SimulationResult, WorkbenchError
@@ -30,8 +36,11 @@ def fake_runner(req, progress):
         time.sleep(60)
     if req.label == "fail":
         raise RuntimeError("private detail")
-    meta = {"pid": os.getpid(), "gui_modules": sorted({"PySide6", "tkinter", "vispy"} & set(sys.modules)),
-            "actual_sampling_angstrom": [0.1, 0.2]}
+    meta = {
+        "pid": os.getpid(),
+        "gui_modules": sorted({"PySide6", "tkinter", "vispy"} & set(sys.modules)),
+        "actual_sampling_angstrom": [0.1, 0.2],
+    }
     return SimulationResult(req, np.arange(6.0).reshape(2, 3), meta)
 
 
@@ -123,7 +132,13 @@ def test_sweep_varies_only_requested_settings():
     runs = plan.requests()
     assert len(runs) == len(plan) == 6
     assert [(r.microscope.defocus_angstrom, r.microscope.voltage_kv) for r in runs] == [
-        (0, 80), (0, 200), (0, 300), (50, 80), (50, 200), (50, 300)]
+        (0, 80),
+        (0, 200),
+        (0, 300),
+        (50, 80),
+        (50, 200),
+        (50, 300),
+    ]
     assert len({r.request_id for r in runs}) == 6
     for run in runs:
         assert run.specimen is base.specimen and run.tem == base.tem
@@ -191,6 +206,7 @@ def test_project_files_cannot_execute_code(tmp_path, monkeypatch):
     path = save_request(request(), tmp_path / "run.emwrun")
     evil = tmp_path / "evil.emwrun"
     import io
+
     buffer = io.BytesIO()
     np.save(buffer, np.array([{"x": 1}], dtype=object), allow_pickle=True)
     with zipfile.ZipFile(path) as source, zipfile.ZipFile(evil, "w") as target:
@@ -202,6 +218,7 @@ def test_project_files_cannot_execute_code(tmp_path, monkeypatch):
 
 def test_oriented_export_is_rotated_once(tmp_path):
     import ase.io
+
     req = request()
     exported = ase.io.read(save_oriented_specimen(req, tmp_path / "o.extxyz"))
     expected = apply_view_rotation(req.specimen.to_atoms(), TILT)
@@ -211,6 +228,7 @@ def test_oriented_export_is_rotated_once(tmp_path):
 @pytest.mark.slow
 def test_replay_bundle_reproduces_the_image(tmp_path):
     from abtem_ase_workbench.core.api import run_simulation
+
     result = run_simulation(request(numerics=NumericalSettings(64)))
     folder = export_replay_bundle(result, tmp_path / "bundle with spaces")
     subprocess.run([sys.executable, str(folder / "replay.py")], check=True, capture_output=True, cwd=tmp_path)
@@ -244,6 +262,7 @@ def test_save_result_record(tmp_path):
 def test_oriented_export_turns_the_remembered_lattice_too(tmp_path):
     import ase.io
     from abtem_ase_workbench.core.specimen_tools import zone_axis_view
+
     crystal = bulk("Si", cubic=True)
     axes = zone_axis_view((1, 1, 1), crystal.cell)
     atoms = particle()
@@ -269,15 +288,18 @@ def _tampered(tmp_path, change):
     return bad
 
 
-@pytest.mark.parametrize("change", [
-    lambda m: m["setup"]["request"]["microscope"].update(voltage_kv="200"),
-    lambda m: m["setup"]["request"]["numerics"].update(grid_points=None),
-    lambda m: m["setup"]["request"].update(view_axes=[[1, 0], [0, 1]]),
-    lambda m: m["results"][0].update(metadata=[1]),
-    lambda m: m["results"][0].update(image="specimens/0/array0.npy"),
-    lambda m: m.update(ui="dark"),
-    lambda m: m.update(results=None),
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda m: m["setup"]["request"]["microscope"].update(voltage_kv="200"),
+        lambda m: m["setup"]["request"]["numerics"].update(grid_points=None),
+        lambda m: m["setup"]["request"].update(view_axes=[[1, 0], [0, 1]]),
+        lambda m: m["results"][0].update(metadata=[1]),
+        lambda m: m["results"][0].update(image="specimens/0/array0.npy"),
+        lambda m: m.update(ui="dark"),
+        lambda m: m.update(results=None),
+    ],
+)
 def test_malformed_projects_are_refused_before_use(tmp_path, change):
     with pytest.raises(WorkbenchError) as caught:
         load_project(_tampered(tmp_path, change))
@@ -288,7 +310,7 @@ def test_zip_bomb_is_refused_without_unpacking(tmp_path):
     bomb = tmp_path / "bomb.emw"
     with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", "{}")
-        archive.writestr("big.npy", bytes(300 * 1024 ** 2))
+        archive.writestr("big.npy", bytes(300 * 1024**2))
     with pytest.raises(WorkbenchError) as caught:
         load_project(bomb)
     assert caught.value.code == "bad_file"

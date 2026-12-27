@@ -5,6 +5,7 @@ box, converts units, checks the limits that abTEM does not check, and turns the
 results into channels with calibration. Specimen preparation is shared with the
 imaging modes (``backend._prepare_potential``), so every mode sees the same atoms.
 """
+
 from dataclasses import dataclass
 import math
 
@@ -17,12 +18,13 @@ from .models import Channel
 FWHM_TO_SIGMA = 1 / (2 * math.sqrt(2 * math.log(2)))
 PROBE_MARGIN_ANGSTROM = 2.0
 ROWS_PER_STEP = 4  # how often a scan reports progress
-MAX_POTENTIAL_BYTES = 1024 ** 3
+MAX_POTENTIAL_BYTES = 1024**3
 
 
 @dataclass
 class NativeRun:
     """Native objects of one request. ``atoms`` are oriented, with the beam along +z."""
+
     atoms: object
     potential: object
     wave: object
@@ -38,12 +40,19 @@ def options_from(request):
         aberrations[name] = math.radians(value) if name.startswith("phi") else float(value)
     sigmas = thermal.rms_displacement_angstrom
     return backend.EngineOptions(
-        slice_thickness=n.slice_thickness_angstrom, parametrization=n.parametrization, projection=n.projection,
+        slice_thickness=n.slice_thickness_angstrom,
+        parametrization=n.parametrization,
+        projection=n.projection,
         phonon_configurations=thermal.configurations,
-        phonon_sigmas=dict(sigmas) if isinstance(sigmas, dict) else sigmas, phonon_seed=thermal.seed,
-        thickness_step=request.thickness_step_angstrom, device=None if n.device == "cpu" else n.device,
-        beam_tilt=(m.beam_tilt_right_mrad, m.beam_tilt_up_mrad), aperture=m.objective_aperture_mrad,
-        focal_samples=n.focal_samples, aberrations=aberrations)
+        phonon_sigmas=dict(sigmas) if isinstance(sigmas, dict) else sigmas,
+        phonon_seed=thermal.seed,
+        thickness_step=request.thickness_step_angstrom,
+        device=None if n.device == "cpu" else n.device,
+        beam_tilt=(m.beam_tilt_right_mrad, m.beam_tilt_up_mrad),
+        aperture=m.objective_aperture_mrad,
+        focal_samples=n.focal_samples,
+        aberrations=aberrations,
+    )
 
 
 def _probe_parameters(request, preparation):
@@ -53,10 +62,15 @@ def _probe_parameters(request, preparation):
     box. Ours is measured from the middle of the specimen, as in every other mode.
     """
     m = request.microscope
-    kwargs = {"defocus": m.defocus_angstrom + preparation["entrance_face_to_specimen_centre_angstrom"],
-              "Cs": m.cs_angstrom, "C5": m.c5_angstrom, "astigmatism": m.astigmatism_angstrom,
-              "astigmatism_angle": math.radians(m.astigmatism_angle_deg), "coma": m.coma_angstrom,
-              "coma_angle": math.radians(m.coma_angle_deg)}
+    kwargs = {
+        "defocus": m.defocus_angstrom + preparation["entrance_face_to_specimen_centre_angstrom"],
+        "Cs": m.cs_angstrom,
+        "C5": m.c5_angstrom,
+        "astigmatism": m.astigmatism_angstrom,
+        "astigmatism_angle": math.radians(m.astigmatism_angle_deg),
+        "coma": m.coma_angstrom,
+        "coma_angle": math.radians(m.coma_angle_deg),
+    }
     return {**kwargs, **options_from(request).aberrations}
 
 
@@ -88,15 +102,16 @@ def build_native(request):
     probe_mode = request.mode in ("stem", "cbed", "4dstem")
     atoms = oriented_atoms(request)
     potential, preparation = backend._prepare_potential(
-        atoms, request.numerics.grid_points, options,
-        minimum_extent=probe_room(request) if probe_mode else None)
+        atoms, request.numerics.grid_points, options, minimum_extent=probe_room(request) if probe_mode else None
+    )
     energy = request.microscope.voltage_kv * 1e3
     if not probe_mode:
         return NativeRun(atoms, potential, backend._plane_wave(energy, 0.05, options), {}, preparation)
     kwargs = {"device": options.device} if options.device else {}
     parameters = _probe_parameters(request, preparation)
-    probe = engine.Probe(energy=energy, semiangle_cutoff=request.probe.semiangle_mrad,
-                         tilt=options.beam_tilt, **parameters, **kwargs)
+    probe = engine.Probe(
+        energy=energy, semiangle_cutoff=request.probe.semiangle_mrad, tilt=options.beam_tilt, **parameters, **kwargs
+    )
     probe.grid.match(potential)
     return NativeRun(atoms, potential, probe, parameters, preparation)
 
@@ -104,7 +119,8 @@ def build_native(request):
 def electron_wavelength(voltage_kv):
     """Relativistic de Broglie wavelength [Å]."""
     from ase import units
-    energy, rest = voltage_kv * 1e3, units._me * units._c ** 2 / units._e  # eV
+
+    energy, rest = voltage_kv * 1e3, units._me * units._c**2 / units._e  # eV
     return units._hplanck * units._c / units._e / math.sqrt(energy * (2 * rest + energy)) * 1e10
 
 
@@ -134,9 +150,12 @@ def _probe_at_focus(native, request, offset):
         return native.wave
     kwargs = {"device": request.numerics.device} if request.numerics.device != "cpu" else {}
     probe = backend.abtem.Probe(
-        energy=request.microscope.voltage_kv * 1e3, semiangle_cutoff=request.probe.semiangle_mrad,
+        energy=request.microscope.voltage_kv * 1e3,
+        semiangle_cutoff=request.probe.semiangle_mrad,
         tilt=options_from(request).beam_tilt,
-        **{**native.ctf_parameters, "defocus": native.ctf_parameters["defocus"] + offset}, **kwargs)
+        **{**native.ctf_parameters, "defocus": native.ctf_parameters["defocus"] + offset},
+        **kwargs,
+    )
     probe.grid.match(native.potential)
     return probe
 
@@ -152,6 +171,7 @@ def _compute_together(measurements):
     scattering calculation for every detector.
     """
     import dask
+
     found = measurements if isinstance(measurements, (list, tuple)) else [measurements]
     found = [backend._mean_over_ensemble(item) for item in found]
     return found, [np.asarray(array) for array in dask.compute(*(item.array for item in found))]
@@ -196,10 +216,12 @@ def scan_region(request, native):
         outline = native.potential.frozen_phonons.atoms.positions[:, :2]
         start, end = outline.min(axis=0) - PROBE_MARGIN_ANGSTROM, outline.max(axis=0) + PROBE_MARGIN_ANGSTROM
         start, end = np.maximum(start, 0), np.minimum(end, box)
-    if np.any(end <= start) or (not native.preparation["potential_periodic"]
-                                and (np.any(start < -1e-9) or np.any(end > box + 1e-9))):
-        raise WorkbenchError("bad_scan", "The scan area lies outside the calculation box.",
-                             "Choose a smaller area, or fit a larger box.")
+    if np.any(end <= start) or (
+        not native.preparation["potential_periodic"] and (np.any(start < -1e-9) or np.any(end > box + 1e-9))
+    ):
+        raise WorkbenchError(
+            "bad_scan", "The scan area lies outside the calculation box.", "Choose a smaller area, or fit a larger box."
+        )
     return start, end
 
 
@@ -219,7 +241,8 @@ def _check_angles(request, native, outer):
         raise WorkbenchError(
             "detector_too_wide",
             f"A detector reaches {outer:g} mrad, but this calculation only holds angles up to {limit:.0f} mrad.",
-            f"Use at least {needed} grid points, or a smaller outer angle.")
+            f"Use at least {needed} grid points, or a smaller outer angle.",
+        )
     return limit
 
 
@@ -232,8 +255,11 @@ def _detectors(request, native):
         if detector.kind == "annular":
             out.append(engine.AnnularDetector(inner=detector.inner_mrad, outer=outer))
         else:  # four quadrants, the first one from screen right to screen up
-            out.append(engine.SegmentedDetector(nbins_radial=1, nbins_azimuthal=4, inner=detector.inner_mrad,
-                                                outer=outer, rotation=0.0))
+            out.append(
+                engine.SegmentedDetector(
+                    nbins_radial=1, nbins_azimuthal=4, inner=detector.inner_mrad, outer=outer, rotation=0.0
+                )
+            )
     return out
 
 
@@ -241,10 +267,16 @@ def _scan_blocks(start, step, shape):
     """Complete rows of the scan, a few at a time, at exactly the planned positions."""
     for first in range(0, shape[0], ROWS_PER_STEP):
         rows = min(ROWS_PER_STEP, shape[0] - first)
-        yield first, rows, backend.abtem.GridScan(
-            start=(start[0] + first * step[0], start[1]),
-            end=(start[0] + (first + rows) * step[0], start[1] + shape[1] * step[1]),
-            gpts=(rows, shape[1]), endpoint=False)
+        yield (
+            first,
+            rows,
+            backend.abtem.GridScan(
+                start=(start[0] + first * step[0], start[1]),
+                end=(start[0] + (first + rows) * step[0], start[1] + shape[1] * step[1]),
+                gpts=(rows, shape[1]),
+                endpoint=False,
+            ),
+        )
 
 
 def _scan(request, native, detectors, progress):
@@ -256,14 +288,19 @@ def _scan(request, native, detectors, progress):
     totals = None
     if request.scan.prism_interpolation:
         matrix = backend.abtem.SMatrix(
-            potential=native.potential, energy=request.microscope.voltage_kv * 1e3,
-            semiangle_cutoff=request.probe.semiangle_mrad, interpolation=request.scan.prism_interpolation,
-            **({"device": request.numerics.device} if request.numerics.device != "cpu" else {}))
+            potential=native.potential,
+            energy=request.microscope.voltage_kv * 1e3,
+            semiangle_cutoff=request.probe.semiangle_mrad,
+            interpolation=request.scan.prism_interpolation,
+            **({"device": request.numerics.device} if request.numerics.device != "cpu" else {}),
+        )
         area = backend.abtem.GridScan(start=tuple(start), end=tuple(end), gpts=tuple(shape), endpoint=False)
         for offset, weight in focus:
-            ctf = backend.abtem.CTF(energy=request.microscope.voltage_kv * 1e3,
-                                    semiangle_cutoff=request.probe.semiangle_mrad,
-                                    **{**native.ctf_parameters, "defocus": native.ctf_parameters["defocus"] + offset})
+            ctf = backend.abtem.CTF(
+                energy=request.microscope.voltage_kv * 1e3,
+                semiangle_cutoff=request.probe.semiangle_mrad,
+                **{**native.ctf_parameters, "defocus": native.ctf_parameters["defocus"] + offset},
+            )
             found = matrix.scan(scan=area, detectors=list(detectors), ctf=ctf)
             found, arrays = _compute_together(found)
             totals = [a * weight + (0 if totals is None else t) for a, t in zip(arrays, totals or arrays)]
@@ -278,7 +315,7 @@ def _scan(request, native, detectors, progress):
             if totals is None:
                 totals = [np.zeros((shape[0], *a.shape[1:]), np.float32) for a in arrays]
             for total, array in zip(totals, arrays):
-                total[first:first + rows] += array.reshape(rows, *total.shape[1:]) * weight
+                total[first : first + rows] += array.reshape(rows, *total.shape[1:]) * weight
             done += 1
             progress(f"computing {100 * done // (len(blocks) * len(focus))}%")
     return totals, found, start, step
@@ -290,6 +327,7 @@ def _blur(image, request, native, step):
     if not width:
         return image
     from scipy.ndimage import gaussian_filter
+
     whole_crystal = native.preparation["potential_periodic"] and request.scan.region_angstrom is None
     return gaussian_filter(image, width * FWHM_TO_SIGMA / step, mode="wrap" if whole_crystal else "nearest")
 
@@ -329,14 +367,12 @@ def run_stem(request, progress):
             counts = _with_dose(image, request, step, rng)
             if counts is not None:
                 channels.append(_scan_channel(detector.name, counts, step, "electrons"))
-            channels.append(_scan_channel(detector.name + (" (no noise)" if counts is not None else ""),
-                                          image, step))
+            channels.append(_scan_channel(detector.name + (" (no noise)" if counts is not None else ""), image, step))
         else:
             segments = total.reshape(*total.shape[:2], -1)
             segments = np.stack([_blur(segments[..., i], request, native, step) for i in range(4)], axis=-1)
             for label, image in zip(("right − left", "top − bottom"), _dpc(segments)):
-                channels.append(_scan_channel(f"{detector.name} {label}", image, step,
-                                              "difference over sum"))
+                channels.append(_scan_channel(f"{detector.name} {label}", image, step, "difference over sum"))
     return channels, {}, _probe_metadata(request, native, start, step)
 
 
@@ -358,16 +394,28 @@ def run_4dstem(request, progress):
 
     def scan(name, image, quantity="fraction of the beam"):
         return _scan_channel(name, _blur(image, request, native, step), step, quantity)
+
     safe = np.where(total > 0, total, 1)
-    channels = [scan("Virtual bright field", (data * inside).sum(axis=(2, 3))),
-                scan("Virtual dark field", (data * ~inside).sum(axis=(2, 3))),
-                scan("Centre of mass, right", (data * kx[:, None]).sum(axis=(2, 3)) / safe, "mrad"),
-                scan("Centre of mass, up", (data * ky[None]).sum(axis=(2, 3)) / safe, "mrad"),
-                Channel("Average pattern", _screen(data.mean(axis=(0, 1))).astype(np.float32),
-                        tuple(reciprocal), "1/Å", "fraction of the beam per pixel")]
+    channels = [
+        scan("Virtual bright field", (data * inside).sum(axis=(2, 3))),
+        scan("Virtual dark field", (data * ~inside).sum(axis=(2, 3))),
+        scan("Centre of mass, right", (data * kx[:, None]).sum(axis=(2, 3)) / safe, "mrad"),
+        scan("Centre of mass, up", (data * ky[None]).sum(axis=(2, 3)) / safe, "mrad"),
+        Channel(
+            "Average pattern",
+            _screen(data.mean(axis=(0, 1))).astype(np.float32),
+            tuple(reciprocal),
+            "1/Å",
+            "fraction of the beam per pixel",
+        ),
+    ]
     record = _probe_metadata(request, native, start, step)
-    record.update(data_axes=["scan right", "scan up", "k right", "k up"], angular_sampling_mrad=angular,
-                  reciprocal_sampling_inverse_angstrom=reciprocal, zero_angle_index=half)
+    record.update(
+        data_axes=["scan right", "scan up", "k right", "k up"],
+        angular_sampling_mrad=angular,
+        reciprocal_sampling_inverse_angstrom=reciprocal,
+        zero_angle_index=half,
+    )
     return channels, {"data_4d": data}, record
 
 
@@ -385,12 +433,16 @@ def run_cbed(request, progress):
         total = array if total is None else total + array
         progress("computing")
     reciprocal = tuple(float(v) for v in pattern.sampling)
-    channels = [Channel("Pattern", _screen(total).astype(np.float32), reciprocal, "1/Å",
-                        "fraction of the beam per pixel")]
+    channels = [
+        Channel("Pattern", _screen(total).astype(np.float32), reciprocal, "1/Å", "fraction of the beam per pixel")
+    ]
     record = _probe_metadata(request, native, position, None)
-    record.update(probe_position_angstrom=position.tolist(), reciprocal_sampling_inverse_angstrom=list(reciprocal),
-                  angular_sampling_mrad=[float(v) for v in pattern.angular_sampling],
-                  zero_angle_index=[size // 2 for size in total.shape])
+    record.update(
+        probe_position_angstrom=position.tolist(),
+        reciprocal_sampling_inverse_angstrom=list(reciprocal),
+        angular_sampling_mrad=[float(v) for v in pattern.angular_sampling],
+        zero_angle_index=[size // 2 for size in total.shape],
+    )
     return channels, {}, record
 
 
@@ -403,33 +455,49 @@ def run_exit_wave(request, progress):
     for index, thickness in planes:
         values = np.asarray(wave.array if index is None else wave.array[index])
         label = "" if index is None else f", {thickness:.1f} Å"
-        channels += [Channel(f"Phase{label}", _screen(np.angle(values)).astype(np.float32), spacing, "Å", "rad"),
-                     Channel(f"Amplitude{label}", _screen(np.abs(values)).astype(np.float32), spacing, "Å",
-                             "incident amplitude = 1")]
+        channels += [
+            Channel(f"Phase{label}", _screen(np.angle(values)).astype(np.float32), spacing, "Å", "rad"),
+            Channel(
+                f"Amplitude{label}", _screen(np.abs(values)).astype(np.float32), spacing, "Å", "incident amplitude = 1"
+            ),
+        ]
     arrays["exit_wave"] = np.asarray(wave.array)
     record = _common_metadata(request, native)
-    record.update(actual_sampling_angstrom=list(spacing), data_axes=["x (screen right)", "y (screen up)"],
-                  thicknesses_angstrom=[t for _, t in planes if t is not None])
+    record.update(
+        actual_sampling_angstrom=list(spacing),
+        data_axes=["x (screen right)", "y (screen up)"],
+        thicknesses_angstrom=[t for _, t in planes if t is not None],
+    )
     return channels, arrays, record
 
 
 def _common_metadata(request, native):
     options = options_from(request)
-    return {"mode": request.mode, "ase_view_axes": request.view_axes.tolist(), "orientation_transform": "ase_view_matrix",
-            "preparation": native.preparation, "accelerating_voltage": request.microscope.voltage_kv * 1e3,
-            "engine_options": backend._options_record(options), "image_presentation": "ase_gui_screen",
-            "abtem_version": backend.ABTEM_VERSION, "ase_version": backend.ASE_VERSION,
-            "actual_real_space_sampling_angstrom": [float(v) for v in native.potential.sampling]}
+    return {
+        "mode": request.mode,
+        "ase_view_axes": request.view_axes.tolist(),
+        "orientation_transform": "ase_view_matrix",
+        "preparation": native.preparation,
+        "accelerating_voltage": request.microscope.voltage_kv * 1e3,
+        "engine_options": backend._options_record(options),
+        "image_presentation": "ase_gui_screen",
+        "abtem_version": backend.ABTEM_VERSION,
+        "ase_version": backend.ASE_VERSION,
+        "actual_real_space_sampling_angstrom": [float(v) for v in native.potential.sampling],
+    }
 
 
 def _probe_metadata(request, native, start, step):
     pixel = max(native.potential.sampling)
     record = _common_metadata(request, native)
     record.update(
-        probe_semiangle_mrad=request.probe.semiangle_mrad, engine_probe_parameters={
-            key: float(value) for key, value in native.ctf_parameters.items()},
-        defocus_reference="specimen_centre", specimen_middle_angstrom=specimen_middle(native).tolist(), largest_angle_mrad=largest_angle(request.microscope.voltage_kv, pixel),
-        focus_offsets_and_weights=_focus_samples(request))
+        probe_semiangle_mrad=request.probe.semiangle_mrad,
+        engine_probe_parameters={key: float(value) for key, value in native.ctf_parameters.items()},
+        defocus_reference="specimen_centre",
+        specimen_middle_angstrom=specimen_middle(native).tolist(),
+        largest_angle_mrad=largest_angle(request.microscope.voltage_kv, pixel),
+        focus_offsets_and_weights=_focus_samples(request),
+    )
     if step is not None:
         record.update(actual_sampling_angstrom=[float(v) for v in step], scan_start_angstrom=[float(v) for v in start])
     return record

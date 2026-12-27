@@ -5,6 +5,7 @@ names, ``-R`` rotations, etc.) works unchanged.
 Does NOT edit your ASE installation. For a permanent menu-item install, use
 ``install.py`` from the package root.
 """
+
 import sys
 
 
@@ -19,6 +20,7 @@ def register_tool():
 
     def abtem_tem_window(self, key=None):
         from abtem_ase_workbench.gui import ABTEMSimulation
+
         return ABTEMSimulation(self)
 
     guimod.GUI.abtem_tem_window = abtem_tem_window
@@ -48,6 +50,7 @@ def main(argv=None):
     register_tool()
     try:
         from ase.cli.main import main as ase_main
+
         return ase_main(args=["gui"] + argv)
     except SystemExit:
         raise
@@ -56,6 +59,7 @@ def main(argv=None):
         from ase.atoms import Atoms
         from ase.gui.gui import GUI
         from ase.gui.images import Images
+
         images = Images()
         if argv:
             images.read(argv)

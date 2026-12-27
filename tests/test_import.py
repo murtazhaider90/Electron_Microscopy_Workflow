@@ -1,4 +1,5 @@
 """Local structure import gates (no abTEM)."""
+
 import pytest
 from ase.build import bulk, graphene
 from ase.io import write
@@ -6,8 +7,7 @@ from ase.io import write
 import abtem_2d_database as db
 
 
-@pytest.mark.parametrize("fmt,ext", [("extxyz", ".extxyz"),
-                                     ("vasp", ".vasp")])
+@pytest.mark.parametrize("fmt,ext", [("extxyz", ".extxyz"), ("vasp", ".vasp")])
 def test_local_import_roundtrip(fmt, ext, tmp_path):
     atoms = bulk("Si", "diamond", a=5.43, cubic=True)
     p = tmp_path / ("Si" + ext)

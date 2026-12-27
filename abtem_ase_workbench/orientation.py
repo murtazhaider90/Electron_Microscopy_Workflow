@@ -4,6 +4,7 @@ No Tk, no abTEM — only NumPy and ASE lattice helpers. These functions do the
 Miller / zone-axis / view-matrix work the GUI uses, so the logic can be
 unit-tested and reused by scripts.
 """
+
 from math import gcd
 
 import numpy as np

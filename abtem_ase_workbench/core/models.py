@@ -3,6 +3,7 @@
 Units are explicit in every field name.  Nothing here imports a GUI toolkit or
 abTEM, so these records can be built, stored and tested anywhere.
 """
+
 from dataclasses import asdict, dataclass, field, fields, replace
 import hashlib
 import json
@@ -22,8 +23,26 @@ PROBE_MODES = ("stem", "cbed", "4dstem")
 SCRIPT_MODE = "script"  # results that a user's own script produced; never run by the engine
 PARAMETRIZATIONS = ("lobato", "kirkland", "peng")
 # abTEM's polar names. Magnitudes are in Å, directions (phi) in degrees.
-HIGHER_ABERRATIONS = ("C23", "phi23", "C32", "phi32", "C34", "phi34", "C41", "phi41", "C43", "phi43", "C45", "phi45",
-                      "C52", "phi52", "C54", "phi54", "C56", "phi56")
+HIGHER_ABERRATIONS = (
+    "C23",
+    "phi23",
+    "C32",
+    "phi32",
+    "C34",
+    "phi34",
+    "C41",
+    "phi41",
+    "C43",
+    "phi43",
+    "C45",
+    "phi45",
+    "C52",
+    "phi52",
+    "C54",
+    "phi54",
+    "C56",
+    "phi56",
+)
 BOUNDARY_LABELS = {
     "finite": "Finite particle",
     "1d_periodic": "1D periodic",
@@ -80,6 +99,7 @@ def stored_results(atoms):
 @dataclass(frozen=True, eq=False)
 class SpecimenSnapshot:
     """Detached, read-only copy of an ASE structure at one document revision."""
+
     arrays: dict
     cell: np.ndarray
     pbc: tuple
@@ -98,8 +118,7 @@ class SpecimenSnapshot:
                 info[str(key)] = _jsonable(value)
             except TypeError:
                 continue  # auxiliary Python objects never influence the simulation
-        arrays = {name: _frozen(value) for name, value in atoms.arrays.items()
-                  if value.dtype != object}
+        arrays = {name: _frozen(value) for name, value in atoms.arrays.items() if value.dtype != object}
         extras = {}
         constraints = []
         for constraint in atoms.constraints:
@@ -114,13 +133,24 @@ class SpecimenSnapshot:
         results = stored_results(atoms)
         if results:
             extras["results"] = results
-        return cls(arrays=arrays, cell=_frozen(atoms.cell.array, float),
-                   pbc=tuple(bool(p) for p in atoms.pbc), info=info,
-                   source=str(source), revision=int(revision), extras=extras)
+        return cls(
+            arrays=arrays,
+            cell=_frozen(atoms.cell.array, float),
+            pbc=tuple(bool(p) for p in atoms.pbc),
+            info=info,
+            source=str(source),
+            revision=int(revision),
+            extras=extras,
+        )
 
     def to_atoms(self):
-        atoms = Atoms(numbers=self.arrays["numbers"], positions=self.arrays["positions"],
-                      cell=self.cell, pbc=self.pbc, info=json.loads(json.dumps(self.info)))
+        atoms = Atoms(
+            numbers=self.arrays["numbers"],
+            positions=self.arrays["positions"],
+            cell=self.cell,
+            pbc=self.pbc,
+            info=json.loads(json.dumps(self.info)),
+        )
         for name, value in self.arrays.items():
             if name not in ("numbers", "positions"):
                 atoms.set_array(name, np.array(value))
@@ -129,9 +159,13 @@ class SpecimenSnapshot:
         if self.extras.get("celldisp"):
             atoms.set_celldisp(self.extras["celldisp"])
         if self.extras.get("results"):
-            atoms.calc = SinglePointCalculator(atoms, **{
-                name: np.array(value) if isinstance(value, list) else value
-                for name, value in self.extras["results"].items()})
+            atoms.calc = SinglePointCalculator(
+                atoms,
+                **{
+                    name: np.array(value) if isinstance(value, list) else value
+                    for name, value in self.extras["results"].items()
+                },
+            )
         return atoms
 
     @property
@@ -155,9 +189,12 @@ class SpecimenSnapshot:
     def checksum(self):
         """SHA-256 of exactly the data that determines the simulated geometry."""
         digest = hashlib.sha256()
-        for array in (self.arrays["numbers"].astype("<i8"),
-                      self.arrays["positions"].astype("<f8"),
-                      self.cell.astype("<f8"), np.asarray(self.pbc, "u1")):
+        for array in (
+            self.arrays["numbers"].astype("<i8"),
+            self.arrays["positions"].astype("<f8"),
+            self.cell.astype("<f8"),
+            np.asarray(self.pbc, "u1"),
+        ):
             digest.update(str(array.shape).encode())
             digest.update(array.tobytes())
         return digest.hexdigest()
@@ -175,6 +212,7 @@ class MicroscopeSettings:
     on their way through. That is the same as turning the specimen so that the side
     where the beam leaves it moves to the left (``up`` likewise).
     """
+
     voltage_kv: float = 200.0
     defocus_angstrom: float = 0.0
     cs_angstrom: float = 0.0
@@ -192,9 +230,13 @@ class MicroscopeSettings:
     higher_aberrations: dict = field(default_factory=dict)
 
     def problems(self):
-        out = [f"{f.name.replace('_', ' ')} must be a finite number." for f in fields(self)
-               if f.name not in ("preset_id", "higher_aberrations") and getattr(self, f.name) is not None
-               and not math.isfinite(getattr(self, f.name))]
+        out = [
+            f"{f.name.replace('_', ' ')} must be a finite number."
+            for f in fields(self)
+            if f.name not in ("preset_id", "higher_aberrations")
+            and getattr(self, f.name) is not None
+            and not math.isfinite(getattr(self, f.name))
+        ]
         unknown = sorted(set(self.higher_aberrations) - set(HIGHER_ABERRATIONS))
         if unknown:
             out.append(f"Unknown aberration: {', '.join(unknown)}.")
@@ -219,6 +261,7 @@ class NumericalSettings:
     ``focal_samples`` above 1 averages complete results over the focus spread
     instead of using the damping envelope; probe modes have no envelope.
     """
+
     grid_points: int = 512
     slice_thickness_angstrom: float = 1.0
     parametrization: str = "lobato"
@@ -232,6 +275,7 @@ class ThermalSettings:
     """Frozen phonons. ``rms_displacement_angstrom`` is the root mean square
     displacement along one axis: one number, or ``{element: number}``.
     It equals sqrt(B / (8 pi^2)) for a temperature factor B."""
+
     configurations: int = 0
     rms_displacement_angstrom: object = 0.08
     seed: int = 1
@@ -245,6 +289,7 @@ class ProbeSettings:
     ``minimum_box_angstrom``: a crystal's box is repeated until it is at least this
     wide, so that the probe does not overlap its own periodic images.
     """
+
     semiangle_mrad: float = 20.0
     source_size_angstrom: float = 0.0
     position_angstrom: tuple = (0.0, 0.0)
@@ -254,6 +299,7 @@ class ProbeSettings:
 @dataclass(frozen=True)
 class Detector:
     """``kind``: ``annular``, or ``quadrant`` for differential phase contrast."""
+
     name: str
     inner_mrad: float = 0.0
     outer_mrad: float | None = None
@@ -267,6 +313,7 @@ DEFAULT_DETECTORS = (Detector("HAADF", 80.0, 150.0), Detector("ADF", 30.0, 80.0)
 class ScanSettings:
     """``region_angstrom`` is (centre right, centre up, width, height), measured from
     the middle of the specimen's outline as seen on screen, or ``None`` for one repeat of a crystal or the outline of a particle."""
+
     step_angstrom: float | None = None
     region_angstrom: tuple | None = None
     detectors: tuple = DEFAULT_DETECTORS
@@ -279,6 +326,7 @@ class ScanSettings:
 @dataclass(frozen=True, eq=False)
 class Channel:
     """One calibrated picture of a result: raw values, row 0 at the top, never scaled."""
+
     name: str
     array: np.ndarray
     spacing: tuple
@@ -296,6 +344,7 @@ class TemSettings:
 class DiffractionSettings:
     """``log_scale`` is the backend's log1p option, kept for older runs. Intensities
     are far below 1, so it hardly compresses them; frontends compress for display."""
+
     max_angle_mrad: float | None = None
     block_direct_beam: bool = True
     log_scale: bool = False
@@ -303,8 +352,12 @@ class DiffractionSettings:
 
 def _check_numbers(data):
     """Reject a stored request whose settings have the wrong type, before use."""
-    for section, text_fields in (("microscope", {"preset_id"}), ("numerics", ()), ("tem", ()),
-                                 ("diffraction", {"max_angle_mrad"})):
+    for section, text_fields in (
+        ("microscope", {"preset_id"}),
+        ("numerics", ()),
+        ("tem", ()),
+        ("diffraction", {"max_angle_mrad"}),
+    ):
         for name, value in data[section].items():
             if name in ("objective_aperture_mrad", "higher_aberrations", "parametrization", "projection", "device"):
                 continue  # checked by validate_request
@@ -335,6 +388,7 @@ def _scan_from(data):
 @dataclass(frozen=True, eq=False)
 class SimulationRequest:
     """Everything that determines one run, captured at the moment of submission."""
+
     specimen: SpecimenSnapshot
     view_axes: np.ndarray
     mode: str = "tem"
@@ -366,62 +420,105 @@ class SimulationRequest:
         return replace(self, **changes)
 
     def settings_dict(self):
-        return {"mode": self.mode, "microscope": asdict(self.microscope),
-                "numerics": asdict(self.numerics), "tem": asdict(self.tem),
-                "diffraction": asdict(self.diffraction), "thermal": asdict(self.thermal),
-                "probe": asdict(self.probe), "scan": asdict(self.scan),
-                "thickness_step_angstrom": self.thickness_step_angstrom}
+        return {
+            "mode": self.mode,
+            "microscope": asdict(self.microscope),
+            "numerics": asdict(self.numerics),
+            "tem": asdict(self.tem),
+            "diffraction": asdict(self.diffraction),
+            "thermal": asdict(self.thermal),
+            "probe": asdict(self.probe),
+            "scan": asdict(self.scan),
+            "thickness_step_angstrom": self.thickness_step_angstrom,
+        }
 
     def to_dict(self):
         """JSON-safe description; the specimen arrays are stored separately."""
-        return {"schema": REQUEST_SCHEMA, "request_id": self.request_id,
-                "purpose": self.purpose, "label": self.label,
-                "view_axes": self.view_axes.tolist(),
-                "specimen": {"checksum": self.specimen.checksum, "atoms": len(self.specimen),
-                             "source": self.specimen.source, "revision": self.specimen.revision,
-                             "boundary_kind": self.specimen.boundary_kind,
-                             "pbc": list(self.specimen.pbc)},
-                "provenance": _jsonable(self.provenance), **self.settings_dict()}
+        return {
+            "schema": REQUEST_SCHEMA,
+            "request_id": self.request_id,
+            "purpose": self.purpose,
+            "label": self.label,
+            "view_axes": self.view_axes.tolist(),
+            "specimen": {
+                "checksum": self.specimen.checksum,
+                "atoms": len(self.specimen),
+                "source": self.specimen.source,
+                "revision": self.specimen.revision,
+                "boundary_kind": self.specimen.boundary_kind,
+                "pbc": list(self.specimen.pbc),
+            },
+            "provenance": _jsonable(self.provenance),
+            **self.settings_dict(),
+        }
 
     @classmethod
     def from_dict(cls, data, specimen):
         if data.get("schema") not in (1, REQUEST_SCHEMA):
-            raise WorkbenchError("newer_version", "These settings come from a different version.",
-                                 "Update Electron Microscopy Workbench and open the file again.")
+            raise WorkbenchError(
+                "newer_version",
+                "These settings come from a different version.",
+                "Update Electron Microscopy Workbench and open the file again.",
+            )
         expected = data.get("specimen", {}).get("checksum")
         if expected and expected != specimen.checksum:
-            raise WorkbenchError("specimen_mismatch",
-                                 "The stored specimen does not match its recorded checksum.",
-                                 "The file may be damaged. Use another copy.")
+            raise WorkbenchError(
+                "specimen_mismatch",
+                "The stored specimen does not match its recorded checksum.",
+                "The file may be damaged. Use another copy.",
+            )
         _check_numbers(data)
-        return cls(specimen=specimen, view_axes=np.asarray(data["view_axes"], float),
-                   mode=data["mode"], microscope=MicroscopeSettings(**data["microscope"]),
-                   numerics=NumericalSettings(**data["numerics"]), tem=TemSettings(**data["tem"]),
-                   diffraction=DiffractionSettings(**data["diffraction"]),
-                   thermal=ThermalSettings(**data.get("thermal", {})), probe=_probe_from(data.get("probe", {})),
-                   scan=_scan_from(data.get("scan", {})),
-                   thickness_step_angstrom=data.get("thickness_step_angstrom"),
-                   purpose=data["purpose"], label=data.get("label", ""),
-                   provenance=data.get("provenance", {}), request_id=data["request_id"])
+        return cls(
+            specimen=specimen,
+            view_axes=np.asarray(data["view_axes"], float),
+            mode=data["mode"],
+            microscope=MicroscopeSettings(**data["microscope"]),
+            numerics=NumericalSettings(**data["numerics"]),
+            tem=TemSettings(**data["tem"]),
+            diffraction=DiffractionSettings(**data["diffraction"]),
+            thermal=ThermalSettings(**data.get("thermal", {})),
+            probe=_probe_from(data.get("probe", {})),
+            scan=_scan_from(data.get("scan", {})),
+            thickness_step_angstrom=data.get("thickness_step_angstrom"),
+            purpose=data["purpose"],
+            label=data.get("label", ""),
+            provenance=data.get("provenance", {}),
+            request_id=data["request_id"],
+        )
 
     def to_backend_kwargs(self):
         """Keyword arguments for the retained backend. The only unit conversion."""
         grid = self.numerics.grid_points
-        common = dict(view_axes=np.array(self.view_axes), voltage=self.microscope.voltage_kv * 1e3,
-                      wave_resolution=grid, image_size=grid)
+        common = dict(
+            view_axes=np.array(self.view_axes),
+            voltage=self.microscope.voltage_kv * 1e3,
+            wave_resolution=grid,
+            image_size=grid,
+        )
         if self.mode == "diffraction":
             d = self.diffraction
-            return {**common, "max_angle": d.max_angle_mrad,
-                    "block_direct": d.block_direct_beam, "log_scale": d.log_scale}
+            return {
+                **common,
+                "max_angle": d.max_angle_mrad,
+                "block_direct": d.block_direct_beam,
+                "log_scale": d.log_scale,
+            }
         m = self.microscope
-        return {**common, "defocus": m.defocus_angstrom, "defocus_reference": "specimen_centre",
-                "Cs": m.cs_angstrom, "C5": m.c5_angstrom,
-                "astigmatism": m.astigmatism_angstrom,
-                "astigmatism_angle": math.radians(m.astigmatism_angle_deg),
-                "coma": m.coma_angstrom, "coma_angle": math.radians(m.coma_angle_deg),
-                "focal_spread": m.focal_spread_angstrom,
-                "angular_spread": m.angular_spread_mrad * 1e-3,
-                "dose": self.tem.dose_per_angstrom2, "rng_seed": self.tem.seed}
+        return {
+            **common,
+            "defocus": m.defocus_angstrom,
+            "defocus_reference": "specimen_centre",
+            "Cs": m.cs_angstrom,
+            "C5": m.c5_angstrom,
+            "astigmatism": m.astigmatism_angstrom,
+            "astigmatism_angle": math.radians(m.astigmatism_angle_deg),
+            "coma": m.coma_angstrom,
+            "coma_angle": math.radians(m.coma_angle_deg),
+            "focal_spread": m.focal_spread_angstrom,
+            "angular_spread": m.angular_spread_mrad * 1e-3,
+            "dose": self.tem.dose_per_angstrom2,
+            "rng_seed": self.tem.seed,
+        }
 
 
 @dataclass(frozen=True, eq=False)
@@ -434,6 +531,7 @@ class SimulationResult:
     raw data (an exit wave, 4D-STEM patterns) in ``arrays``.  Records made by
     version 2.0 have neither.
     """
+
     request: SimulationRequest
     image: np.ndarray
     metadata: dict
@@ -465,8 +563,11 @@ class SimulationResult:
         """(width, height) of one screen pixel, in :attr:`unit`."""
         if self.channel:
             return tuple(float(v) for v in self.named(self.channel).spacing)
-        key = ("reciprocal_sampling_inverse_angstrom" if self.request.mode in ("diffraction", "cbed")
-               else "actual_sampling_angstrom")
+        key = (
+            "reciprocal_sampling_inverse_angstrom"
+            if self.request.mode in ("diffraction", "cbed")
+            else "actual_sampling_angstrom"
+        )
         spacing = self.metadata.get(key)
         return (float(spacing[0]), float(spacing[1])) if spacing else None
 
@@ -479,5 +580,4 @@ class SimulationResult:
     @property
     def warnings(self):
         ignored = self.metadata.get("ctf_unsupported_ignored") or {}
-        return [f"“{name}” is not supported by this engine version and was not applied."
-                for name in ignored]
+        return [f"“{name}” is not supported by this engine version and was not applied." for name in ignored]

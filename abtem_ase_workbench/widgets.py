@@ -3,6 +3,7 @@
 Tk is only imported when a function/class is actually called, so this module
 can be imported by non-GUI code paths without pulling tkinter in.
 """
+
 import ase.gui.ui as ui
 
 
@@ -34,6 +35,7 @@ def make_scrollable_tab(notebook, title, scrollers_sink):
     one pass after all tabs are built.
     """
     import tkinter as tk
+
     outer = tk.Frame(notebook)
     notebook.add(outer, text=title)
 
@@ -48,10 +50,12 @@ def make_scrollable_tab(notebook, title, scrollers_sink):
 
     def _on_inner_configure(event, c=canvas):
         c.configure(scrollregion=c.bbox("all"))
+
     inner.bind("<Configure>", _on_inner_configure)
 
     def _on_canvas_configure(event, c=canvas, wid=window_id):
         c.itemconfigure(wid, width=event.width)
+
     canvas.bind("<Configure>", _on_canvas_configure)
 
     scrollers_sink.append((canvas, inner))

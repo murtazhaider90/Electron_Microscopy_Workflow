@@ -1,16 +1,31 @@
 """Editors for settings that are lists: detectors, higher aberrations, vibration amplitudes."""
+
 from ase.data import atomic_numbers
-from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QHeaderView, QPushButton, QTableWidget,
-                               QTableWidgetItem)
+from PySide6.QtWidgets import (
+    QComboBox,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+)
 
 from ..core.models import DEFAULT_DETECTORS, HIGHER_ABERRATIONS, Detector
 from .widgets import FormDialog, NumberField, labelled_row, role_label, section_title
 
 DETECTOR_KINDS = [("annular", "Ring"), ("quadrant", "Four quadrants (DPC)")]
 ABERRATION_LABELS = {
-    "C23": "Three-fold astigmatism", "C32": "Axial star", "C34": "Four-fold astigmatism", "C41": "Fourth-order coma",
-    "C43": "Three-lobe aberration", "C45": "Five-fold astigmatism", "C52": "Fifth-order two-fold",
-    "C54": "Fifth-order four-fold", "C56": "Six-fold astigmatism"}
+    "C23": "Three-fold astigmatism",
+    "C32": "Axial star",
+    "C34": "Four-fold astigmatism",
+    "C41": "Fourth-order coma",
+    "C43": "Three-lobe aberration",
+    "C45": "Five-fold astigmatism",
+    "C52": "Fifth-order two-fold",
+    "C54": "Fifth-order four-fold",
+    "C56": "Six-fold astigmatism",
+}
 
 
 def format_amplitudes(value):
@@ -55,8 +70,12 @@ class DetectorsDialog(FormDialog):
         self.detectors = tuple(detectors)
         self.setMinimumWidth(520)
         self.body.addWidget(section_title("Detectors", "detectors"))
-        self.body.addWidget(role_label("Angles are half-angles from the beam, in mrad. All detectors record the same "
-                                       "scan. 0 as the outer angle means the largest angle calculated."))
+        self.body.addWidget(
+            role_label(
+                "Angles are half-angles from the beam, in mrad. All detectors record the same "
+                "scan. 0 as the outer angle means the largest angle calculated."
+            )
+        )
         self.table = QTableWidget(0, 4)
         self.table.setAccessibleName("Detectors")
         self.table.setHorizontalHeaderLabels(["Name", "Type", "Inner", "Outer"])
@@ -105,8 +124,14 @@ class DetectorsDialog(FormDialog):
         for row in range(self.table.rowCount()):
             inner, outer = (self.table.cellWidget(row, column) for column in (2, 3))
             inner.interpretText(), outer.interpretText()
-            found.append(Detector(self.table.item(row, 0).text().strip(), inner.value(), outer.value() or None,
-                                  self.table.cellWidget(row, 1).currentData()))
+            found.append(
+                Detector(
+                    self.table.item(row, 0).text().strip(),
+                    inner.value(),
+                    outer.value() or None,
+                    self.table.cellWidget(row, 1).currentData(),
+                )
+            )
         names = [d.name for d in found]
         if not found or not all(names) or len(set(names)) != len(names):
             raise ValueError("Every detector needs its own name, and there must be at least one.")
@@ -123,7 +148,9 @@ class AberrationsDialog(FormDialog):
         super().__init__("Higher aberrations", parent)
         self.aberrations = dict(aberrations)
         self.body.addWidget(section_title("Higher aberrations", "higher_aberrations"))
-        self.body.addWidget(role_label("Names follow abTEM: Cnm has order n and m-fold symmetry. Leave at zero if unknown."))
+        self.body.addWidget(
+            role_label("Names follow abTEM: Cnm has order n and m-fold symmetry. Leave at zero if unknown.")
+        )
         grid = QGridLayout()
         self.fields = {}
         for name in (n for n in HIGHER_ABERRATIONS if n.startswith("C")):

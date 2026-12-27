@@ -9,6 +9,7 @@ circles that ASE put on its Tk canvas. Canvas coordinates are the only source of
 drawn atoms (underfocus, so atoms are dark). It must fit clearly better than the
 mirrored, transposed, upside-down and 5 degree misrotated alternatives.
 """
+
 import csv
 import json
 import warnings
@@ -28,9 +29,21 @@ from scipy.optimize import linear_sum_assignment, minimize
 pytestmark = [pytest.mark.gui, pytest.mark.slow]
 
 KV, DEFOCUS = 300.0, 40.0
-LENS = dict(voltage=KV, defocus=DEFOCUS, dose=1e9, image_size=192, wave_res=192, cs=0, c5=0,
-            astigmatism=0, coma=0, focal_spread=2, angular_spread=0,
-            preview_image_size=192, preview_wave_res=192)
+LENS = dict(
+    voltage=KV,
+    defocus=DEFOCUS,
+    dose=1e9,
+    image_size=192,
+    wave_res=192,
+    cs=0,
+    c5=0,
+    astigmatism=0,
+    coma=0,
+    focal_spread=2,
+    angular_spread=0,
+    preview_image_size=192,
+    preview_wave_res=192,
+)
 TILT = (31, -17, 63)
 
 
@@ -71,8 +84,17 @@ def alloy():
 
 
 def ionic():
-    return in_box(grain(Atoms("SrTiO3", cell=[3.905] * 3, pbc=True, scaled_positions=[
-        (0, 0, 0), (.5, .5, .5), (.5, .5, 0), (.5, 0, .5), (0, .5, .5)]), 8))
+    return in_box(
+        grain(
+            Atoms(
+                "SrTiO3",
+                cell=[3.905] * 3,
+                pbc=True,
+                scaled_positions=[(0, 0, 0), (0.5, 0.5, 0.5), (0.5, 0.5, 0), (0.5, 0, 0.5), (0, 0.5, 0.5)],
+            ),
+            8,
+        )
+    )
 
 
 def semiconductor():
@@ -138,6 +160,7 @@ class App:
     def __init__(self, atoms_or_path, **lens):
         from ase.gui.gui import GUI
         from ase.gui.images import Images
+
         if isinstance(atoms_or_path, Atoms):
             images = [atoms_or_path]
         else:
@@ -243,7 +266,7 @@ def press(widget, text):
 
 def shown(axes):
     """Displayed image; also checks that it is not stretched on screen."""
-    picture, = axes.images
+    (picture,) = axes.images
     assert axes.get_aspect() == 1.0 and picture.origin == "upper"
     return np.asarray(picture.get_array())
 
@@ -251,10 +274,12 @@ def shown(axes):
 @pytest.fixture
 def app(monkeypatch):
     import ase.gui.ui as ui
+
     opened, messages = [], []
 
     def close():
         import tkinter
+
         while opened:
             opened[-1].tool.win.close()
             assert not opened[-1].tcl_errors
@@ -282,13 +307,17 @@ def picture_of(position, numbers, shape, step, defocus=DEFOCUS):
     """Linear phase contrast of atoms at ``position`` [Å], centred, atoms positive."""
     kx, ky = np.fft.fftfreq(shape[1], step[0]), -np.fft.fftfreq(shape[0], step[1])
     centred = position - (position.min(axis=0) + position.max(axis=0)) / 2
-    wave = np.einsum("a,ay,ax->yx", np.asarray(numbers, float) ** 0.8,
-                     np.exp(-2j * np.pi * np.outer(centred[:, 1], ky)),
-                     np.exp(-2j * np.pi * np.outer(centred[:, 0], kx)), optimize=True)
+    wave = np.einsum(
+        "a,ay,ax->yx",
+        np.asarray(numbers, float) ** 0.8,
+        np.exp(-2j * np.pi * np.outer(centred[:, 1], ky)),
+        np.exp(-2j * np.pi * np.outer(centred[:, 0], kx)),
+        optimize=True,
+    )
     g2 = kx[None] ** 2 + ky[:, None] ** 2
     volts = KV * 1e3
     wavelength = 12.2643 / np.sqrt(volts * (1 + 0.978476e-6 * volts))
-    wave *= np.exp(-2 * np.pi ** 2 * 0.25 ** 2 * g2) * np.sin(np.pi * wavelength * defocus * g2)
+    wave *= np.exp(-2 * np.pi**2 * 0.25**2 * g2) * np.sin(np.pi * wavelength * defocus * g2)
     return np.fft.fftshift(np.fft.ifft2(wave).real)
 
 
@@ -296,7 +325,7 @@ def similarity(image, picture):
     """Highest correlation over all shifts; positive only if atoms are dark."""
     a, b = image.mean() - image, picture - picture.mean()
     both = np.fft.ifft2(np.fft.fft2(a) * np.conj(np.fft.fft2(b))).real
-    return both.max() / np.sqrt((a ** 2).sum() * (b ** 2).sum())
+    return both.max() / np.sqrt((a**2).sum() * (b**2).sum())
 
 
 def alternatives(app, image, meta):
@@ -306,8 +335,7 @@ def alternatives(app, image, meta):
     flipped = [right[:, ::-1], right[::-1], right[::-1, ::-1]]
     if image.shape[0] == image.shape[1]:
         flipped += [right.T, right[::-1, ::-1].T]
-    tilted = [picture_of(*drawn, image.shape, step)
-              for drawn in app.drawn("5x", "-5x", "5y", "-5y", "5z", "-5z")]
+    tilted = [picture_of(*drawn, image.shape, step) for drawn in app.drawn("5x", "-5x", "5y", "-5y", "5z", "-5z")]
     return [max(similarity(image, p) for p in group) for group in ([right], flipped, tilted)]
 
 
@@ -331,8 +359,14 @@ def position_error(app, image, meta):
         # Keep the origin: picture_of centres what it is given.
         centre = (mapped.min(axis=0) + mapped.max(axis=0)) / 2
         picture = picture_of(mapped, numbers, image.shape, step)
-        shift = np.exp(-2j * np.pi * (np.fft.fftfreq(image.shape[1], step[0])[None] * centre[0]
-                                      - np.fft.fftfreq(image.shape[0], step[1])[:, None] * centre[1]))
+        shift = np.exp(
+            -2j
+            * np.pi
+            * (
+                np.fft.fftfreq(image.shape[1], step[0])[None] * centre[0]
+                - np.fft.fftfreq(image.shape[0], step[1])[:, None] * centre[1]
+            )
+        )
         picture = np.fft.ifft2(np.fft.fft2(picture) * shift).real
         return -np.sum(target * picture) / np.linalg.norm(target) / np.linalg.norm(picture)
 
@@ -351,8 +385,9 @@ def dark_spots(image, step, count):
     for r, c in zip(rows[order], columns[order]):
         a, b, d = image[r, c - 1], image[r, c], image[r, c + 1]
         e, f = image[r - 1, c], image[r + 1, c]
-        found.append([(c + (a - d) / (2 * (a - 2 * b + d))) * step[0],
-                      -(r + (e - f) / (2 * (e - 2 * b + f))) * step[1]])
+        found.append(
+            [(c + (a - d) / (2 * (a - 2 * b + d))) * step[0], -(r + (e - f) / (2 * (e - 2 * b + f))) * step[1]]
+        )
     return np.array(found)
 
 
@@ -387,8 +422,9 @@ def test_any_particle_file_at_any_angle(app, tmp_path, name):
     assert error < 0.12
     assert treatment(meta)["kind"] == "isolated" and treatment(meta)["note"]
     assert meta["preparation"]["prepared_atom_count"] == len(before)
-    np.testing.assert_allclose(meta["user_metadata"]["ase_view_angles_display_xyz"],
-                               irotate(window.gui.axes), atol=1e-3)
+    np.testing.assert_allclose(
+        meta["user_metadata"]["ase_view_angles_display_xyz"], irotate(window.gui.axes), atol=1e-3
+    )
     assert window.gui.atoms == before
     assert len(window.gui.atoms.constraints) == len(before.constraints)
 
@@ -413,7 +449,7 @@ def test_single_atom(app):
     window = app(Atoms("Au"))
     window.turn("mouse")
     image, meta = window.run()
-    spot, = dark_spots(image, meta["actual_sampling_angstrom"], 1)
+    (spot,) = dark_spots(image, meta["actual_sampling_angstrom"], 1)
     middle = np.array(meta["field_of_view_angstrom"]) / 2
     # Pixel (row, column) lies at (column, rows - 1 - row) steps from the lower left.
     step = meta["actual_sampling_angstrom"]
@@ -444,12 +480,14 @@ def test_crystal_repeats_at_zone_axis_and_is_shown_as_is_elsewhere(app, tmp_path
     dialog.change()
     size, columns = np.array(meta["field_of_view_angstrom"]), []
     for position, number in zip(*window.drawn()):  # atom columns of the repeating image, each once
-        if not any(number == n and np.linalg.norm((position - p + size / 2) % size - size / 2) < 0.1
-                   for p, n in columns):
+        if not any(
+            number == n and np.linalg.norm((position - p + size / 2) % size - size / 2) < 0.1 for p, n in columns
+        ):
             columns.append((position, number))
     assert len(columns) == 8  # four In-P pairs in 5.87 x 8.30 Å
-    picture = picture_of(np.array([p for p, _ in columns]), [n for _, n in columns], image.shape,
-                         meta["actual_sampling_angstrom"])
+    picture = picture_of(
+        np.array([p for p, _ in columns]), [n for _, n in columns], image.shape, meta["actual_sampling_angstrom"]
+    )
     assert similarity(image, picture) > 0.9
     assert similarity(image, picture) > similarity(image, picture[::-1, ::-1]) + 0.1  # In-P, not P-In
 
@@ -555,7 +593,7 @@ def test_ase_view_repeat(app):
     _, meta = window.run()
     assert treatment(meta)["kind"] == "periodic"
     volume = np.prod(np.diag(meta["preparation"]["prepared_cell_angstrom"]))
-    assert meta["preparation"]["prepared_atom_count"] / volume == pytest.approx(8 / 5.87 ** 3)
+    assert meta["preparation"]["prepared_atom_count"] / volume == pytest.approx(8 / 5.87**3)
     window.turn("fields")
     match(window, *window.run())
     dialog.set_unit_cell()
@@ -619,11 +657,11 @@ def test_typed_angles_are_applied_by_run(app):
     match(window, image, meta)
     window.drag((200, 200), (300, 260))  # the field still has the focus
     tool._refresh_view_readout()
-    np.testing.assert_allclose([tool.rx.value, tool.ry.value, tool.rz.value],
-                               irotate(window.gui.axes), atol=1e-3)
+    np.testing.assert_allclose([tool.rx.value, tool.ry.value, tool.rz.value], irotate(window.gui.axes), atol=1e-3)
     image, meta = window.run()
-    np.testing.assert_allclose(meta["user_metadata"]["ase_view_angles_display_xyz"],
-                               irotate(window.gui.axes), atol=1e-3)
+    np.testing.assert_allclose(
+        meta["user_metadata"]["ase_view_angles_display_xyz"], irotate(window.gui.axes), atol=1e-3
+    )
     match(window, image, meta)
 
 
@@ -663,6 +701,7 @@ def test_files_sweep_export_and_script_agree_with_run(app, tmp_path, monkeypatch
     from matplotlib import colormaps
     from matplotlib.image import imread
     from tkinter import filedialog
+
     write(tmp_path / "a.cif", in_box(inp()))
     window = app(tmp_path / "a.cif")
     tool = window.tool
@@ -686,8 +725,9 @@ def test_files_sweep_export_and_script_agree_with_run(app, tmp_path, monkeypatch
     with open(tmp_path / "sweep" / "sweep_benchmark_index.csv") as file:
         rows = list(csv.DictReader(file))
     assert [float(row["defocus"]) for row in rows] == [DEFOCUS, -DEFOCUS]
-    np.testing.assert_allclose([float(rows[0][f"{axis}_rotation"]) for axis in "xyz"],
-                               irotate(window.gui.axes), atol=1e-3)
+    np.testing.assert_allclose(
+        [float(rows[0][f"{axis}_rotation"]) for axis in "xyz"], irotate(window.gui.axes), atol=1e-3
+    )
     sweep = [imread(tmp_path / "sweep" / row["filename"])[..., 0] for row in rows]
     np.testing.assert_allclose(sweep[0], image, atol=0.02)
     assert np.corrcoef(sweep[1].ravel(), image.ravel())[0, 1] < 0  # overfocus: bright atoms
@@ -724,14 +764,20 @@ def test_diffraction_has_the_orientation_on_screen(app):
     middle = np.array(image.shape) // 2
     ky = -(np.arange(image.shape[0]) - (image.shape[0] - 1 - middle[0])) * step[1]
     kx = (np.arange(image.shape[1]) - middle[1]) * step[0]
-    wave = np.einsum("a,ay,ax->yx", numbers.astype(float), np.exp(-2j * np.pi * np.outer(position[:, 1], ky)),
-                     np.exp(-2j * np.pi * np.outer(position[:, 0], kx)), optimize=True)
+    wave = np.einsum(
+        "a,ay,ax->yx",
+        numbers.astype(float),
+        np.exp(-2j * np.pi * np.outer(position[:, 1], ky)),
+        np.exp(-2j * np.pi * np.outer(position[:, 0], kx)),
+        optimize=True,
+    )
     g = np.hypot(kx[None], ky[:, None])
     ring = (g > 0.2) & (g < 0.9)
     expected = np.abs(wave) * np.exp(-2.5 * g)
 
     def fit(pattern):
         return np.corrcoef(np.sqrt(image[ring]), pattern[ring])[0, 1]
+
     right = fit(expected)
     # The inverted pattern is the same by Friedel's law; a mirrored one is not.
     others = [fit(np.roll(expected[:, ::-1], 1, axis=1)), fit(np.roll(expected[::-1], -1, axis=0))]
@@ -756,8 +802,14 @@ def test_problems_are_explained(app):
 
 def test_partly_occupied_sites_are_reported(app, tmp_path):
     from ase.spacegroup import crystal
-    mixed = crystal(["Au", "Cu"], [(0, 0, 0), (0.5, 0.5, 0.5)], spacegroup=221, cellpar=[3.1, 3.1, 3.1, 90, 90, 90],
-                    occupancies=[0.7, 1.0])
+
+    mixed = crystal(
+        ["Au", "Cu"],
+        [(0, 0, 0), (0.5, 0.5, 0.5)],
+        spacegroup=221,
+        cellpar=[3.1, 3.1, 3.1, 90, 90, 90],
+        occupancies=[0.7, 1.0],
+    )
     write(tmp_path / "a.cif", mixed)
     window = app(tmp_path / "a.cif")
     _, meta = window.run()

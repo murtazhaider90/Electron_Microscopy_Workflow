@@ -5,6 +5,7 @@
 Set the folder with the environment variable EMW_BATCH, or place this script beside the files.
 Save a project first to choose microscope and view, and give that project as the input.
 """
+
 import os
 from pathlib import Path
 
@@ -19,7 +20,7 @@ for file in files:
     specimen = SpecimenSnapshot.from_atoms(read(file), source=file.name)
     try:
         result = workbench.simulate(specimen=specimen, label=file.stem)
-    except WorkbenchError as problem:                # one bad file does not stop the others
+    except WorkbenchError as problem:  # one bad file does not stop the others
         print(f"{file.name}: {problem.summary}")
         continue
     workbench.add(result)

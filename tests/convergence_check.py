@@ -6,6 +6,7 @@ Two tilted particles are imaged without noise at 200 kV with a corrected lens an
 compared with a finer calculation (1536 points, 0.5 Å slices). Printed: the root
 mean square difference divided by the contrast (standard deviation) of the image.
 """
+
 import abtem
 import numpy as np
 from ase.build import bulk
@@ -18,14 +19,14 @@ VOLTAGE, COMMON = 200e3, 128
 
 
 def image(atoms, grid, thickness):
-    potential = abtem.Potential(atoms, gpts=grid, slice_thickness=thickness, parametrization="lobato",
-                                projection="infinite")
-    lens = abtem.CTF(energy=VOLTAGE, defocus=50 + atoms.cell[2, 2] / 2, Cs=10.0, focal_spread=4.0,
-                     angular_spread=0.3)
+    potential = abtem.Potential(
+        atoms, gpts=grid, slice_thickness=thickness, parametrization="lobato", projection="infinite"
+    )
+    lens = abtem.CTF(energy=VOLTAGE, defocus=50 + atoms.cell[2, 2] / 2, Cs=10.0, focal_spread=4.0, angular_spread=0.3)
     wave = abtem.PlaneWave(energy=VOLTAGE).multislice(potential).apply_ctf(lens)
     spectrum = np.fft.fft2(np.asarray(wave.intensity().compute().array))
-    keep = np.r_[0:COMMON // 2, -COMMON // 2:0]  # the same frequencies for every grid
-    return np.fft.ifft2(spectrum[np.ix_(keep, keep)]).real / spectrum.size * COMMON ** 2
+    keep = np.r_[0 : COMMON // 2, -COMMON // 2 : 0]  # the same frequencies for every grid
+    return np.fft.ifft2(spectrum[np.ix_(keep, keep)]).real / spectrum.size * COMMON**2
 
 
 def specimens():

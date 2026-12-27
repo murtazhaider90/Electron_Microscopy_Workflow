@@ -1,4 +1,5 @@
 """2D-materials database parser gates (no abTEM, no pymatgen)."""
+
 import json
 import numpy as np
 import pytest
@@ -6,24 +7,25 @@ import pytest
 import abtem_2d_database as db
 
 _REC = {
-    "material_id": "2dm-1", "formula_pretty": "MoS2",
-    "material_name": "molybdenum disulfide", "bandgap": 1.6,
+    "material_id": "2dm-1",
+    "formula_pretty": "MoS2",
+    "material_name": "molybdenum disulfide",
+    "bandgap": 1.6,
     "exfoliation_energy_per_atom": 0.03,
-    "structure": {"lattice": {"matrix": [[3.16, 0, 0], [-1.58, 2.73, 0],
-                                         [0, 0, 18.0]]},
-                  "sites": [
-                      {"species": [{"element": "Mo", "occu": 1}],
-                       "abc": [0.0, 0.0, 0.5]},
-                      {"species": [{"element": "S", "occu": 1}],
-                       "abc": [0.3333, 0.6667, 0.43]},
-                      {"species": [{"element": "S", "occu": 1}],
-                       "abc": [0.3333, 0.6667, 0.57]}]}}
+    "structure": {
+        "lattice": {"matrix": [[3.16, 0, 0], [-1.58, 2.73, 0], [0, 0, 18.0]]},
+        "sites": [
+            {"species": [{"element": "Mo", "occu": 1}], "abc": [0.0, 0.0, 0.5]},
+            {"species": [{"element": "S", "occu": 1}], "abc": [0.3333, 0.6667, 0.43]},
+            {"species": [{"element": "S", "occu": 1}], "abc": [0.3333, 0.6667, 0.57]},
+        ],
+    },
+}
 
 
 def _write_jsonl(tmp_path):
     p = tmp_path / "db.jsonl"
-    rec2 = dict(_REC, material_id="2dm-2", formula_pretty="WSe2",
-                material_name="tungsten diselenide")
+    rec2 = dict(_REC, material_id="2dm-2", formula_pretty="WSe2", material_name="tungsten diselenide")
     p.write_text(json.dumps(_REC) + "\n" + json.dumps(rec2) + "\n")
     return str(p)
 

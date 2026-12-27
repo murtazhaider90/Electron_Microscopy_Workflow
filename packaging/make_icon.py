@@ -5,6 +5,7 @@
 The artwork is original: a hexagonal atom lattice seen down the beam, inside a
 circular aperture. Small sizes use fewer atoms so that they stay legible.
 """
+
 import math
 from pathlib import Path
 
@@ -21,8 +22,9 @@ RING, ATOM, CENTRE = (120, 196, 236), (214, 232, 244), (255, 184, 76)
 def draw_icon(size):
     n = max(size * 4, 256)  # supersample, then reduce once
     shade = Image.linear_gradient("L").resize((n, n))
-    tile = Image.composite(Image.new("RGB", (n, n), BACKGROUND_BOTTOM),
-                           Image.new("RGB", (n, n), BACKGROUND_TOP), shade).convert("RGBA")
+    tile = Image.composite(
+        Image.new("RGB", (n, n), BACKGROUND_BOTTOM), Image.new("RGB", (n, n), BACKGROUND_TOP), shade
+    ).convert("RGBA")
     mask = Image.new("L", (n, n), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, n - 1, n - 1), radius=n * 0.2, fill=255)
 
@@ -31,16 +33,20 @@ def draw_icon(size):
     ring = 0.40
     if not small:  # faint illumination inside the aperture
         glow = Image.new("RGBA", (n, n), RING + (0,))
-        ImageDraw.Draw(glow).ellipse([n * (0.5 - 0.27), n * (0.5 - 0.27), n * (0.5 + 0.27), n * (0.5 + 0.27)],
-                                     fill=RING + (80,))
+        ImageDraw.Draw(glow).ellipse(
+            [n * (0.5 - 0.27), n * (0.5 - 0.27), n * (0.5 + 0.27), n * (0.5 + 0.27)], fill=RING + (80,)
+        )
         tile.alpha_composite(glow.filter(ImageFilter.GaussianBlur(n * 0.07)))
     draw = ImageDraw.Draw(tile)
 
     def disc(x, y, r, colour):
         draw.ellipse([n * (x - r), n * (y - r), n * (x + r), n * (y + r)], fill=colour)
 
-    draw.ellipse([n * (0.5 - ring), n * (0.5 - ring), n * (0.5 + ring), n * (0.5 + ring)],
-                 outline=RING, width=round(n * (0.07 if small else 0.045)))
+    draw.ellipse(
+        [n * (0.5 - ring), n * (0.5 - ring), n * (0.5 + ring), n * (0.5 + ring)],
+        outline=RING,
+        width=round(n * (0.07 if small else 0.045)),
+    )
     for a in range(-shells, shells + 1):
         for b in range(-shells, shells + 1):
             if abs(a + b) > shells:

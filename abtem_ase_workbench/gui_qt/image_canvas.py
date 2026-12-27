@@ -3,6 +3,7 @@
 Row 0 of an array is drawn at the top. Points are ``(column, row)`` at pixel
 centres; "edge" coordinates are half a pixel larger, so pixel 0 covers 0 to 1.
 """
+
 import functools
 import inspect
 import logging
@@ -11,11 +12,27 @@ import math
 import numpy as np
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPen
-from PySide6.QtWidgets import (QApplication, QCheckBox, QGridLayout, QHBoxLayout, QLabel, QLayout, QPushButton,
-                               QSizePolicy, QSlider, QWidget)
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLayout,
+    QPushButton,
+    QSizePolicy,
+    QSlider,
+    QWidget,
+)
 
-from ..application.experiment import (apply_limits, auto_limits, compress_brightness, format_length, nice_length,
-                                      reduce_keeping_peaks)
+from ..application.experiment import (
+    apply_limits,
+    auto_limits,
+    compress_brightness,
+    format_length,
+    nice_length,
+    reduce_keeping_peaks,
+)
 from ..core.errors import WorkbenchError, translate_exception
 from .help_texts import HELP
 from .theme import COLORS
@@ -24,27 +41,53 @@ from .widgets import HelpButton, NumberField, attach_help, show_error
 log = logging.getLogger(__name__)
 
 RESULT_HELP = {
-    "compress": ("Compress brightness", "Shows weak and strong spots together. Each step down in brightness then "
-                 "means a tenfold drop, over the number of steps (decades) you choose. Only the display changes; "
-                 "the pixel values shown below the image and the saved result stay linear."),
-    "central_beam_hidden": ("Central beam hidden", "The unscattered beam was left out of this calculation. Its "
-                            "intensity is not kept, so it cannot be shown without simulating again."),
-    "log_scaled": ("Log-scaled result", "This result was stored on a logarithmic scale. Its values are not "
-                   "proportional to intensity."),
-    "measure": ("Measure distance", "Drag a line on the image. With the keyboard, move the cross with the arrow "
-                "keys and press Space at each end of the line."),
-    "alignment": ("Alignment", "Moves and turns a copy of your image over the simulation. Positive shifts go right "
-                  "and up; positive angles turn counter-clockwise. Your file and the simulated specimen do not change."),
-    "mirror": ("Mirror left-right", "Flips your image. This changes its handedness: a left-handed structure looks "
-               "right-handed. Use it only if you know that your microscope or camera mirrors images."),
-    "beam_centre": ("Beam centre", "Pixel of your pattern where the unscattered beam lies, counted from the top "
-                    "left. It is placed on the centre of the simulated pattern, and the pattern turns about it."),
+    "compress": (
+        "Compress brightness",
+        "Shows weak and strong spots together. Each step down in brightness then "
+        "means a tenfold drop, over the number of steps (decades) you choose. Only the display changes; "
+        "the pixel values shown below the image and the saved result stay linear.",
+    ),
+    "central_beam_hidden": (
+        "Central beam hidden",
+        "The unscattered beam was left out of this calculation. Its "
+        "intensity is not kept, so it cannot be shown without simulating again.",
+    ),
+    "log_scaled": (
+        "Log-scaled result",
+        "This result was stored on a logarithmic scale. Its values are not proportional to intensity.",
+    ),
+    "measure": (
+        "Measure distance",
+        "Drag a line on the image. With the keyboard, move the cross with the arrow "
+        "keys and press Space at each end of the line.",
+    ),
+    "alignment": (
+        "Alignment",
+        "Moves and turns a copy of your image over the simulation. Positive shifts go right "
+        "and up; positive angles turn counter-clockwise. Your file and the simulated specimen do not change.",
+    ),
+    "mirror": (
+        "Mirror left-right",
+        "Flips your image. This changes its handedness: a left-handed structure looks "
+        "right-handed. Use it only if you know that your microscope or camera mirrors images.",
+    ),
+    "beam_centre": (
+        "Beam centre",
+        "Pixel of your pattern where the unscattered beam lies, counted from the top "
+        "left. It is placed on the centre of the simulated pattern, and the pattern turns about it.",
+    ),
     "opacity": ("Experiment opacity", "0 % shows only the simulation, 100 % only the experiment."),
-    "profile": ("Line profile", "Brightness along a line, after the contrast settings. Equal heights do not mean "
-                "equal scattering, because both images are scaled separately."),
-    "figure_contents": ("Figure and result", "The figure is what you see: contrast, colours, compressed brightness "
-                        "and scale bar. The result image keeps the linear values from 0 to 1. Neither "
-                        "contains detector counts."),
+    "profile": (
+        "Line profile",
+        "Brightness along a line, after the contrast settings. Equal heights do not mean "
+        "equal scattering, because both images are scaled separately.",
+    ),
+    "figure_contents": (
+        "Figure and result",
+        "The figure is what you see: contrast, colours, compressed brightness "
+        "and scale bar. The result image keeps the linear values from 0 to 1. Neither "
+        "contains detector counts.",
+    ),
 }
 for _key, _value in RESULT_HELP.items():
     HELP.setdefault(_key, _value)  # lets HelpButton and labelled_row use them
@@ -58,8 +101,11 @@ def friendly_error(exc):
     if isinstance(exc, (WorkbenchError, MemoryError, ValueError)):
         return translate_exception(exc)
     if isinstance(exc, OSError):
-        return WorkbenchError("file_access", "The file could not be read or written.",
-                              "Check that the folder exists, has free space and allows changes.")
+        return WorkbenchError(
+            "file_access",
+            "The file could not be read or written.",
+            "Check that the folder exists, has free space and allows changes.",
+        )
     return WorkbenchError("display", "This action could not be completed.", "Your results are kept. Try again.")
 
 
@@ -79,6 +125,7 @@ def guarded(method):
             log.exception("%s failed", method.__name__)
             show_error(self, friendly_error(exc))
             return None
+
     return wrapper
 
 
@@ -89,6 +136,7 @@ def _color_table(name):
     ramp = np.arange(256, dtype=np.uint8)
     if name == "viridis":
         from matplotlib import colormaps
+
         return np.round(colormaps["viridis"](ramp)[:, :3] * 255).astype(np.uint8)
     return np.repeat((255 - ramp if name == "gray_inverted" else ramp)[:, None], 3, axis=1)
 
@@ -117,7 +165,8 @@ def scaled_image(levels, width, height, peaks, colormap="gray", empty=QColor(0, 
     width, height = max(1, int(width)), max(1, int(height))
     if not peaks and (width < levels.shape[1] or height < levels.shape[0]):
         return levels_to_image(levels, colormap, empty).scaled(
-            width, height, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            width, height, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation
+        )
     levels = reduce_keeping_peaks(levels, (height, width))
     rows = (np.arange(height) * 2 + 1) * levels.shape[0] // (2 * height)
     columns = (np.arange(width) * 2 + 1) * levels.shape[1] // (2 * width)
@@ -142,6 +191,7 @@ def thumbnail(array, pixel_size, side=72, peaks=False):
 
 class ImageCanvas(QWidget):
     """One image with zoom, pan, a pixel cursor, a scale bar and a distance tool."""
+
     cursor_changed = Signal()
     view_changed = Signal()
     line_changed = Signal()
@@ -175,8 +225,19 @@ class ImageCanvas(QWidget):
         self._clear_geometry()
         self.update()
 
-    def set_image(self, data, pixel_size=None, unit="Å", *, display=None, calibration=None, calibrated=True,
-                  origin=(0.0, 0.0), peaks=False, keep_view=False):
+    def set_image(
+        self,
+        data,
+        pixel_size=None,
+        unit="Å",
+        *,
+        display=None,
+        calibration=None,
+        calibrated=True,
+        origin=(0.0, 0.0),
+        peaks=False,
+        keep_view=False,
+    ):
         """Show ``data``. ``display`` holds optional display values of the same shape.
 
         ``pixel_size`` always sets the aspect ratio; ``calibrated=False`` says that
@@ -187,8 +248,12 @@ class ImageCanvas(QWidget):
         if data.ndim != 2 or 0 in data.shape:
             raise ValueError("The image must be two-dimensional.")
         pixel_size = tuple(float(v) for v in pixel_size) if pixel_size else None
-        same = (self._data is not None and self._data.shape == data.shape and self.pixel_size == pixel_size
-                and self.unit == unit)
+        same = (
+            self._data is not None
+            and self._data.shape == data.shape
+            and self.pixel_size == pixel_size
+            and self.unit == unit
+        )
         self._data, self._shown = data, data if display is None else np.asarray(display, float)
         self.pixel_size, self.unit, self.calibration = pixel_size, unit, calibration
         self.calibrated = bool(calibrated and pixel_size)
@@ -246,8 +311,10 @@ class ImageCanvas(QWidget):
         """Widget position of the image's top-left corner, on a whole device pixel."""
         sx, sy = self._scale()
         ratio = self.devicePixelRatioF()
-        return (round((self.width() / 2 - self._centre[0] * sx) * ratio) / ratio,
-                round((self.height() / 2 - self._centre[1] * sy) * ratio) / ratio)
+        return (
+            round((self.width() / 2 - self._centre[0] * sx) * ratio) / ratio,
+            round((self.height() / 2 - self._centre[1] * sy) * ratio) / ratio,
+        )
 
     def image_rect(self):
         sx, sy = self._scale()
@@ -296,8 +363,10 @@ class ImageCanvas(QWidget):
         fixed = self.to_image(about)
         self._zoom = min(max(zoom, 0.25 * self._fit_zoom()), 80.0)
         sx, sy = self._scale()
-        self._centre = (fixed[0] + 0.5 + (self.width() / 2 - about.x()) / sx,
-                        fixed[1] + 0.5 + (self.height() / 2 - about.y()) / sy)
+        self._centre = (
+            fixed[0] + 0.5 + (self.width() / 2 - about.x()) / sx,
+            fixed[1] + 0.5 + (self.height() / 2 - about.y()) / sy,
+        )
         self._fitted = False
         self._view_moved()
 
@@ -390,8 +459,7 @@ class ImageCanvas(QWidget):
             return f"|g| = {g:.4f} Å⁻¹   d = {d:.4g} Å{angle}"
         if self.calibrated and self.unit == "Å":
             width, height = self.pixel_size
-            return (f"{(column + 0.5) * width / 10:.3f} nm from left   "
-                    f"{(row + 0.5) * height / 10:.3f} nm from top")
+            return f"{(column + 0.5) * width / 10:.3f} nm from left   {(row + 0.5) * height / 10:.3f} nm from top"
         return f"Pixel {column}, {row} from top left (uncalibrated)"
 
     def readout(self):
@@ -417,7 +485,7 @@ class ImageCanvas(QWidget):
     def wheelEvent(self, event):
         steps = event.angleDelta().y() or event.pixelDelta().y()
         if self.has_image and steps:
-            self.zoom_by(1.0015 ** steps, event.position())
+            self.zoom_by(1.0015**steps, event.position())
             event.accept()
         else:
             event.ignore()
@@ -513,8 +581,10 @@ class ImageCanvas(QWidget):
             if min(sx, sy) * ratio < 1:
                 size = max(1, round(columns * sx * ratio)), max(1, round(rows * sy * ratio))
                 if self._cache.get("size") != size:
-                    self._cache = {"size": size,
-                                   "image": scaled_image(self._levels, *size, self.peaks, self._colormap, empty)}
+                    self._cache = {
+                        "size": size,
+                        "image": scaled_image(self._levels, *size, self.peaks, self._colormap, empty),
+                    }
                 image = self._cache["image"]
                 image.setDevicePixelRatio(ratio)
                 painter.drawImage(QPointF(*self._corner()), image)
@@ -526,8 +596,11 @@ class ImageCanvas(QWidget):
             self._draw_scale_bar(painter, QRectF(self.rect()), colors, self.scale_bar())
         elif self.placeholder:
             painter.setPen(QColor(colors["viewer_text"]))
-            painter.drawText(self.rect().adjusted(24, 24, -24, -24),
-                             Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.placeholder)
+            painter.drawText(
+                self.rect().adjusted(24, 24, -24, -24),
+                Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                self.placeholder,
+            )
         if self.hasFocus():
             painter.setPen(QPen(QColor(colors["accent"]), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -548,6 +621,7 @@ class ImageCanvas(QWidget):
             def cross():
                 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                     painter.drawLine(spot + QPointF(dx * gap, dy * gap), spot + QPointF(dx * (gap + 8), dy * (gap + 8)))
+
             self._outlined(painter, colors, cross)
         if self.line is not None:
             a, b = (self.to_widget(p) for p in self.line)
@@ -556,6 +630,7 @@ class ImageCanvas(QWidget):
                 painter.drawLine(a, b)
                 for end in (a, b):
                     painter.drawEllipse(end, 3.0, 3.0)
+
             self._outlined(painter, colors, line)
             text = self.line_text()
             metrics = QFontMetricsF(painter.font())
@@ -594,8 +669,10 @@ class ImageCanvas(QWidget):
         self._label(painter, box if not bar else QRectF(box), "", colors)
         painter.drawText(QRectF(box.left(), box.top(), width, unit * 1.4), Qt.AlignmentFlag.AlignCenter, text)
         if bar:
-            painter.fillRect(QRectF(box.center().x() - length / 2, box.top() + unit * 1.45, length, max(3.0, unit / 5)),
-                             QColor(colors["viewer_text"]))
+            painter.fillRect(
+                QRectF(box.center().x() - length / 2, box.top() + unit * 1.45, length, max(3.0, unit / 5)),
+                QColor(colors["viewer_text"]),
+            )
 
     def visible_pixels(self):
         """QRect of the image pixels at least partly on screen."""
@@ -612,7 +689,7 @@ class ImageCanvas(QWidget):
         ax, ay = aspect(self.pixel_size)
         zoom = side / max(part.width() * ax, part.height() * ay)
         width, height = max(1, round(part.width() * ax * zoom)), max(1, round(part.height() * ay * zoom))
-        levels = self._levels[part.top():part.top() + part.height(), part.left():part.left() + part.width()]
+        levels = self._levels[part.top() : part.top() + part.height(), part.left() : part.left() + part.width()]
         colors = self.colors
         image = scaled_image(levels, width, height, self.peaks, self._colormap, QColor(colors["viewer"]))
         painter = QPainter(image)
@@ -679,6 +756,7 @@ class FlowLayout(QLayout):
         def place():
             for item, left, size in line:
                 item.setGeometry(QRect(QPoint(left, y + (tallest - size.height()) // 2), size))
+
         for item in self._items:
             if item.isEmpty():
                 continue
@@ -711,6 +789,7 @@ def button(text, slot, tip="", checkable=False, name=None):
 
 class ContrastControls(QWidget):
     """Low and high display limits, as sliders with matching number fields."""
+
     changed = Signal(float, float)
     STEPS = 1000
 
@@ -739,10 +818,15 @@ class ContrastControls(QWidget):
             self.sliders.append(slider)
             self.fields.append(field)
         buttons = QHBoxLayout()
-        self.auto_button = button("Auto contrast", self.auto, "Set the limits once from this image, ignoring the few "
-                                  "most extreme pixels.", name=f"{what} auto contrast".strip().capitalize())
-        self.reset_button = button("Reset", self.reset, "Show the full range of values.",
-                                   name=f"Reset {what} contrast".replace("  ", " "))
+        self.auto_button = button(
+            "Auto contrast",
+            self.auto,
+            "Set the limits once from this image, ignoring the few most extreme pixels.",
+            name=f"{what} auto contrast".strip().capitalize(),
+        )
+        self.reset_button = button(
+            "Reset", self.reset, "Show the full range of values.", name=f"Reset {what} contrast".replace("  ", " ")
+        )
         buttons.addWidget(self.auto_button)
         buttons.addWidget(self.reset_button)
         buttons.addStretch(1)
@@ -817,6 +901,7 @@ class ContrastControls(QWidget):
 
 class BrightnessControls(QWidget):
     """Display-only logarithmic brightness for diffraction patterns."""
+
     changed = Signal(bool, float)
 
     def __init__(self, what="", on=True, parent=None):
@@ -844,8 +929,10 @@ class BrightnessControls(QWidget):
 
     def set_state(self, on, decades):
         """Change both values silently."""
-        for widget, setter, value in ((self.box, self.box.setChecked, bool(on)),
-                                      (self.decades, self.decades.setValue, float(decades))):
+        for widget, setter, value in (
+            (self.box, self.box.setChecked, bool(on)),
+            (self.decades, self.decades.setValue, float(decades)),
+        ):
             blocked = widget.blockSignals(True)
             setter(value)
             widget.blockSignals(blocked)

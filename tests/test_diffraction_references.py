@@ -4,6 +4,7 @@
 by py4DSTEM with Bloch waves. See ``make_bloch_references.py`` there. These tests
 go through the same entry point as the windows and need only the stored numbers.
 """
+
 import json
 from pathlib import Path
 
@@ -12,8 +13,14 @@ import pytest
 from ase import Atoms
 from ase.build import make_supercell
 
-from abtem_ase_workbench.core import (DiffractionSettings, MicroscopeSettings, NumericalSettings,
-                                      SimulationRequest, SpecimenSnapshot, TemSettings)
+from abtem_ase_workbench.core import (
+    DiffractionSettings,
+    MicroscopeSettings,
+    NumericalSettings,
+    SimulationRequest,
+    SpecimenSnapshot,
+    TemSettings,
+)
 from abtem_ase_workbench.core.api import run_simulation
 
 DATA = json.loads((Path(__file__).parent / "reference_data" / "bloch_references.json").read_text())
@@ -46,10 +53,16 @@ def pattern(case, repeats, grid=256):
     """Run the program. Returns image, metadata, cell of the crystal and view."""
     atoms = crystal(case)
     axes, thick = view(case, atoms.cell.array), thickened(case, repeats)
-    result = run_simulation(SimulationRequest(
-        SpecimenSnapshot.from_atoms(thick), axes, mode="diffraction",
-        microscope=MicroscopeSettings(voltage_kv=case["voltage"] / 1e3), numerics=NumericalSettings(grid),
-        diffraction=DiffractionSettings(block_direct_beam=False)))
+    result = run_simulation(
+        SimulationRequest(
+            SpecimenSnapshot.from_atoms(thick),
+            axes,
+            mode="diffraction",
+            microscope=MicroscopeSettings(voltage_kv=case["voltage"] / 1e3),
+            numerics=NumericalSettings(grid),
+            diffraction=DiffractionSettings(block_direct_beam=False),
+        )
+    )
     return result.image, result.metadata, atoms.cell.array, axes
 
 
@@ -91,12 +104,12 @@ def test_engine_matches_bloch_waves(name):
     """
     from abtem.core.energy import energy2sigma, energy2wavelength
     from abtem_ase_workbench import backend
+
     case, grid = CASES[name], 256
     backend._load_abtem()
     atoms = crystal(case)
     axes = view(case, atoms.cell.array)
-    potential, prepared = backend._prepare_potential(
-        backend.apply_view_rotation(thickened(case, 1), axes), grid)
+    potential, prepared = backend._prepare_potential(backend.apply_view_rotation(thickened(case, 1), axes), grid)
     total = np.asarray(potential.build().compute().array).sum(axis=0)
     size = np.diagonal(prepared["prepared_cell_angstrom"])
     steps = int(np.ceil(size[2] / 0.5))
@@ -104,12 +117,12 @@ def test_engine_matches_bloch_waves(name):
     kx, ky = (np.fft.fftfreq(grid, size[axis] / grid) for axis in (0, 1))
     k2 = kx[:, None] ** 2 + ky[None] ** 2
     limit = 2 / 3 * min(np.abs(kx).max(), np.abs(ky).max())
-    propagate = np.exp(-1j * np.pi * energy2wavelength(case["voltage"]) * size[2] / steps * k2) * (k2 < limit ** 2)
+    propagate = np.exp(-1j * np.pi * energy2wavelength(case["voltage"]) * size[2] / steps * k2) * (k2 < limit**2)
     for index in (0, 1):
         wave = np.ones((grid, grid), complex)
         for _ in range(case["repeats"][index] * steps):
             wave = np.fft.ifft2(np.fft.fft2(wave * transmit) * propagate)
-        beams = np.abs(np.fft.fft2(wave) / grid ** 2) ** 2
+        beams = np.abs(np.fft.fft2(wave) / grid**2) ** 2
         got = {}
         for key in case["beams"]:
             g = np.array([int(v) for v in key.split()]) @ np.linalg.inv(atoms.cell.array).T @ axes
@@ -169,9 +182,15 @@ def test_polar_crystal_shows_the_right_way_round():
     assert 2 * r_factor(got, known) < r_factor(reversed_pattern, known)
 
 
-@pytest.mark.parametrize("name, absent", [
-    ("Si [001]", ["2 0 0", "0 2 0", "4 2 0"]), ("Si [110]", ["0 0 2"]), ("Au [001]", ["1 0 0", "1 1 0", "2 1 0"]),
-    ("NaCl [001]", ["1 0 0", "1 1 0"])])
+@pytest.mark.parametrize(
+    "name, absent",
+    [
+        ("Si [001]", ["2 0 0", "0 2 0", "4 2 0"]),
+        ("Si [110]", ["0 0 2"]),
+        ("Au [001]", ["1 0 0", "1 1 0", "2 1 0"]),
+        ("NaCl [001]", ["1 0 0", "1 1 0"]),
+    ],
+)
 def test_reference_has_the_textbook_absences(name, absent):
     """Guards the stored data. Si (002) near [110] is allowed only by double diffraction."""
     beams = CASES[name]["beams"]
@@ -187,15 +206,18 @@ def test_absent_reflections_are_absent_in_the_program():
 
 
 LENSES = {  # defocus [Å], Cs [Å], focal spread [Å]
-    "corrected, underfocus": (50.0, 0.0, 4.0), "corrected, overfocus": (-80.0, 0.0, 4.0),
-    "uncorrected, 1.2 mm": (583.0, 1.2e7, 8.0)}
+    "corrected, underfocus": (50.0, 0.0, 4.0),
+    "corrected, overfocus": (-80.0, 0.0, 4.0),
+    "uncorrected, 1.2 mm": (583.0, 1.2e7, 8.0),
+}
 
 
 def electron_wavelength(voltage):
     """Relativistic wavelength [Å] from CODATA constants."""
     from scipy import constants as c
+
     energy = c.e * voltage
-    return 1e10 * c.h / np.sqrt(2 * c.m_e * energy * (1 + energy / (2 * c.m_e * c.c ** 2)))
+    return 1e10 * c.h / np.sqrt(2 * c.m_e * energy * (1 + energy / (2 * c.m_e * c.c**2)))
 
 
 def micrographs(case, lens, grid=128, conjugate=False):
@@ -204,11 +226,17 @@ def micrographs(case, lens, grid=128, conjugate=False):
     defocus, cs, spread = lens
     atoms = crystal(case)
     axes, voltage = view(case, atoms.cell.array), case["voltage"]
-    result = run_simulation(SimulationRequest(
-        SpecimenSnapshot.from_atoms(thickened(case, case["wave"]["repeats"])), axes,
-        microscope=MicroscopeSettings(voltage_kv=voltage / 1e3, defocus_angstrom=defocus, cs_angstrom=cs,
-                                      focal_spread_angstrom=spread),
-        numerics=NumericalSettings(grid), tem=TemSettings(dose_per_angstrom2=1e14)))
+    result = run_simulation(
+        SimulationRequest(
+            SpecimenSnapshot.from_atoms(thickened(case, case["wave"]["repeats"])),
+            axes,
+            microscope=MicroscopeSettings(
+                voltage_kv=voltage / 1e3, defocus_angstrom=defocus, cs_angstrom=cs, focal_spread_angstrom=spread
+            ),
+            numerics=NumericalSettings(grid),
+            tem=TemSettings(dose_per_angstrom2=1e14),
+        )
+    )
     # The wave leaves the crystal half a box beyond the middle, where defocus is measured.
     focus = defocus + result.metadata["preparation"]["specimen_centre_to_exit_face_angstrom"]
     size = np.array(result.pixel_size) * grid
@@ -218,8 +246,8 @@ def micrographs(case, lens, grid=128, conjugate=False):
         column, row = np.rint(g * size).astype(int)
         if max(abs(column), abs(row)) < grid / 2:
             k2 = g @ g
-            phase = np.pi * wavelength * k2 * (cs * wavelength ** 2 * k2 / 2 - focus)
-            damping = np.exp(-(np.pi * wavelength * k2 * spread / 2) ** 2)
+            phase = np.pi * wavelength * k2 * (cs * wavelength**2 * k2 / 2 - focus)
+            damping = np.exp(-((np.pi * wavelength * k2 * spread / 2) ** 2))
             amplitude = complex(real, -imaginary if conjugate else imaginary)
             spectrum[row % grid, column % grid] += amplitude * np.exp(-1j * phase) * damping
     image = np.abs(np.fft.ifft2(spectrum)) ** 2
@@ -230,7 +258,7 @@ def correlation(image, reference):
     """Best correlation over shifts: the two choose different crystal origins."""
     a, b = image - image.mean(), reference - reference.mean()
     shifted = np.fft.ifft2(np.fft.fft2(a) * np.conj(np.fft.fft2(b))).real
-    return shifted.max() / np.sqrt((a ** 2).sum() * (b ** 2).sum())
+    return shifted.max() / np.sqrt((a**2).sum() * (b**2).sum())
 
 
 @pytest.mark.slow
@@ -254,6 +282,8 @@ if __name__ == "__main__":  # prints the comparison table
             ref = reference(case, i)
             mirrored = {" ".join(str(-int(v)) for v in k.split()): v for k, v in got.items()}
             central = "0 0 0"
-            print(f"{name:11s} t={t:6.1f} Å beams={len(got):3d} R={r_factor(got, ref):.4f} "
-                  f"tables differ R={r_factor(reference(case, i, 'WK'), ref):.4f} inverted R={r_factor(mirrored, ref):.4f} "
-                  f"I0 app={got[central]:.4f} ref={ref[central]:.4f}")
+            print(
+                f"{name:11s} t={t:6.1f} Å beams={len(got):3d} R={r_factor(got, ref):.4f} "
+                f"tables differ R={r_factor(reference(case, i, 'WK'), ref):.4f} inverted R={r_factor(mirrored, ref):.4f} "
+                f"I0 app={got[central]:.4f} ref={ref[central]:.4f}"
+            )

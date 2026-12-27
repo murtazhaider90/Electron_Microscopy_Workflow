@@ -29,6 +29,7 @@ import datetime
 import importlib
 import importlib.util
 from dataclasses import asdict, dataclass, field
+
 try:
     from importlib import metadata as _importlib_metadata
 except Exception:  # pragma: no cover
@@ -40,6 +41,7 @@ from ase.io import read as _ase_read
 
 try:
     import ase
+
     ASE_VERSION = getattr(ase, "__version__", None)
 except Exception:
     ASE_VERSION = None
@@ -55,8 +57,7 @@ try:
 except Exception:
     HAVE_ABTEM = False
 try:
-    ABTEM_VERSION = (_importlib_metadata.version("abtem")
-                     if HAVE_ABTEM and _importlib_metadata is not None else None)
+    ABTEM_VERSION = _importlib_metadata.version("abtem") if HAVE_ABTEM and _importlib_metadata is not None else None
 except Exception:
     ABTEM_VERSION = None
 
@@ -65,18 +66,14 @@ def _load_abtem():
     """Import abTEM lazily on first simulation, not when the GUI starts."""
     global abtem, HAVE_ABTEM, ABTEM_VERSION
     if not HAVE_ABTEM:
-        raise RuntimeError(
-            "abTEM is not installed. Install it with `pip install abtem`."
-        )
+        raise RuntimeError("abTEM is not installed. Install it with `pip install abtem`.")
     if abtem is not None:
         return abtem
     try:
         abtem = importlib.import_module("abtem")
     except Exception as exc:
         HAVE_ABTEM = False
-        raise RuntimeError(
-            "abTEM is installed but could not be imported: {}".format(exc)
-        ) from exc
+        raise RuntimeError("abTEM is installed but could not be imported: {}".format(exc)) from exc
     ABTEM_VERSION = getattr(abtem, "__version__", ABTEM_VERSION)
     return abtem
 
@@ -101,13 +98,21 @@ def _abtem_ctf_supported_keys():
         pass
     try:
         from abtem.transfer import polar_aliases, polar_symbols
+
         supported.update(polar_aliases.keys())
         supported.update(polar_symbols.keys())
     except Exception:
-        supported.update({
-            "defocus", "Cs", "C5", "astigmatism", "astigmatism_angle",
-            "coma", "coma_angle",
-        })
+        supported.update(
+            {
+                "defocus",
+                "Cs",
+                "C5",
+                "astigmatism",
+                "astigmatism_angle",
+                "coma",
+                "coma_angle",
+            }
+        )
     return supported
 
 
@@ -154,11 +159,15 @@ def _check_finite_box(work):
     # The physical rotation helper may return a skewed cell when explicitly
     # requested. Only the calculation boundary requires an axis-aligned box.
     if not np.allclose(cell, np.diag(np.diag(cell)), atol=1e-9, rtol=0) or np.any(np.diag(cell) <= 0):
-        raise ValueError("Finite specimens require a positive axis-aligned calculation box; keep rotate_cell=False and add vacuum.")
+        raise ValueError(
+            "Finite specimens require a positive axis-aligned calculation box; keep rotate_cell=False and add vacuum."
+        )
     if not np.all(np.isfinite(work.positions)):
         raise ValueError("Specimen positions must be finite.")
     if np.any(work.positions < -1e-9) or np.any(work.positions > np.diag(cell) + 1e-9):
-        raise ValueError("Oriented finite specimen exceeds its calculation box. Expand the vacuum box before simulation.")
+        raise ValueError(
+            "Oriented finite specimen exceeds its calculation box. Expand the vacuum box before simulation."
+        )
 
 
 @dataclass(frozen=True)
@@ -170,6 +179,7 @@ class EngineOptions:
     one number or ``{element: number}``. ``aberrations`` uses abTEM's polar names
     (``C12``, ``phi12``, ...) with angles in radians.
     """
+
     slice_thickness: float = 1.0
     parametrization: str = "lobato"
     projection: str = "infinite"
@@ -218,17 +228,20 @@ def _add_vibration(potential_kwargs, atoms, options):
         if missing:
             raise ValueError(f"No vibration amplitude is given for {', '.join(missing)}.")
         sigmas = {symbol: float(sigmas[symbol]) for symbol in sorted(set(atoms.get_chemical_symbols()))}
-    phonons = abtem.FrozenPhonons(atoms, num_configs=int(options.phonon_configurations), sigmas=sigmas,
-                                  seed=int(options.phonon_seed))
+    phonons = abtem.FrozenPhonons(
+        atoms, num_configs=int(options.phonon_configurations), sigmas=sigmas, seed=int(options.phonon_seed)
+    )
     for number, displaced in enumerate(phonons.to_atoms_ensemble().trajectory):
         used = _count_sliced_atoms(abtem.Potential(atoms=displaced, **potential_kwargs), potential_kwargs)
         if used != len(atoms):
-            raise ValueError(f"Vibration moved atoms out of the box in copy {number + 1}: {used} of {len(atoms)} "
-                             "remain. Add vacuum; simulation blocked.")
+            raise ValueError(
+                f"Vibration moved atoms out of the box in copy {number + 1}: {used} of {len(atoms)} "
+                "remain. Add vacuum; simulation blocked."
+            )
     return abtem.Potential(atoms=phonons, **potential_kwargs)
 
 
-MAX_LATTICE_INDEX = 100       # largest repeat of a lattice vector along a box axis
+MAX_LATTICE_INDEX = 100  # largest repeat of a lattice vector along a box axis
 MAX_PREPARED_ATOMS = 500_000  # larger boxes are refused instead of exhausting memory
 
 
@@ -265,6 +278,7 @@ def _exact_supercell(work, matrix):
     such a cell, which changes distances. ASE's own supercell does not.
     """
     from ase.build import make_supercell
+
     source = work.copy()
     source.set_constraint()
     if np.linalg.det(matrix) * np.linalg.det(source.cell.array) < 0:
@@ -312,17 +326,30 @@ def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent
     else:
         if np.sum(pbc) != 3:
             # Current supported slab convention is periodic xy, vacuum z.
-            if not np.array_equal(pbc, [True, True, False]) or not np.allclose(cell[:2, 2], 0, atol=1e-8, rtol=0) or not np.allclose(cell[2, :2], 0, atol=1e-8, rtol=0) or cell[2, 2] <= 0:
-                raise ValueError("Periodic slab orientation is not exactly representable: periodic directions must lie in xy and the nonperiodic vacuum vector along z. Use an aligned slab or an explicitly finite specimen.")
+            if (
+                not np.array_equal(pbc, [True, True, False])
+                or not np.allclose(cell[:2, 2], 0, atol=1e-8, rtol=0)
+                or not np.allclose(cell[2, :2], 0, atol=1e-8, rtol=0)
+                or cell[2, 2] <= 0
+            ):
+                raise ValueError(
+                    "Periodic slab orientation is not exactly representable: periodic directions must lie in xy and the nonperiodic vacuum vector along z. Use an aligned slab or an explicitly finite specimen."
+                )
             # A sheet thicker than its vacuum vector would wrap onto itself.
             if len(work) and np.ptp(work.positions[:, 2]) > cell[2, 2] + 1e-9:
-                raise ValueError("Periodic slab is thicker than its vacuum cell vector. Add vacuum along z before simulation.")
+                raise ValueError(
+                    "Periodic slab is thicker than its vacuum cell vector. Add vacuum along z before simulation."
+                )
         matrix = rectangular_supercell(cell, pbc)
         if matrix is None:
-            raise ValueError("Periodic orientation is not exactly representable by an axis-aligned commensurate cell within the bounded search. Simulation blocked to prevent affine strain; choose an exactly commensurate orientation or an explicitly finite specimen.")
+            raise ValueError(
+                "Periodic orientation is not exactly representable by an axis-aligned commensurate cell within the bounded search. Simulation blocked to prevent affine strain; choose an exactly commensurate orientation or an explicitly finite specimen."
+            )
         needed = round(abs(np.linalg.det(matrix))) * len(work)
         if needed > MAX_PREPARED_ATOMS:
-            raise ValueError(f"This orientation repeats exactly only in a cell of {needed:,} atoms, beyond the bounded search; simulation blocked.")
+            raise ValueError(
+                f"This orientation repeats exactly only in a cell of {needed:,} atoms, beyond the bounded search; simulation blocked."
+            )
         candidate = _exact_supercell(work, matrix)
         diagonal = np.diag(np.diag(candidate.cell.array))
         if not np.allclose(candidate.cell.array, diagonal, atol=1e-8, rtol=0) or np.any(np.diag(diagonal) <= 0):
@@ -330,7 +357,9 @@ def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent
         lattice = candidate.cell.array @ np.linalg.inv(cell)
         integer_lattice = np.rint(lattice)
         if not np.allclose(integer_lattice @ cell, candidate.cell.array, atol=1e-8, rtol=0):
-            raise ValueError("The cell cut is not an exact integer supercell of the oriented lattice; simulation blocked.")
+            raise ValueError(
+                "The cell cut is not an exact integer supercell of the oriented lattice; simulation blocked."
+            )
         if not np.all(pbc) and (not np.array_equal(integer_lattice[2], [0, 0, 1]) or np.any(integer_lattice[:2, 2])):
             raise ValueError("abTEM preparation would replicate the nonperiodic vacuum direction; simulation blocked.")
         if len(candidate) != needed:
@@ -350,18 +379,31 @@ def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent
         repeats = tuple(int(np.ceil(minimum_extent / side - 1e-9)) or 1 for side in np.diag(unit_cell)[:2])
         if repeats != (1, 1):
             candidate = candidate.repeat((*repeats, 1))
-    kwargs = dict(gpts=resolution, periodic=not finite, parametrization=options.parametrization,
-                  projection=options.projection, slice_thickness=options.slice_thickness,
-                  plane="xy", origin=(0.0, 0.0, 0.0))
+    kwargs = dict(
+        gpts=resolution,
+        periodic=not finite,
+        parametrization=options.parametrization,
+        projection=options.projection,
+        slice_thickness=options.slice_thickness,
+        plane="xy",
+        origin=(0.0, 0.0, 0.0),
+    )
     if options.device:
         kwargs["device"] = options.device
     if options.thickness_step:
-        kwargs["exit_planes"] = _planes_nearest(abtem.Potential(atoms=candidate.copy(), **kwargs), options.thickness_step)
+        kwargs["exit_planes"] = _planes_nearest(
+            abtem.Potential(atoms=candidate.copy(), **kwargs), options.thickness_step
+        )
     potential = abtem.Potential(atoms=candidate.copy(), **kwargs)
     prepared = potential.get_transformed_atoms().copy()
     # Once given a positive diagonal cell, abTEM must have no reason to
     # transform it. Guard this engine boundary, including future API changes.
-    if not np.allclose(prepared.cell.array, candidate.cell.array, atol=1e-8, rtol=0) or not np.array_equal(prepared.numbers, candidate.numbers) or not np.allclose(prepared.positions, candidate.positions, atol=1e-8, rtol=0) or not np.array_equal(prepared.pbc, pbc):
+    if (
+        not np.allclose(prepared.cell.array, candidate.cell.array, atol=1e-8, rtol=0)
+        or not np.array_equal(prepared.numbers, candidate.numbers)
+        or not np.allclose(prepared.positions, candidate.positions, atol=1e-8, rtol=0)
+        or not np.array_equal(prepared.pbc, pbc)
+    ):
         raise ValueError("abTEM preparation changed the validated specimen geometry; simulation blocked.")
     used = _count_sliced_atoms(potential, kwargs)
     if used != len(prepared):
@@ -384,18 +426,24 @@ def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent
         "probe_box_repeats_xy": list(repeats),
         "unit_box_angstrom": np.diag(unit_cell).tolist(),
         "unit_box_atom_count": unit_atoms,
-        "engine_settings": {"parametrization": options.parametrization, "projection": options.projection,
-                            "plane": "xy", "origin_angstrom": [0.0, 0.0, 0.0],
-                            "device": str(potential.device)},
+        "engine_settings": {
+            "parametrization": options.parametrization,
+            "projection": options.projection,
+            "plane": "xy",
+            "origin_angstrom": [0.0, 0.0, 0.0],
+            "device": str(potential.device),
+        },
         "slice_thickness_angstrom": list(potential.slice_thickness),
         "real_space_grid_shape_xy": list(potential.gpts),
         "real_space_grid_sampling_angstrom": list(potential.sampling),
         # abTEM images the wave at the exit face of the box, so defocus is
         # relative to that plane. Recorded so it can be referred to the specimen.
         "specimen_centre_to_exit_face_angstrom": float(
-            prepared.cell.array[2, 2] - (prepared.positions[:, 2].min() + prepared.positions[:, 2].max()) / 2),
+            prepared.cell.array[2, 2] - (prepared.positions[:, 2].min() + prepared.positions[:, 2].max()) / 2
+        ),
         "entrance_face_to_specimen_centre_angstrom": float(
-            (prepared.positions[:, 2].min() + prepared.positions[:, 2].max()) / 2),
+            (prepared.positions[:, 2].min() + prepared.positions[:, 2].max()) / 2
+        ),
         "geometry_tolerance_angstrom": 1e-8,
         "commensurate_search_max_repetitions": MAX_LATTICE_INDEX if not finite else None,
     }
@@ -418,14 +466,20 @@ def _grid_metadata(measurement, img, crop_origin, requested_sampling, reciprocal
         "display_normalization": "min_max_to_0_1",
     }
     if reciprocal:
-        result.update(reciprocal_sampling_inverse_angstrom=spacing,
-                      angular_sampling_mrad=[float(v) for v in measurement.angular_sampling],
-                      reciprocal_crop_extent_inverse_angstrom=[crop_shape[i]*spacing[i] for i in range(2)],
-                      reciprocal_crop_offset_inverse_angstrom=[float(measurement.offset[i])+crop_origin[i]*spacing[i] for i in range(2)])
+        result.update(
+            reciprocal_sampling_inverse_angstrom=spacing,
+            angular_sampling_mrad=[float(v) for v in measurement.angular_sampling],
+            reciprocal_crop_extent_inverse_angstrom=[crop_shape[i] * spacing[i] for i in range(2)],
+            reciprocal_crop_offset_inverse_angstrom=[
+                float(measurement.offset[i]) + crop_origin[i] * spacing[i] for i in range(2)
+            ],
+        )
     else:
-        result.update(actual_sampling_angstrom=spacing,
-                      pixel_area_angstrom2=float(np.prod(spacing)),
-                      field_of_view_angstrom=[crop_shape[i]*spacing[i] for i in range(2)])
+        result.update(
+            actual_sampling_angstrom=spacing,
+            pixel_area_angstrom2=float(np.prod(spacing)),
+            field_of_view_angstrom=[crop_shape[i] * spacing[i] for i in range(2)],
+        )
     return result
 
 
@@ -435,9 +489,15 @@ def _add_annotations(metadata, extra_metadata):
         metadata["user_metadata"] = annotations
         # Preserve known legacy descriptive GUI fields only. Physical PBC,
         # cell, orientation/settings remain authoritative elsewhere.
-        descriptive = {"orientation_source", "zone_axis_uvw", "plane_hkl",
-                       "nearest_zone_axis", "structure_source", "structure_database_id",
-                       "structure_formula"}
+        descriptive = {
+            "orientation_source",
+            "zone_axis_uvw",
+            "plane_hkl",
+            "nearest_zone_axis",
+            "structure_source",
+            "structure_database_id",
+            "structure_formula",
+        }
         for key in descriptive & annotations.keys():
             metadata[key] = annotations[key]
 
@@ -478,6 +538,7 @@ def save_gray_png(img01, path):
         import matplotlib
         from matplotlib import image as mpimg
         from matplotlib import cm
+
         # imsave via matplotlib.image avoids pyplot entirely
         mpimg.imsave(path, img01, cmap="gray", vmin=0.0, vmax=1.0)
         return "matplotlib"
@@ -485,14 +546,12 @@ def save_gray_png(img01, path):
         pass
     try:
         from PIL import Image
+
         arr8 = np.clip(np.asarray(img01) * 255.0, 0, 255).astype(np.uint8)
         Image.fromarray(arr8, mode="L").save(path)
         return "PIL"
     except Exception as e:
-        raise RuntimeError(
-            "Could not save PNG: neither matplotlib nor Pillow is available "
-            f"({e})."
-        )
+        raise RuntimeError(f"Could not save PNG: neither matplotlib nor Pillow is available ({e}).")
 
 
 # ---------------------------------------------------------------------------
@@ -533,9 +592,7 @@ def _validated_view_axes(view_axes):
         raise ValueError("ASE view matrix is not orthonormal.")
     det = float(np.linalg.det(axes))
     if not np.isclose(det, 1.0, atol=1e-6, rtol=0.0):
-        raise ValueError(
-            "ASE view matrix must be a right-handed rotation (determinant +1)."
-        )
+        raise ValueError("ASE view matrix must be a right-handed rotation (determinant +1).")
     return axes.copy()
 
 
@@ -569,12 +626,10 @@ def apply_view_rotation(atoms, view_axes, recenter=True, rotate_cell=None):
     # that convention here so the transformed structure is the ASE view made
     # physical under abTEM's fixed +z beam.
     # Constraints (fixed atoms) are for relaxation and must not stop the rotation.
-    work.set_positions(np.asarray(work.get_positions(), dtype=float) @ axes,
-                       apply_constraint=False)
+    work.set_positions(np.asarray(work.get_positions(), dtype=float) @ axes, apply_constraint=False)
 
     if rotate_cell:
-        work.set_cell(np.asarray(original_cell.array, dtype=float) @ axes,
-                      scale_atoms=False)
+        work.set_cell(np.asarray(original_cell.array, dtype=float) @ axes, scale_atoms=False)
     else:
         # Finite-particle anti-tiling rule: the vacuum box is not a specimen
         # orientation and must remain fixed/orthogonal.
@@ -607,8 +662,7 @@ def abtem_array_to_ase_screen(array):
     return np.flipud(arr.T).copy()
 
 
-def apply_xyz_rotation(atoms, x_deg, y_deg, z_deg, recenter=True,
-                       rotate_cell=None):
+def apply_xyz_rotation(atoms, x_deg, y_deg, z_deg, recenter=True, rotate_cell=None):
     """Legacy helper: rotate a copied structure in fixed X -> Y -> Z order.
 
     ``rotate_cell`` policy (single source of truth via :func:`resolve_rotate_cell`):
@@ -683,7 +737,7 @@ def focal_distribution(focal_spread, samples):
     """
     sigma = float(focal_spread) / np.sqrt(2)
     offsets = np.linspace(-3 * sigma, 3 * sigma, int(samples))
-    weights = np.exp(-offsets ** 2 / (2 * sigma ** 2)) if sigma > 0 else np.ones(len(offsets))
+    weights = np.exp(-(offsets**2) / (2 * sigma**2)) if sigma > 0 else np.ones(len(offsets))
     return offsets, weights / weights.sum()
 
 
@@ -775,19 +829,16 @@ def simulate_tem_from_atoms(
     xyz_rotation = None
     ase_view_axes = None
     orientation_transform = "none"
-    use_xyz = (pre_rotation is not None
-               and any(float(a) != 0.0 for a in pre_rotation))
+    use_xyz = pre_rotation is not None and any(float(a) != 0.0 for a in pre_rotation)
     if view_axes is not None:
         axes = _validated_view_axes(view_axes)
-        work = apply_view_rotation(
-            atoms, axes, recenter=True, rotate_cell=resolved_rotate_cell)
+        work = apply_view_rotation(atoms, axes, recenter=True, rotate_cell=resolved_rotate_cell)
         ase_view_axes = axes.tolist()
         rotation_applied = not np.allclose(axes, np.eye(3), atol=1e-12)
         orientation_transform = "ase_view_matrix"
     elif use_xyz:
         x, y, z = (float(a) for a in pre_rotation)
-        work = apply_xyz_rotation(atoms, x, y, z, recenter=True,
-                                  rotate_cell=resolved_rotate_cell)
+        work = apply_xyz_rotation(atoms, x, y, z, recenter=True, rotate_cell=resolved_rotate_cell)
         xyz_rotation = [x, y, z]
         rotation_applied = True
         orientation_transform = "legacy_xyz"
@@ -795,8 +846,7 @@ def simulate_tem_from_atoms(
         work = atoms.copy()
         original_cell = work.cell.copy()
         original_pbc = work.pbc.copy()
-        work.rotate(float(rotation_angle), rotation_axis,
-                    rotate_cell=resolved_rotate_cell)
+        work.rotate(float(rotation_angle), rotation_axis, rotate_cell=resolved_rotate_cell)
         if not resolved_rotate_cell:
             work.set_cell(original_cell, scale_atoms=False)
             work.set_pbc(original_pbc)
@@ -845,8 +895,7 @@ def simulate_tem_from_atoms(
         (ctf_kwargs if k in supported else unsupported_ctf)[k] = v
     # abTEM takes milliradians here; everything else shares our units.
     if "angular_spread" in ctf_kwargs:
-        ctf_kwargs["angular_spread"] = angular_spread_to_engine(
-            ctf_kwargs["angular_spread"])
+        ctf_kwargs["angular_spread"] = angular_spread_to_engine(ctf_kwargs["angular_spread"])
 
     ctf_kwargs.update(options.aberrations)
     if options.aperture is not None:
@@ -862,16 +911,31 @@ def simulate_tem_from_atoms(
         plane_defocus = engine_defocus
         if index is not None and defocus_reference == "specimen_centre":
             plane_defocus = float(defocus) + _centre_to_plane(potential, thickness)
-        intensity = _image_intensity(_at_plane(exit_wave, index, options), float(voltage),
-                                     {**ctf_kwargs, "defocus": plane_defocus}, options.focal_samples)
+        intensity = _image_intensity(
+            _at_plane(exit_wave, index, options),
+            float(voltage),
+            {**ctf_kwargs, "defocus": plane_defocus},
+            options.focal_samples,
+        )
         # 8) Poisson noise from electron dose + pixel area.
         noisy_arr = poisson_noise(intensity, dose, rng)
-        series.append({"thickness_angstrom": thickness, "engine_defocus_angstrom": plane_defocus,
-                       "intensity": np.asarray(intensity.array), "counts": noisy_arr})
+        series.append(
+            {
+                "thickness_angstrom": thickness,
+                "engine_defocus_angstrom": plane_defocus,
+                "intensity": np.asarray(intensity.array),
+                "counts": noisy_arr,
+            }
+        )
     engine_defocus = plane_defocus
     if collect is not None:
-        collect.update(series=series, intensity=series[-1]["intensity"], counts=series[-1]["counts"],
-                       exit_wave=exit_wave, potential=potential)
+        collect.update(
+            series=series,
+            intensity=series[-1]["intensity"],
+            counts=series[-1]["counts"],
+            exit_wave=exit_wave,
+            potential=potential,
+        )
     noise_applied = True  # zero dose intentionally yields zero electron counts
 
     # 9) Crop to image_size.
@@ -929,8 +993,7 @@ def simulate_tem_from_atoms(
             "angular_spread": float(angular_spread),
             "angular_spread_units": "rad",
             "engine_angular_spread_mrad": ctf_kwargs.get("angular_spread"),
-            "gaussian_spread": (None if gaussian_spread is None
-                                else float(gaussian_spread)),
+            "gaussian_spread": (None if gaussian_spread is None else float(gaussian_spread)),
         },
         "ctf_unsupported_ignored": {k: float(v) for k, v in unsupported_ctf.items()},
         "noise_applied": bool(noise_applied),
@@ -965,7 +1028,7 @@ def _center_crop(arr, n):
         return arr
     y0 = max(0, (h - n) // 2)
     x0 = max(0, (w - n) // 2)
-    return arr[y0:y0 + n, x0:x0 + n]
+    return arr[y0 : y0 + n, x0 : x0 + n]
 
 
 def simulate_diffraction_from_atoms(
@@ -1016,23 +1079,20 @@ def simulate_diffraction_from_atoms(
     orientation_transform = "none"
     if view_axes is not None:
         axes = _validated_view_axes(view_axes)
-        work = apply_view_rotation(
-            atoms, axes, recenter=True, rotate_cell=resolved_rotate_cell)
+        work = apply_view_rotation(atoms, axes, recenter=True, rotate_cell=resolved_rotate_cell)
         ase_view_axes = axes.tolist()
         rotation_applied = not np.allclose(axes, np.eye(3), atol=1e-12)
         orientation_transform = "ase_view_matrix"
     elif pre_rotation is not None and any(float(a) != 0.0 for a in pre_rotation):
         x, y, z = (float(a) for a in pre_rotation)
-        work = apply_xyz_rotation(atoms, x, y, z, recenter=True,
-                                  rotate_cell=resolved_rotate_cell)
+        work = apply_xyz_rotation(atoms, x, y, z, recenter=True, rotate_cell=resolved_rotate_cell)
         xyz_rotation = [x, y, z]
         rotation_applied = True
         orientation_transform = "legacy_xyz"
     elif rotation_angle and float(rotation_angle) != 0.0:
         work = atoms.copy()
         oc, op = work.cell.copy(), work.pbc.copy()
-        work.rotate(float(rotation_angle), rotation_axis,
-                    rotate_cell=resolved_rotate_cell)
+        work.rotate(float(rotation_angle), rotation_axis, rotate_cell=resolved_rotate_cell)
         if not resolved_rotate_cell:
             work.set_cell(oc, scale_atoms=False)
             work.set_pbc(op)
@@ -1053,7 +1113,7 @@ def simulate_diffraction_from_atoms(
     orthogonalized = preparation["orthogonalization_occurred"]
     exit_wave = wave.multislice(potential)
 
-    ma = 'cutoff' if max_angle is None else float(max_angle)  # abTEM: mrad
+    ma = "cutoff" if max_angle is None else float(max_angle)  # abTEM: mrad
     planes = _thickness_planes(potential, options)
     if len(planes) > 1:
         exit_wave = exit_wave.compute()
@@ -1065,15 +1125,16 @@ def simulate_diffraction_from_atoms(
     if collect is not None:
         series = []
         for index, thickness in planes:
-            full = _mean_over_ensemble(_at_plane(exit_wave, index, options).diffraction_patterns(
-                max_angle=ma, block_direct=False))
+            full = _mean_over_ensemble(
+                _at_plane(exit_wave, index, options).diffraction_patterns(max_angle=ma, block_direct=False)
+            )
             series.append({"thickness_angstrom": thickness, "intensity": np.asarray(full.compute().array)})
         collect.update(series=series, exit_wave=exit_wave, potential=potential)
     arr = np.asarray(dp.array, dtype=float)
     if log_scale:
         arr = np.log1p(np.clip(arr, 0.0, None))
 
-    crop_origin = tuple(max(0, (size - image_size)//2) for size in arr.shape)
+    crop_origin = tuple(max(0, (size - image_size) // 2) for size in arr.shape)
     img = _center_crop(arr, int(image_size))
     grid_metadata = _grid_metadata(dp, img, crop_origin, sampling, reciprocal=True)
     grid_metadata["actual_real_space_sampling_angstrom"] = [float(v) for v in potential.sampling]

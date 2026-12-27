@@ -1,4 +1,5 @@
 """Frozen entry point. From source, run ``emw`` or ``python -m emworkbench.desktop``."""
+
 import multiprocessing
 import os
 import sys
@@ -15,4 +16,5 @@ if "--multiprocessing-fork" in sys.argv:
 if __name__ == "__main__":
     multiprocessing.freeze_support()
     from emworkbench.desktop import main
+
     raise SystemExit(main())

@@ -17,6 +17,7 @@ Public API (small on purpose):
 The ``ABTEMSimulation`` GUI class lives in ``abtem_ase_workbench.gui`` and
 needs Tkinter; the other submodules do not.
 """
+
 from .backend import (
     simulate_tem_from_atoms,
     simulate_diffraction_from_atoms,

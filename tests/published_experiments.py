@@ -8,6 +8,7 @@ and redraw the figure in ``docs/VERIFICATION.md``::
 All simulated numbers go through ``as_viewed`` and ``run_simulation``, as in the
 windows, except the potentials, which are what the program hands to the engine.
 """
+
 import json
 import sys
 
@@ -15,8 +16,13 @@ import numpy as np
 from ase.build import bulk, graphene
 
 from abtem_ase_workbench import backend
-from abtem_ase_workbench.core import (DiffractionSettings, MicroscopeSettings, NumericalSettings,
-                                      SimulationRequest, SpecimenSnapshot)
+from abtem_ase_workbench.core import (
+    DiffractionSettings,
+    MicroscopeSettings,
+    NumericalSettings,
+    SimulationRequest,
+    SpecimenSnapshot,
+)
 from abtem_ase_workbench.core.api import run_simulation
 from abtem_ase_workbench.core.specimen_tools import zone_axis_view
 from abtem_ase_workbench.particle import as_viewed
@@ -46,8 +52,12 @@ SI_U = 58e-4  # Å^2 at 300 K; 57.7 and 59.5e-4 in PMC8086158, table 2
 INNER_POTENTIAL = {"Si": (9.26, 0.08), "MgO": (13.01, 0.08), "GaAs": (14.53, 0.17), "PbS": (17.19, 0.12)}
 
 LATTICE, SPACING = 2.461, 3.35  # graphene [Å]
-CRYSTALS = {"Si": ("diamond", 5.431), "MgO": ("rocksalt", 4.212),
-            "GaAs": ("zincblende", 5.653), "PbS": ("rocksalt", 5.936)}
+CRYSTALS = {
+    "Si": ("diamond", 5.431),
+    "MgO": ("rocksalt", 4.212),
+    "GaAs": ("zincblende", 5.653),
+    "PbS": ("rocksalt", 5.936),
+}
 
 
 def sheet(layers=1, symbols="CC", a=LATTICE):
@@ -74,10 +84,16 @@ def flake(layers, radius=22.0):
 
 def diffraction(atoms, axes, kv=80.0, grid=256):
     work, _ = as_viewed(atoms, axes)
-    result = run_simulation(SimulationRequest(
-        SpecimenSnapshot.from_atoms(work), axes, mode="diffraction",
-        microscope=MicroscopeSettings(voltage_kv=kv), numerics=NumericalSettings(grid),
-        diffraction=DiffractionSettings(block_direct_beam=False)))
+    result = run_simulation(
+        SimulationRequest(
+            SpecimenSnapshot.from_atoms(work),
+            axes,
+            mode="diffraction",
+            microscope=MicroscopeSettings(voltage_kv=kv),
+            numerics=NumericalSettings(grid),
+            diffraction=DiffractionSettings(block_direct_beam=False),
+        )
+    )
     return result.image, result.metadata
 
 
@@ -112,7 +128,7 @@ def relative_orders(atoms):
 def vibration_factor(order):
     """Loss of intensity through measured thermal motion, relative to the first order."""
     g1 = 2 / (np.sqrt(3) * LATTICE)
-    return np.exp(-(2 * np.pi * g1) ** 2 * (order - 1) * GRAPHENE_U2)
+    return np.exp(-((2 * np.pi * g1) ** 2) * (order - 1) * GRAPHENE_U2)
 
 
 def tilt_curve(layers, angles, order=1, grid=512):
@@ -162,7 +178,7 @@ def silicon_111():
     fourier = np.abs(np.fft.fft2(total)) / total.size / size[2]
     g = (np.array([1, -1, 1]) @ np.linalg.inv(silicon.cell.array).T) @ axes
     value = fourier[round(g[0] * size[0]), round(g[1] * size[1])]
-    electron = value * a ** 3 / volts / (4 * np.sqrt(2))  # structure factor 4 sqrt(2) f
+    electron = value * a**3 / volts / (4 * np.sqrt(2))  # structure factor 4 sqrt(2) f
     return electron, electron_to_xray(electron, a)
 
 
@@ -176,13 +192,16 @@ def xray_to_electron(xray, a=5.431, z=14):
 
 def silicon_vibration():
     """Factor on the amplitude of (111) at room temperature."""
-    return np.exp(-2 * np.pi ** 2 * SI_U * 3 / 5.431 ** 2)
+    return np.exp(-2 * np.pi**2 * SI_U * 3 / 5.431**2)
 
 
 def collect():
     angles = np.arange(-30, 31, 1.5)
-    rows = {"graphene": relative_orders(sheet()), "bilayer ratio": relative_orders(sheet(2))[3],
-            "vibration": {order: vibration_factor(order) for order in GRAPHENE_ORDERS}}
+    rows = {
+        "graphene": relative_orders(sheet()),
+        "bilayer ratio": relative_orders(sheet(2))[3],
+        "vibration": {order: vibration_factor(order) for order in GRAPHENE_ORDERS},
+    }
     raw = order_intensities(sheet(symbols="BN", a=2.504), (1, 3))
     weak, strong = np.split(np.sort(raw[1]), 2)
     rows["hBN"] = {"first, other sublattice": strong.mean() / weak.mean(), "second": np.mean(raw[3]) / weak.mean()}
@@ -193,7 +212,8 @@ def collect():
         "zero": extremum(range(3, 10), tilt_curve(2, range(3, 10))),
         "maximum": extremum(range(-16, -7), tilt_curve(2, range(-16, -7))),
         "other maximum": extremum(range(18, 27), tilt_curve(2, range(18, 27))),
-        "second order zero": extremum(range(7, 14), tilt_curve(2, range(7, 14), order=3))}
+        "second order zero": extremum(range(7, 14), tilt_curve(2, range(7, 14), order=3)),
+    }
     rows["Si 111"] = silicon_111()
     rows["inner potential"] = {name: inner_potential(name) for name in INNER_POTENTIAL}
     return rows
@@ -201,30 +221,50 @@ def collect():
 
 def draw(rows, path):
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False,
-                         "legend.frameon": False})
+
+    plt.rcParams.update(
+        {"font.size": 10, "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False}
+    )
     figure, (left, right) = plt.subplots(1, 2, figsize=(10, 4.2), width_ratios=(1, 1.25), layout="constrained")
     order, x = list(GRAPHENE_ORDERS), np.arange(4)
     left.plot(x - 0.12, [GRAPHENE_ORDERS[o] for o in order], "o", color="black", ms=8, label="Measured")
     left.plot(x, [rows["graphene"][o] for o in order], "D", color="#0072B2", ms=7, label="Program")
-    left.plot(x + 0.12, [rows["graphene"][o] * rows["vibration"][o] for o in order], "D", mfc="white",
-              color="#0072B2", ms=7, label="Program, with thermal\nvibration added by hand")
-    left.set(xticks=x, xticklabels=["2nd", "3rd", "4th", "5th"], xlabel="Diffraction order", ylim=(0, 1.15),
-             ylabel="Intensity relative to 1st order")
+    left.plot(
+        x + 0.12,
+        [rows["graphene"][o] * rows["vibration"][o] for o in order],
+        "D",
+        mfc="white",
+        color="#0072B2",
+        ms=7,
+        label="Program, with thermal\nvibration added by hand",
+    )
+    left.set(
+        xticks=x,
+        xticklabels=["2nd", "3rd", "4th", "5th"],
+        xlabel="Diffraction order",
+        ylim=(0, 1.15),
+        ylabel="Intensity relative to 1st order",
+    )
     left.set_title("One graphene layer: spot intensities", loc="left", fontsize=10)
     left.legend(loc="upper right", fontsize=9)
     angles = np.array(rows["angles"])
-    for key, label, style, colour in (("two layers", "Two layers", "-", "#0072B2"),
-                                      ("one layer", "One layer", "--", "#A65E00")):
+    for key, label, style, colour in (
+        ("two layers", "Two layers", "-", "#0072B2"),
+        ("one layer", "One layer", "--", "#A65E00"),
+    ):
         values = np.array(rows[key]) / rows["one layer"][len(angles) // 2]
         right.plot(angles, values, style, color=colour, lw=2, label=f"Program: {label.lower()}")
     top = right.get_ylim()[1] * 1.1
-    for index, (angle, text) in enumerate(((BILAYER_MAXIMA[0], "maximum"), (BILAYER_ZERO, "zero"),
-                                           (BILAYER_MAXIMA[1], "maximum"))):
+    for index, (angle, text) in enumerate(
+        ((BILAYER_MAXIMA[0], "maximum"), (BILAYER_ZERO, "zero"), (BILAYER_MAXIMA[1], "maximum"))
+    ):
         right.plot(angle, top * 0.96, "v", color="black", ms=8, label=None if index else "Published angle, two layers")
-        right.annotate(f"{text} {angle:+.0f}°".replace("-", "\u2212"), (angle, top * 0.985), ha="center", va="bottom", fontsize=9)
+        right.annotate(
+            f"{text} {angle:+.0f}°".replace("-", "\u2212"), (angle, top * 0.985), ha="center", va="bottom", fontsize=9
+        )
     right.set(xlabel="Tilt (degrees)", ylabel="1st-order spot intensity\n(one flat layer = 1)", ylim=(0, top * 1.06))
     right.set_title("Tilted finite graphene flakes", loc="left", fontsize=10, pad=12)
     right.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), ncols=3, fontsize=9, columnspacing=1.2)
@@ -233,6 +273,7 @@ def draw(rows, path):
 
 if __name__ == "__main__":
     import abtem
+
     abtem.config.set({"diagnostics.progress_bar": False})
     found = collect()
     print(json.dumps(found, indent=1))

@@ -3,6 +3,7 @@
 Each function returns new objects. Nothing here runs implicitly before a
 simulation; frontends call these only when the user asks for them.
 """
+
 from itertools import product
 
 import numpy as np
@@ -43,6 +44,7 @@ def make_supercell(atoms, matrix):
     than ``FixAtoms`` cannot be carried over; see :func:`other_constraints`.
     """
     from ase.build import make_supercell as ase_supercell
+
     work = atoms.copy()
     work.set_constraint()
     work.set_array("_fixed", fixed_mask(atoms))
@@ -83,8 +85,10 @@ def occupancy_problem(atoms_or_info):
         what.append(f"sites shared by {', '.join(sorted(mixed))}")
     if vacant:
         what.append("sites that are not always filled")
-    return (f"This structure has {' and '.join(what)}. Each was loaded as a full atom of its main element, so "
-            "the simulated contrast is not that of the real mixture.")
+    return (
+        f"This structure has {' and '.join(what)}. Each was loaded as a full atom of its main element, so "
+        "the simulated contrast is not that of the real mixture."
+    )
 
 
 def fit_tilt_safe_box(atoms, vacuum=5.0):
@@ -98,8 +102,11 @@ def fit_tilt_safe_box(atoms, vacuum=5.0):
     if not np.isfinite(vacuum) or vacuum < 0:
         raise WorkbenchError("bad_vacuum", "Vacuum must be zero or more, in Å.")
     if np.any(atoms.pbc):
-        raise WorkbenchError("periodic_specimen", "This specimen repeats, so its cell cannot be replaced by a box.",
-                             "Cut a finite specimen first.")
+        raise WorkbenchError(
+            "periodic_specimen",
+            "This specimen repeats, so its cell cannot be replaced by a box.",
+            "Cut a finite specimen first.",
+        )
     out = atoms.copy()
     centre = (out.positions.min(axis=0) + out.positions.max(axis=0)) / 2
     # At any orientation the bounding box is at most 2*radius wide, and the
@@ -142,8 +149,11 @@ def cut_finite_specimen(atoms, view_axes, width, height, thickness, vacuum=5.0, 
     counts = np.where(pbc, np.ceil(reach / spacing).astype(int), 0)
     density = len(atoms) / abs(np.linalg.det(cell))
     if np.prod(size) * density > MAX_CUT_ATOMS:
-        raise WorkbenchError("cut_too_large", f"This cut would contain more than {MAX_CUT_ATOMS:,} atoms.",
-                             "Choose a smaller width, height or thickness.")
+        raise WorkbenchError(
+            "cut_too_large",
+            f"This cut would contain more than {MAX_CUT_ATOMS:,} atoms.",
+            "Choose a smaller width, height or thickness.",
+        )
     shifts = np.array(list(product(*(range(-n, n + 1) for n in counts)))) @ cell
     # Discard whole cells that cannot reach the cut before expanding to atoms.
     origin = atoms.positions.mean(axis=0)
@@ -155,7 +165,9 @@ def cut_finite_specimen(atoms, view_axes, width, height, thickness, vacuum=5.0, 
     if shape == "sphere":
         keep = np.linalg.norm(q, axis=1) <= width / 2 + 1e-9
     elif shape == "disc":
-        keep = ((q[:, 0] / size[0]) ** 2 + (q[:, 1] / size[1]) ** 2 <= 0.25 + 1e-9) & (np.abs(q[:, 2]) <= size[2] / 2 + 1e-9)
+        keep = ((q[:, 0] / size[0]) ** 2 + (q[:, 1] / size[1]) ** 2 <= 0.25 + 1e-9) & (
+            np.abs(q[:, 2]) <= size[2] / 2 + 1e-9
+        )
     else:
         keep = np.all(np.abs(q) <= size / 2 + 1e-9, axis=1)
     if not np.any(keep):

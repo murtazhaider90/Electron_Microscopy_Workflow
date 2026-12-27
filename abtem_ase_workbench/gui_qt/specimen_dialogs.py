@@ -4,6 +4,7 @@ Each dialog receives the :class:`SpecimenView` and applies its change through
 ``view.commit`` (one undo step) or ``view.set_specimen`` (a new document), so
 failures are explained inside the open dialog and nothing is half applied.
 """
+
 import os
 
 import numpy as np
@@ -11,9 +12,26 @@ from ase import Atom, Atoms
 from ase.cell import Cell
 from ase.data import atomic_names, atomic_numbers, chemical_symbols
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QThread, QTimer, Signal
-from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
-                               QSpinBox, QStackedWidget, QTableView, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QSpinBox,
+    QStackedWidget,
+    QTableView,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .. import database_2d
 from ..core.errors import WorkbenchError, translate_exception
@@ -25,44 +43,90 @@ from .widgets import FormDialog, NumberField, labelled_row, role_label
 
 SPECIMEN_HELP = {
     "material": ("Material", "A common compound with its lattice constant filled in, or any element you choose below."),
-    "structure": ("Crystal structure", "How the atoms are stacked. The usual structure of each element is chosen for "
-                  "you."),
-    "lattice": ("Lattice constant", "Edge length of the conventional unit cell, in Å. The starting value is a "
-                "room-temperature reference value. Change it to match your own sample."),
-    "cell_shape": ("Rectangular cell", "Builds the crystal from its conventional cell, so zone axis numbers have their "
-                   "usual meaning. Switch off to use the smallest possible cell."),
-    "surface": ("Surface (h k l)", "The crystal plane that faces the beam. The slab repeats in its plane only, with "
-                "vacuum above and below."),
-    "layers": ("Layers", "Thickness of the slab, counted in repeats of the cell along the surface normal. One repeat "
-               "can contain more than one plane of atoms."),
-    "particle": ("Particle shape", "Closed-shell shapes commonly seen for metal nanoparticles, or a sphere cut from "
-                 "a crystal. Particles never repeat."),
-    "shells": ("Shells", "Number of atomic shells around the centre, counting the central atom. More shells make a "
-               "larger particle."),
-    "decahedron": ("Decahedron size", "Number of atoms along the edges of the end faces and side faces, and the depth "
-                   "of the notches (Marks re-entrance). Zero means no notches."),
-    "octahedron": ("Octahedron size", "Number of atoms along each edge of the full octahedron, and the number of layers "
-                   "removed from each corner."),
+    "structure": (
+        "Crystal structure",
+        "How the atoms are stacked. The usual structure of each element is chosen for you.",
+    ),
+    "lattice": (
+        "Lattice constant",
+        "Edge length of the conventional unit cell, in Å. The starting value is a "
+        "room-temperature reference value. Change it to match your own sample.",
+    ),
+    "cell_shape": (
+        "Rectangular cell",
+        "Builds the crystal from its conventional cell, so zone axis numbers have their "
+        "usual meaning. Switch off to use the smallest possible cell.",
+    ),
+    "surface": (
+        "Surface (h k l)",
+        "The crystal plane that faces the beam. The slab repeats in its plane only, with vacuum above and below.",
+    ),
+    "layers": (
+        "Layers",
+        "Thickness of the slab, counted in repeats of the cell along the surface normal. One repeat "
+        "can contain more than one plane of atoms.",
+    ),
+    "particle": (
+        "Particle shape",
+        "Closed-shell shapes commonly seen for metal nanoparticles, or a sphere cut from "
+        "a crystal. Particles never repeat.",
+    ),
+    "shells": (
+        "Shells",
+        "Number of atomic shells around the centre, counting the central atom. More shells make a larger particle.",
+    ),
+    "decahedron": (
+        "Decahedron size",
+        "Number of atoms along the edges of the end faces and side faces, and the depth "
+        "of the notches (Marks re-entrance). Zero means no notches.",
+    ),
+    "octahedron": (
+        "Octahedron size",
+        "Number of atoms along each edge of the full octahedron, and the number of layers removed from each corner.",
+    ),
     "cuboctahedron": ("Cuboctahedron size", "Number of atoms along each edge."),
     "phase": ("Stacking", "2H has the upper and lower atoms aligned above each other. 1T has them rotated."),
     "sheet_thickness": ("Layer thickness", "Distance between the top and bottom atoms of the layer, in Å."),
-    "chiral": ("Chiral indices (n, m)", "Two numbers that fix the diameter and twist of the tube. Equal numbers give "
-               "an armchair tube; m = 0 gives a zigzag tube."),
+    "chiral": (
+        "Chiral indices (n, m)",
+        "Two numbers that fix the diameter and twist of the tube. Equal numbers give "
+        "an armchair tube; m = 0 gives a zigzag tube.",
+    ),
     "bond": ("Bond length", "Distance between neighbouring atoms, in Å. About 1.42 Å for carbon."),
-    "tube_periodic": ("Endless tube", "Makes the tube repeat along its axis. The simulation engine does not accept "
-                      "specimens that repeat along one axis only, so leave this off to simulate the tube."),
-    "fractional": ("Keep fractional positions", "Stretches the atoms together with the cell. Off, the atoms stay where "
-                   "they are and only the cell changes."),
-    "supercell": ("Supercell", "Builds new cell edges as whole-number combinations of the present edges a, b and c. "
-                  "Use it to change the shape of the repeating cell."),
-    "matrix": ("Exact view matrix", "The three directions that define the view, in specimen coordinates. The simulation "
-               "uses this matrix directly. Rounded numbers are adjusted to the nearest true rotation."),
-    "isolate": ("Repeat in the plane only", "Databases store 2D materials as cells that repeat in all directions. "
-                "This makes the layer repeat in its plane only and centres it with vacuum on both sides."),
-    "database": ("2D database", "A 2DMatPedia file (JSON or JSON lines), or a folder of structure files such as a C2DB "
-                 "download. Nothing is sent over the network."),
-    "rotate_atoms": ("Rotate selected atoms", "Positive angles turn anticlockwise when the axis points towards you. "
-                     "To turn the whole specimen, drag it in the picture instead."),
+    "tube_periodic": (
+        "Endless tube",
+        "Makes the tube repeat along its axis. The simulation engine does not accept "
+        "specimens that repeat along one axis only, so leave this off to simulate the tube.",
+    ),
+    "fractional": (
+        "Keep fractional positions",
+        "Stretches the atoms together with the cell. Off, the atoms stay where they are and only the cell changes.",
+    ),
+    "supercell": (
+        "Supercell",
+        "Builds new cell edges as whole-number combinations of the present edges a, b and c. "
+        "Use it to change the shape of the repeating cell.",
+    ),
+    "matrix": (
+        "Exact view matrix",
+        "The three directions that define the view, in specimen coordinates. The simulation "
+        "uses this matrix directly. Rounded numbers are adjusted to the nearest true rotation.",
+    ),
+    "isolate": (
+        "Repeat in the plane only",
+        "Databases store 2D materials as cells that repeat in all directions. "
+        "This makes the layer repeat in its plane only and centres it with vacuum on both sides.",
+    ),
+    "database": (
+        "2D database",
+        "A 2DMatPedia file (JSON or JSON lines), or a folder of structure files such as a C2DB "
+        "download. Nothing is sent over the network.",
+    ),
+    "rotate_atoms": (
+        "Rotate selected atoms",
+        "Positive angles turn anticlockwise when the axis points towards you. "
+        "To turn the whole specimen, drag it in the picture instead.",
+    ),
     "frame": ("Frame", "This file contains several structures, for example the steps of a relaxation. Choose one."),
 }
 for _key, _value in SPECIMEN_HELP.items():
@@ -74,8 +138,14 @@ FINITE_EXPLANATION = "Finite particle: it does not repeat, and its box allows an
 # -- small building blocks ---------------------------------------------------
 def constraint_notice(names):
     """What to tell the user when an operation cannot keep some ASE constraints."""
-    return "" if not names else (f"Constraints of type {', '.join(names)} could not be kept. Fixed atoms were kept. "
-                                 "Constraints never affect a simulated image.")
+    return (
+        ""
+        if not names
+        else (
+            f"Constraints of type {', '.join(names)} could not be kept. Fixed atoms were kept. "
+            "Constraints never affect a simulated image."
+        )
+    )
 
 
 class IntField(QSpinBox):
@@ -216,8 +286,13 @@ class MaterialRows:
         self.material.addItems([self.OWN, *recipes.COMPOUNDS])
         self.element = element_combo(symbols, element)
         self.structure = QComboBox()
-        for key, name in (("fcc", "Face-centred cubic"), ("bcc", "Body-centred cubic"), ("hcp", "Hexagonal close-packed"),
-                          ("diamond", "Diamond"), ("sc", "Simple cubic")):
+        for key, name in (
+            ("fcc", "Face-centred cubic"),
+            ("bcc", "Body-centred cubic"),
+            ("hcp", "Hexagonal close-packed"),
+            ("diamond", "Diamond"),
+            ("sc", "Simple cubic"),
+        ):
             self.structure.addItem(name, key)
         self.a = NumberField(4, 0.5, 100, 4, 0.01, "Å")
         self.c = NumberField(4, 0.5, 100, 4, 0.01, "Å")
@@ -289,6 +364,7 @@ class MaterialRows:
 
 class BuildPage(QWidget):
     """One category. ``count`` is arithmetic only, so it is safe for any size."""
+
     changed = Signal()
     boundary = "3d_periodic"
 
@@ -330,8 +406,10 @@ class CrystalPage(BuildPage):
 
     def build(self):
         repeats = [f.value() for f in self.repeats]
-        return (recipes.make_crystal(self.unit(), repeats),
-                f"Built: {self.material.describe()}, {' × '.join(map(str, repeats))} cells")
+        return (
+            recipes.make_crystal(self.unit(), repeats),
+            f"Built: {self.material.describe()}, {' × '.join(map(str, repeats))} cells",
+        )
 
 
 class SurfacePage(BuildPage):
@@ -351,22 +429,34 @@ class SurfacePage(BuildPage):
     def count(self):
         if not any(f.value() for f in self.indices):
             raise WorkbenchError("bad_direction", "A surface needs at least one non-zero index.")
-        return (len(self.material.unit(self.material.kind != "hcp")) * self.layers.value()
-                * int(np.prod([f.value() for f in self.repeats])))
+        return (
+            len(self.material.unit(self.material.kind != "hcp"))
+            * self.layers.value()
+            * int(np.prod([f.value() for f in self.repeats]))
+        )
 
     def build(self):
         indices = [f.value() for f in self.indices]
         # Hexagonal indices refer to the hexagonal cell, not the rectangular one.
         unit = self.material.unit(self.material.kind != "hcp")
-        atoms = recipes.make_surface(unit, indices, self.layers.value(), [f.value() for f in self.repeats],
-                                     self.vacuum.value())
-        return atoms, f"Built: {self.material.describe()}, {miller(indices, '()')} surface, {self.layers.value()} layers"
+        atoms = recipes.make_surface(
+            unit, indices, self.layers.value(), [f.value() for f in self.repeats], self.vacuum.value()
+        )
+        return (
+            atoms,
+            f"Built: {self.material.describe()}, {miller(indices, '()')} surface, {self.layers.value()} layers",
+        )
 
 
 class ParticlePage(BuildPage):
     boundary = "finite"
-    SHAPES = (("Icosahedron", "icosahedron"), ("Decahedron", "decahedron"), ("Octahedron", "octahedron"),
-              ("Cuboctahedron", "cuboctahedron"), ("Sphere cut from a crystal", "sphere"))
+    SHAPES = (
+        ("Icosahedron", "icosahedron"),
+        ("Decahedron", "decahedron"),
+        ("Octahedron", "octahedron"),
+        ("Cuboctahedron", "cuboctahedron"),
+        ("Sphere cut from a crystal", "sphere"),
+    )
 
     def create(self):
         self.shape = QComboBox()
@@ -376,8 +466,10 @@ class ParticlePage(BuildPage):
         fcc = [s for s in chemical_symbols[1:] if (recipes.reference_lattice(s) or "x")[0] == "fcc"]
         self.element = element_combo(fcc, "Au")
         self.a = NumberField(4.08, 0.5, 100, 4, 0.01, "Å")
-        fcc_rows = [labelled_row(self.grid, "Element", self.element),
-                    labelled_row(self.grid, "Lattice constant", self.a, "lattice")]
+        fcc_rows = [
+            labelled_row(self.grid, "Element", self.element),
+            labelled_row(self.grid, "Lattice constant", self.a, "lattice"),
+        ]
         start = self.grid.rowCount()
         self.material = MaterialRows(self.grid, self._emit)
         self._material_rows = range(start, self.grid.rowCount())
@@ -388,10 +480,14 @@ class ParticlePage(BuildPage):
         self.diameter = NumberField(30, 2, 500, 1, 5, "Å")
         self._rows = {
             "icosahedron": [*fcc_rows, labelled_row(self.grid, "Shells", self.shells, "shells")],
-            "decahedron": [*fcc_rows, add_group(self.grid, "Atoms along edges", self.deca, ("end", "side", "notch"),
-                                                "decahedron")],
-            "octahedron": [*fcc_rows, add_group(self.grid, "Atoms along edge", self.octa, ("", "corner cut"),
-                                                "octahedron")],
+            "decahedron": [
+                *fcc_rows,
+                add_group(self.grid, "Atoms along edges", self.deca, ("end", "side", "notch"), "decahedron"),
+            ],
+            "octahedron": [
+                *fcc_rows,
+                add_group(self.grid, "Atoms along edge", self.octa, ("", "corner cut"), "octahedron"),
+            ],
             "cuboctahedron": [*fcc_rows, labelled_row(self.grid, "Atoms along edge", self.edge, "cuboctahedron")],
             "sphere": [*self._material_rows, labelled_row(self.grid, "Diameter", self.diameter)],
         }
@@ -420,8 +516,9 @@ class ParticlePage(BuildPage):
             return "octahedron", (2 * cut + 1, cut)
         if shape == "octahedron":
             if self.octa[0].value() < 2 * self.octa[1].value() + 1:
-                raise WorkbenchError("bad_size", "The corner cut is too deep for this edge length.",
-                                     "Reduce it or use a longer edge.")
+                raise WorkbenchError(
+                    "bad_size", "The corner cut is too deep for this edge length.", "Reduce it or use a longer edge."
+                )
             return shape, tuple(f.value() for f in self.octa)
         return shape, tuple(f.value() for f in self.deca) if shape == "decahedron" else (self.shells.value(),)
 
@@ -460,8 +557,10 @@ class SheetPage(BuildPage):
         self.thickness = NumberField(0, 0, 20, 2, 0.1, "Å")
         self.phase = QComboBox()
         self.phase.addItems(["2H", "1T"])
-        self._layered = [labelled_row(self.grid, "Layer thickness", self.thickness, "sheet_thickness"),
-                         labelled_row(self.grid, "Stacking", self.phase, "phase")]
+        self._layered = [
+            labelled_row(self.grid, "Layer thickness", self.thickness, "sheet_thickness"),
+            labelled_row(self.grid, "Stacking", self.phase, "phase"),
+        ]
         self.repeats = [IntField(5) for _ in range(2)]
         add_group(self.grid, "Repeats in the plane", self.repeats, "ab", "repeat")
         self.vacuum = NumberField(8, 0.5, 200, 1, 1, "Å")
@@ -485,8 +584,14 @@ class SheetPage(BuildPage):
         name = self.material.currentText()
         formula, _, layered = recipes.SHEETS[name]
         repeats = [f.value() for f in self.repeats]
-        atoms = recipes.make_sheet(formula, self.a.value(), self.thickness.value() if layered else 0.0, repeats,
-                                   self.vacuum.value(), self.phase.currentText())
+        atoms = recipes.make_sheet(
+            formula,
+            self.a.value(),
+            self.thickness.value() if layered else 0.0,
+            repeats,
+            self.vacuum.value(),
+            self.phase.currentText(),
+        )
         phase = f" {self.phase.currentText()}" if layered else ""
         return atoms, f"Built: {name}{phase}, a = {self.a.value():g} Å, {' × '.join(map(str, repeats))} cells"
 
@@ -517,15 +622,22 @@ class TubePage(BuildPage):
 
     def build(self):
         n, m = (f.value() for f in self.chiral)
-        atoms = recipes.make_nanotube(n, m, self.length.value(), self.bond.value(), self.vacuum.value(),
-                                      self.periodic.isChecked())
+        atoms = recipes.make_nanotube(
+            n, m, self.length.value(), self.bond.value(), self.vacuum.value(), self.periodic.isChecked()
+        )
         return atoms, f"Built: carbon nanotube ({n}, {m}), bond {self.bond.value():g} Å, {self.length.value()} repeats"
 
 
 class BuildDialog(SpecimenDialog):
     """Build a specimen from common recipes. It replaces the current one."""
-    PAGES = (("Crystal", CrystalPage), ("Surface", SurfacePage), ("Nanoparticle", ParticlePage),
-             ("2D material", SheetPage), ("Nanotube", TubePage))
+
+    PAGES = (
+        ("Crystal", CrystalPage),
+        ("Surface", SurfacePage),
+        ("Nanoparticle", ParticlePage),
+        ("2D material", SheetPage),
+        ("Nanotube", TubePage),
+    )
 
     def __init__(self, view, category=None):
         super().__init__("Build specimen", view, "Build")
@@ -551,6 +663,7 @@ class BuildDialog(SpecimenDialog):
         def text():
             note = FINITE_EXPLANATION if page.boundary == "finite" else BOUNDARY_LABELS[page.boundary] + "."
             return f"{page.count_text()}. {note}"
+
         self.report(self.preview, text)
 
     def apply(self):
@@ -577,13 +690,16 @@ class FrameDialog(SpecimenDialog):
 
     def refresh(self, *_):
         atoms = self.frames[self.index]
-        self.preview.setText(f"{atoms.get_chemical_formula()}, {plural(len(atoms))}\n"
-                             f"{BOUNDARY_LABELS[boundary_kind(atoms.pbc)]}\n"
-                             + (f"Cell {cell_text(atoms.cell)}" if atoms.cell.any() else "No cell"))
+        self.preview.setText(
+            f"{atoms.get_chemical_formula()}, {plural(len(atoms))}\n"
+            f"{BOUNDARY_LABELS[boundary_kind(atoms.pbc)]}\n"
+            + (f"Cell {cell_text(atoms.cell)}" if atoms.cell.any() else "No cell")
+        )
 
 
 class DatabaseLoader(QThread):
     """Reads a database off the GUI thread; large files take a while."""
+
     loaded = Signal(list)
     failed = Signal(object)
 
@@ -599,29 +715,44 @@ class DatabaseLoader(QThread):
             if not folder:
                 entries = [e for e in entries if e._raw_structure]
             if not entries:
-                raise WorkbenchError("no_entries", "No structures were found there.",
-                                     "Choose a 2DMatPedia JSON file, or a folder of structure files.")
+                raise WorkbenchError(
+                    "no_entries",
+                    "No structures were found there.",
+                    "Choose a 2DMatPedia JSON file, or a folder of structure files.",
+                )
             self.loaded.emit(entries)
         except (UnicodeDecodeError, OSError):
-            self.failed.emit(WorkbenchError("unreadable", "This file could not be read as a database.",
-                                            "Choose a 2DMatPedia JSON file, or a folder of structure files."))
+            self.failed.emit(
+                WorkbenchError(
+                    "unreadable",
+                    "This file could not be read as a database.",
+                    "Choose a 2DMatPedia JSON file, or a folder of structure files.",
+                )
+            )
         except Exception as exc:
             self.failed.emit(translate_exception(exc))
 
 
 class DatabaseDialog(SpecimenDialog):
     """Search a local 2D-material database and load one entry."""
+
     MAX_LISTED = 1000
     NAMES = {"2dmatpedia_json": "2DMatPedia", "c2db": "C2DB folder"}
-    LABELS = {"bandgap": "Band gap (eV)", "band_gap": "Band gap (eV)", "gap": "Band gap (eV)",
-              "decomposition_energy": "Decomposition energy (eV/atom)",
-              "exfoliation_energy_per_atom": "Exfoliation energy (eV/atom)",
-              "energy_per_atom": "Energy (eV/atom)", "e_above_hull": "Energy above hull (eV/atom)",
-              "total_magnetization": "Magnetisation (µB)"}
+    LABELS = {
+        "bandgap": "Band gap (eV)",
+        "band_gap": "Band gap (eV)",
+        "gap": "Band gap (eV)",
+        "decomposition_energy": "Decomposition energy (eV/atom)",
+        "exfoliation_energy_per_atom": "Exfoliation energy (eV/atom)",
+        "energy_per_atom": "Energy (eV/atom)",
+        "e_above_hull": "Energy above hull (eV/atom)",
+        "total_magnetization": "Magnetisation (µB)",
+    }
 
     def __init__(self, view):
-        super().__init__("Import 2D material", view, "Import",
-                         "Open a database that you have downloaded to this computer.")
+        super().__init__(
+            "Import 2D material", view, "Import", "Open a database that you have downloaded to this computer."
+        )
         self.resize(560, 600)
         self.entries, self.loader, self.path = [], None, ""
         self.file_button = QPushButton("Open 2DMatPedia file…")
@@ -654,8 +785,9 @@ class DatabaseDialog(SpecimenDialog):
         self.ok_button.setEnabled(False)
 
     def choose_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open 2DMatPedia file", "",
-                                              "2DMatPedia (*.json *.jsonl);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open 2DMatPedia file", "", "2DMatPedia (*.json *.jsonl);;All files (*)"
+        )
         if path:
             self.load(path)
 
@@ -695,7 +827,7 @@ class DatabaseDialog(SpecimenDialog):
     def refresh_list(self, *_):
         matches = database_2d.filter_entries(self.entries, self.search.text())
         self.list.clear()
-        for entry in matches[:self.MAX_LISTED]:
+        for entry in matches[: self.MAX_LISTED]:
             title = str(entry.formula or entry.name or "Unnamed")
             item = QListWidgetItem(f"{title}   {entry.id}" if entry.id else title)
             item.setData(Qt.ItemDataRole.UserRole, entry)
@@ -714,8 +846,9 @@ class DatabaseDialog(SpecimenDialog):
         try:
             atoms = entry.to_atoms()
         except Exception as exc:
-            raise WorkbenchError("bad_entry", "The structure of this entry could not be read.",
-                                 "Choose another entry.") from exc
+            raise WorkbenchError(
+                "bad_entry", "The structure of this entry could not be read.", "Choose another entry."
+            ) from exc
         if not len(atoms):
             raise WorkbenchError("bad_entry", "This entry contains no atoms.", "Choose another entry.")
         return atoms.copy()
@@ -728,17 +861,25 @@ class DatabaseDialog(SpecimenDialog):
         def text():
             atoms = self.atoms_of(entry)
             shown = min(self.list.count(), self.MAX_LISTED)
-            lines = [f"{shown:,} of {plural(len(self.entries), 'entry').replace('entrys', 'entries')} listed.",
-                     f"{atoms.get_chemical_formula()}, {plural(len(atoms))}. Cell {cell_text(atoms.cell)}. "
-                     f"Stored as: {BOUNDARY_LABELS[boundary_kind(atoms.pbc)].lower().replace('2d', '2D').replace('3d', '3D')}."]
-            facts = [f"{self.LABELS[k]}: {v:.3g}" for k, v in entry.metadata.items()
-                     if k in self.LABELS and isinstance(v, (int, float)) and not isinstance(v, bool)]
+            lines = [
+                f"{shown:,} of {plural(len(self.entries), 'entry').replace('entrys', 'entries')} listed.",
+                f"{atoms.get_chemical_formula()}, {plural(len(atoms))}. Cell {cell_text(atoms.cell)}. "
+                f"Stored as: {BOUNDARY_LABELS[boundary_kind(atoms.pbc)].lower().replace('2d', '2D').replace('3d', '3D')}.",
+            ]
+            facts = [
+                f"{self.LABELS[k]}: {v:.3g}"
+                for k, v in entry.metadata.items()
+                if k in self.LABELS and isinstance(v, (int, float)) and not isinstance(v, bool)
+            ]
             if facts:
                 lines.append(" · ".join(facts))
             if atoms.cell.rank == 3 and max(recipes.largest_gap(atoms, i)[0] for i in range(3)) < 5:
-                lines.append("No wide gap was found between layers, so this may be a bulk crystal. "
-                             "Check the boundaries setting below.")
+                lines.append(
+                    "No wide gap was found between layers, so this may be a bulk crystal. "
+                    "Check the boundaries setting below."
+                )
             return "\n".join(lines)
+
         self.report(self.status, text)
 
     def apply(self):
@@ -749,9 +890,13 @@ class DatabaseDialog(SpecimenDialog):
         if self.isolate.isChecked():
             atoms = recipes.isolate_layer(atoms, self.vacuum.value())
         name = self.NAMES.get(entry.source, "2D database")
-        atoms.info["database"] = {"name": name, "id": str(entry.id), "formula": str(entry.formula),
-                                  "file": os.path.basename(self.path.rstrip("/\\")),
-                                  "boundaries_set_to_in_plane": self.isolate.isChecked()}
+        atoms.info["database"] = {
+            "name": name,
+            "id": str(entry.id),
+            "formula": str(entry.formula),
+            "file": os.path.basename(self.path.rstrip("/\\")),
+            "boundaries_set_to_in_plane": self.isolate.isChecked(),
+        }
         self.view.set_specimen(atoms, f"{name}: {entry.id} ({entry.formula})")
 
     def done(self, result):
@@ -764,6 +909,7 @@ class DatabaseDialog(SpecimenDialog):
 # -- atoms -------------------------------------------------------------------
 class AtomTable(QAbstractTableModel):
     """Editable copy of the chosen atoms. Works for tens of thousands of rows."""
+
     HEADERS = ("Atom", "Element", "x (Å)", "y (Å)", "z (Å)")
 
     def __init__(self, atoms, indices, parent=None):
@@ -829,8 +975,9 @@ class AtomsDialog(SpecimenDialog):
         chosen = sorted(view.model.selection)
         total = len(view.model)
         listed = f"{plural(len(chosen), 'selected atom')}" if chosen else f"All {plural(total)}"
-        super().__init__("Edit atoms", view, "Apply",
-                         f"{listed}. Double-click an element or a coordinate to change it.")
+        super().__init__(
+            "Edit atoms", view, "Apply", f"{listed}. Double-click an element or a coordinate to change it."
+        )
         self.resize(480, 560)
         self.table = AtomTable(view.model.structure, chosen or range(total), self)
         table_view = QTableView()
@@ -856,6 +1003,7 @@ class AtomsDialog(SpecimenDialog):
         def edit(atoms):
             recipes.change_elements(atoms, indices, numbers)
             atoms.positions[indices] = positions
+
         self.view.commit("Edit atoms", edit, message=f"Changed {plural(len(indices))}.")
 
 
@@ -871,8 +1019,9 @@ class AddAtomDialog(SpecimenDialog):
         position = np.array([f.value() for f in self.position])
         existing = self.view.model.structure.positions
         if len(existing) and np.linalg.norm(existing - position, axis=1).min() < 0.5:
-            raise WorkbenchError("atom_overlap", "There is already an atom within 0.5 Å of this position.",
-                                 "Choose another position.")
+            raise WorkbenchError(
+                "atom_overlap", "There is already an atom within 0.5 Å of this position.", "Choose another position."
+            )
         symbol = self.element.currentData()
         if len(existing):
             self.view.commit("Add atom", lambda a: a.append(Atom(symbol, position)), message=f"Added {symbol}.")
@@ -884,13 +1033,22 @@ class RotateAtomsDialog(SpecimenDialog):
     """Turn only the selected atoms, unlike tilting the whole specimen."""
 
     def __init__(self, view):
-        super().__init__("Rotate selected atoms", view, "Rotate",
-                         f"Turns {plural(len(view.model.selection), 'selected atom')} about their centre. The other atoms "
-                         "stay, so distances to them change.")
+        super().__init__(
+            "Rotate selected atoms",
+            view,
+            "Rotate",
+            f"Turns {plural(len(view.model.selection), 'selected atom')} about their centre. The other atoms "
+            "stay, so distances to them change.",
+        )
         self.axis = QComboBox()
-        for name, vector in (("Beam (out of the screen)", view.model.view.axes[:, 2]),
-                             ("Screen right", view.model.view.axes[:, 0]), ("Screen up", view.model.view.axes[:, 1]),
-                             ("x", (1, 0, 0)), ("y", (0, 1, 0)), ("z", (0, 0, 1))):
+        for name, vector in (
+            ("Beam (out of the screen)", view.model.view.axes[:, 2]),
+            ("Screen right", view.model.view.axes[:, 0]),
+            ("Screen up", view.model.view.axes[:, 1]),
+            ("x", (1, 0, 0)),
+            ("y", (0, 1, 0)),
+            ("z", (0, 0, 1)),
+        ):
             self.axis.addItem(name, tuple(float(v) for v in vector))
         labelled_row(self.grid, "About the axis", self.axis, "rotate_atoms")
         self.angle = NumberField(10, -360, 360, 3, 5, "°")
@@ -950,15 +1108,24 @@ class CellDialog(SpecimenDialog):
         page, grid = QWidget(), QGridLayout()
         page.setLayout(grid)
         grid.setColumnStretch(1, 1)
-        for field, name in zip(self.parameters, ("Length a", "Length b", "Length c", "Angle α (between b and c)",
-                                                 "Angle β (between a and c)", "Angle γ (between a and b)")):
+        for field, name in zip(
+            self.parameters,
+            (
+                "Length a",
+                "Length b",
+                "Length c",
+                "Angle α (between b and c)",
+                "Angle β (between a and c)",
+                "Angle γ (between a and b)",
+            ),
+        ):
             labelled_row(grid, name, field)
         self.stack.addWidget(page)
         self.vectors = [ExactField.create(0, low=-1e5, high=1e5, decimals=4, step=0.1, unit="Å") for _ in range(9)]
         page, grid = QWidget(), QGridLayout()
         page.setLayout(grid)
         for i, name in enumerate("abc"):
-            add_group(grid, f"Edge {name}", self.vectors[3 * i:3 * i + 3], "xyz")
+            add_group(grid, f"Edge {name}", self.vectors[3 * i : 3 * i + 3], "xyz")
         self.stack.addWidget(page)
         self.pbc = [QCheckBox(name) for name in "abc"]
         for box, value in zip(self.pbc, atoms.pbc):
@@ -1006,19 +1173,25 @@ class CellDialog(SpecimenDialog):
     def refresh(self, *_):
         repeats = any(box.isChecked() for box in self.pbc)
         self.warning.setVisible(self.was_finite and repeats)
-        self.warning.setText("This turns a finite specimen into a repeating one. Copies of it will touch or overlap "
-                             "if the cell does not match a real crystal.")
+        self.warning.setText(
+            "This turns a finite specimen into a repeating one. Copies of it will touch or overlap "
+            "if the cell does not match a real crystal."
+        )
 
     def apply(self):
         cell = self.cell()
         pbc = [box.isChecked() for box in self.pbc]
         if not np.isfinite(cell).all() or abs(np.linalg.det(cell)) < 1e-6:
-            raise WorkbenchError("no_cell", "The cell has no volume.",
-                                 "Use three edges that are longer than zero and do not lie in one plane.")
+            raise WorkbenchError(
+                "no_cell",
+                "The cell has no volume.",
+                "Use three edges that are longer than zero and do not lie in one plane.",
+            )
         scale = self.fractional.isChecked()
         if scale and self.original.rank != 3:
-            raise WorkbenchError("no_cell", "Fractional positions need an existing cell.",
-                                 "Switch off “Keep fractional positions”.")
+            raise WorkbenchError(
+                "no_cell", "Fractional positions need an existing cell.", "Switch off “Keep fractional positions”."
+            )
 
         def edit(atoms):
             changed = not np.array_equal(cell, atoms.cell.array)
@@ -1027,6 +1200,7 @@ class CellDialog(SpecimenDialog):
                 if scale:  # the stretched piece no longer has its recorded lattice
                     atoms.info.pop(recipes.CRYSTAL_CELL_KEY, None)
             atoms.set_pbc(pbc)
+
         self.view.commit("Change cell", edit, refit=True, message="Cell and boundaries updated.")
 
 
@@ -1050,13 +1224,15 @@ class RepeatDialog(SpecimenDialog):
             count = recipes.check_atom_count(len(atoms) * int(np.prod(self.values())))
             size = " × ".join(f"{v:.1f}" for v in atoms.cell.lengths() * self.values())
             return f"Result: {plural(count)}, cell {size} Å."
+
         self.report(self.preview, text)
 
     def apply(self):
         values = self.values()
         recipes.check_atom_count(len(self.view.model) * int(np.prod(values)))
-        self.view.commit("Repeat", lambda a: a.repeat(values), refit=True,
-                         message=f"Repeated {' × '.join(map(str, values))}.")
+        self.view.commit(
+            "Repeat", lambda a: a.repeat(values), refit=True, message=f"Repeated {' × '.join(map(str, values))}."
+        )
 
 
 class SupercellDialog(SpecimenDialog):
@@ -1064,8 +1240,13 @@ class SupercellDialog(SpecimenDialog):
         super().__init__("Supercell", view, "Create")
         self.entries = [IntField(value, -50, 50) for value in (2, 0, 0, 0, 2, 0, 0, 0, 1)]
         for i in range(3):
-            add_group(self.grid, f"New edge {'abc'[i]} =", self.entries[3 * i:3 * i + 3], ("a", "b", "c"),
-                      "supercell" if i == 0 else None)
+            add_group(
+                self.grid,
+                f"New edge {'abc'[i]} =",
+                self.entries[3 * i : 3 * i + 3],
+                ("a", "b", "c"),
+                "supercell" if i == 0 else None,
+            )
         self.preview = self.preview_label()
         for field in self.entries:
             field.valueChanged.connect(self.refresh)
@@ -1086,8 +1267,9 @@ class SupercellDialog(SpecimenDialog):
     def apply(self):
         self.count()
         matrix, lost = self.matrix(), other_constraints(self.view.model.structure)
-        self.view.commit("Supercell", lambda a: make_supercell(a, matrix), selection=(), refit=True,
-                         message="Supercell created.")
+        self.view.commit(
+            "Supercell", lambda a: make_supercell(a, matrix), selection=(), refit=True, message="Supercell created."
+        )
         self.view.show_notice(constraint_notice(lost))
 
 
@@ -1121,7 +1303,10 @@ class VacuumDialog(SpecimenDialog):
         self.warning.setVisible(not self.chosen() or (bool(gaps) and self.set_vacuum.isChecked()))
         self.warning.setText(
             f"The specimen repeats along {' and '.join(gaps)}. Vacuum there separates the copies by empty gaps. "
-            "The repeating boundaries stay on." if gaps else "Choose at least one direction.")
+            "The repeating boundaries stay on."
+            if gaps
+            else "Choose at least one direction."
+        )
         self.ok_button.setEnabled(bool(self.chosen()))
 
     def apply(self):
@@ -1134,8 +1319,12 @@ class VacuumDialog(SpecimenDialog):
         def edit(atoms):
             atoms.center(vacuum=vacuum, axis=axes)
             if abs(np.linalg.det(atoms.cell.array)) < 1e-6:
-                raise WorkbenchError("no_cell", "The cell would have no volume.",
-                                     "Use a vacuum greater than zero, along every direction without a cell.")
+                raise WorkbenchError(
+                    "no_cell",
+                    "The cell would have no volume.",
+                    "Use a vacuum greater than zero, along every direction without a cell.",
+                )
+
         self.view.commit("Centre and vacuum", edit, refit=True, message="Specimen centred.")
 
 
@@ -1149,21 +1338,33 @@ class FitBoxDialog(SpecimenDialog):
         self.refresh()
 
     def refresh(self, *_):
-        self.report(self.preview, lambda: "Box side: {:.1f} Å.".format(
-            fit_tilt_safe_box(self.view.model.structure, self.vacuum.value()).cell.lengths()[0]))
+        self.report(
+            self.preview,
+            lambda: "Box side: {:.1f} Å.".format(
+                fit_tilt_safe_box(self.view.model.structure, self.vacuum.value()).cell.lengths()[0]
+            ),
+        )
 
     def apply(self):
         vacuum = self.vacuum.value()
-        self.view.commit("Fit box", lambda a: fit_tilt_safe_box(a, vacuum), refit=True,
-                         message="Calculation box fitted. Any tilt is possible.")
+        self.view.commit(
+            "Fit box",
+            lambda a: fit_tilt_safe_box(a, vacuum),
+            refit=True,
+            message="Calculation box fitted. Any tilt is possible.",
+        )
 
 
 class CutDialog(SpecimenDialog):
     EXACT_BELOW = 30_000
 
     def __init__(self, view):
-        super().__init__("Cut finite specimen", view, "Cut",
-                         "The piece is cut as you see it now: width and height on the screen, thickness along the beam.")
+        super().__init__(
+            "Cut finite specimen",
+            view,
+            "Cut",
+            "The piece is cut as you see it now: width and height on the screen, thickness along the beam.",
+        )
         self.shape = QComboBox()
         for name, key in (("Block", "block"), ("Disc", "disc"), ("Sphere", "sphere")):
             self.shape.addItem(name, key)
@@ -1173,10 +1374,12 @@ class CutDialog(SpecimenDialog):
         self.thickness = NumberField(20, 1, 2000, 1, 5, "Å")
         self.diameter = NumberField(30, 1, 2000, 1, 5, "Å")
         self.vacuum = NumberField(5, 0, 200, 1, 1, "Å")
-        self._rows = {"width": labelled_row(self.grid, "Width", self.width_field),
-                      "height": labelled_row(self.grid, "Height", self.height_field),
-                      "diameter": labelled_row(self.grid, "Diameter", self.diameter),
-                      "thickness": labelled_row(self.grid, "Thickness", self.thickness)}
+        self._rows = {
+            "width": labelled_row(self.grid, "Width", self.width_field),
+            "height": labelled_row(self.grid, "Height", self.height_field),
+            "diameter": labelled_row(self.grid, "Diameter", self.diameter),
+            "thickness": labelled_row(self.grid, "Thickness", self.thickness),
+        }
         labelled_row(self.grid, "Vacuum on each side", self.vacuum, "vacuum")
         self.preview = self.preview_label()
         self.timer = QTimer(self, singleShot=True, interval=200)
@@ -1188,8 +1391,11 @@ class CutDialog(SpecimenDialog):
 
     def _show_shape(self, *_):
         shape = self.shape.currentData()
-        visible = {"block": ("width", "height", "thickness"), "disc": ("diameter", "thickness"),
-                   "sphere": ("diameter",)}[shape]
+        visible = {
+            "block": ("width", "height", "thickness"),
+            "disc": ("diameter", "thickness"),
+            "sphere": ("diameter",),
+        }[shape]
         for name, row in self._rows.items():
             show_row(self.grid, row, name in visible)
         self.refresh()
@@ -1210,8 +1416,14 @@ class CutDialog(SpecimenDialog):
         if self.view.model.structure.pbc.all():
             recipes.check_atom_count(estimate)
         model = self.view.model
-        return recipes.cut_piece(model.structure, model.view.axes, *self.dimensions(), self.vacuum.value(),
-                                 self.shape.currentData(), model.crystal_cell())
+        return recipes.cut_piece(
+            model.structure,
+            model.view.axes,
+            *self.dimensions(),
+            self.vacuum.value(),
+            self.shape.currentData(),
+            model.crystal_cell(),
+        )
 
     def refresh(self, *_):
         def text():
@@ -1219,12 +1431,18 @@ class CutDialog(SpecimenDialog):
             if estimate > self.EXACT_BELOW:
                 return f"About {plural(recipes.check_atom_count(estimate))}. {FINITE_EXPLANATION}"
             return f"{plural(len(self.cut()))}. {FINITE_EXPLANATION}"
+
         self.report(self.preview, text)
 
     def apply(self):
         piece, lost = self.cut(), other_constraints(self.view.model.structure)
-        self.view.commit("Cut finite specimen", lambda a: piece, selection=(), refit=True,
-                         message=f"Cut a finite specimen of {plural(len(piece))}.")
+        self.view.commit(
+            "Cut finite specimen",
+            lambda a: piece,
+            selection=(),
+            refit=True,
+            message=f"Cut a finite specimen of {plural(len(piece))}.",
+        )
         self.view.show_notice(constraint_notice(lost))
 
 
@@ -1237,15 +1455,22 @@ class DirectionDialog(SpecimenDialog):
         self.plane = plane
         self.lattice = view.model.crystal_cell()
         self.indices = [IntField(value, -20, 20) for value in (1, 1, 0)]
-        add_group(self.grid, "Plane (h k l)" if plane else "Direction [u v w]", self.indices,
-                  "hkl" if plane else "uvw", "plane_normal" if plane else "zone_axis")
+        add_group(
+            self.grid,
+            "Plane (h k l)" if plane else "Direction [u v w]",
+            self.indices,
+            "hkl" if plane else "uvw",
+            "plane_normal" if plane else "zone_axis",
+        )
         notes = []
         if not view.model.structure.pbc.any():
             notes.append("The indices refer to the crystal that this piece was cut from.")
         if self.lattice is not None and not np.allclose(self.lattice.angles(), 90, atol=0.01):
-            notes.append("The cell is not rectangular (angles "
-                         + ", ".join(f"{v:.0f}" for v in self.lattice.angles())
-                         + "°). The indices refer to this cell, not to a conventional cubic one.")
+            notes.append(
+                "The cell is not rectangular (angles "
+                + ", ".join(f"{v:.0f}" for v in self.lattice.angles())
+                + "°). The indices refer to this cell, not to a conventional cubic one."
+            )
         if notes:
             self.body.addWidget(role_label(" ".join(notes)))
         self.preview = self.preview_label()
@@ -1271,6 +1496,7 @@ class DirectionDialog(SpecimenDialog):
             now = self.view.model.view.axes[:, 2]
             angle = np.degrees(np.arctan2(np.linalg.norm(np.cross(beam, now)), beam @ now))
             return f"Beam direction turns by {angle:.1f}° from the present view."
+
         self.report(self.preview, text)
 
     def apply(self):
@@ -1281,8 +1507,9 @@ class MatrixDialog(SpecimenDialog):
     """Nine direction cosines. Untouched values keep their full precision."""
 
     def __init__(self, view):
-        super().__init__("Exact view matrix", view, "Set view",
-                         "Directions of the screen and the beam in specimen coordinates.")
+        super().__init__(
+            "Exact view matrix", view, "Set view", "Directions of the screen and the beam in specimen coordinates."
+        )
         axes = view.model.view.axes
         self.fields = []
         for column, name in enumerate(("Screen right", "Screen up", "Beam")):
@@ -1302,9 +1529,11 @@ class MatrixDialog(SpecimenDialog):
                 nearest = u @ vt
                 if np.abs(nearest - entered).max() < 0.005:
                     return nearest
-        raise WorkbenchError("bad_matrix", "These directions are not a rotation.",
-                             "They must be at right angles to each other, have length 1, and beam must equal "
-                             "right × up.")
+        raise WorkbenchError(
+            "bad_matrix",
+            "These directions are not a rotation.",
+            "They must be at right angles to each other, have length 1, and beam must equal right × up.",
+        )
 
     def apply(self):
         self.view.set_orientation(self.matrix(), {"orientation_source": "matrix"}, "View matrix set.")

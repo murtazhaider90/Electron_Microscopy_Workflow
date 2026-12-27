@@ -3,6 +3,7 @@
 The window's own vibration setting moves every atom independently. Real neighbours move together.
 This takes snapshots of a molecular dynamics run and averages their diffraction patterns.
 """
+
 import abtem
 from ase import units
 from ase.build import bulk
@@ -11,7 +12,7 @@ from ase.md.langevin import Langevin
 from ase.md.velocitydistribution import MaxwellBoltzmannDistribution
 import numpy as np
 
-SNAPSHOTS, STEPS_BETWEEN, TEMPERATURE = 4, 20, 300   # raise the first two for real work
+SNAPSHOTS, STEPS_BETWEEN, TEMPERATURE = 4, 20, 300  # raise the first two for real work
 grid = request.numerics.grid_points
 
 crystal = bulk("Cu", cubic=True) * (3, 3, 3)
@@ -19,7 +20,7 @@ crystal.calc = EMT()
 rng = np.random.default_rng(1)
 MaxwellBoltzmannDistribution(crystal, temperature_K=TEMPERATURE, rng=rng)
 dynamics = Langevin(crystal, 5 * units.fs, temperature_K=TEMPERATURE, friction=0.02 / units.fs, rng=rng)
-dynamics.run(100)                                    # settle first
+dynamics.run(100)  # settle first
 total, reference = None, crystal.get_positions()
 for number in range(SNAPSHOTS):
     dynamics.run(STEPS_BETWEEN)

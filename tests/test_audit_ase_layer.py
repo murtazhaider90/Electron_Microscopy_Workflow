@@ -4,6 +4,7 @@ Every expected value comes from an ASE call or from plain arithmetic written out
 here, never from the code under test. Specimens have several elements, no
 symmetry and, where a cell matters, a triclinic one.
 """
+
 from itertools import product
 from math import remainder, tau
 
@@ -34,14 +35,19 @@ CELL = np.array([[7.0, 0.0, 0.0], [1.1, 8.0, 0.0], [0.4, 0.9, 9.0]])
 
 def specimen(constraint=True):
     """Five different elements, triclinic, with every kind of per-atom data."""
-    atoms = Atoms("AuCuSiCO", positions=[[.3, .2, .1], [2.7, .6, 1.1], [1.4, 2.9, .4], [.7, 5.1, 2.6], [1, 1, 3]],
-                  cell=CELL, pbc=True, celldisp=[.1, .2, .3])
+    atoms = Atoms(
+        "AuCuSiCO",
+        positions=[[0.3, 0.2, 0.1], [2.7, 0.6, 1.1], [1.4, 2.9, 0.4], [0.7, 5.1, 2.6], [1, 1, 3]],
+        cell=CELL,
+        pbc=True,
+        celldisp=[0.1, 0.2, 0.3],
+    )
     atoms.set_tags([1, 2, 3, 4, 5])
-    atoms.set_initial_magnetic_moments([.1, .2, .3, .4, .5])
-    atoms.set_initial_charges([1, -1, 0, .5, -.5])
+    atoms.set_initial_magnetic_moments([0.1, 0.2, 0.3, 0.4, 0.5])
+    atoms.set_initial_charges([1, -1, 0, 0.5, -0.5])
     atoms.set_masses([200, 60, 28, 12, 18])
     atoms.set_momenta(np.arange(15).reshape(5, 3) / 7)
-    atoms.set_array("site_b", np.arange(5) * .1)
+    atoms.set_array("site_b", np.arange(5) * 0.1)
     atoms.info["name"] = "probe"
     if constraint:
         atoms.set_constraint(FixAtoms([0, 3]))
@@ -49,7 +55,7 @@ def specimen(constraint=True):
 
 
 def with_results(atoms):
-    atoms.calc = SinglePointCalculator(atoms, energy=-3.25, forces=np.arange(3. * len(atoms)).reshape(-1, 3))
+    atoms.calc = SinglePointCalculator(atoms, energy=-3.25, forces=np.arange(3.0 * len(atoms)).reshape(-1, 3))
     return atoms
 
 
@@ -75,7 +81,9 @@ def ase_gui_drag(axes, right, up):
     t = np.hypot(right, up)
     a, b = right / t, up / t
     c, s = np.cos(0.01 * t), -np.sin(0.01 * t)
-    return axes @ np.array([[c*a*a + b*b, (c - 1)*b*a, s*a], [(c - 1)*a*b, c*b*b + a*a, s*b], [-s*a, -s*b, c]])
+    return axes @ np.array(
+        [[c * a * a + b * b, (c - 1) * b * a, s * a], [(c - 1) * a * b, c * b * b + a * a, s * b], [-s * a, -s * b, c]]
+    )
 
 
 def test_drag_is_the_rotation_of_ase_gui():
@@ -152,6 +160,7 @@ def test_picking_takes_the_atom_ase_draws_in_front():
 
 def test_orientation_is_applied_exactly_once(tmp_path):
     from abtem_ase_workbench.application.export import save_oriented_specimen
+
     model = Specimen(specimen())
     model.orient(TILT)
     assert np.array_equal(model.backend_inputs()["atoms"].positions, specimen().positions)
@@ -168,15 +177,19 @@ def test_orientation_is_applied_exactly_once(tmp_path):
 P = np.array([[1, 1, 0], [-1, 2, 0], [0, 1, 1]])
 OPERATIONS = {
     "delete": (lambda s: (s.select([1, 2]), s.delete()), lambda a: a.__delitem__([1, 2])),
-    "move": (lambda s: (s.select([0, 1]), s.move([.1, .2, .3])),
-             lambda a: a.positions.__setitem__([0, 1], a.positions[[0, 1]] + [.1, .2, .3])),
+    "move": (
+        lambda s: (s.select([0, 1]), s.move([0.1, 0.2, 0.3])),
+        lambda a: a.positions.__setitem__([0, 1], a.positions[[0, 1]] + [0.1, 0.2, 0.3]),
+    ),
     "set_cell": (lambda s: s.set_cell(CELL * 1.1), lambda a: a.set_cell(CELL * 1.1)),
     "scale_cell": (lambda s: s.set_cell(CELL * 1.1, True), lambda a: a.set_cell(CELL * 1.1, scale_atoms=True)),
     "pbc": (lambda s: s.set_pbc([1, 0, 1]), lambda a: a.set_pbc([1, 0, 1])),
     "repeat": (lambda s: s.repeat([2, 1, 3]), lambda a: a.repeat((2, 1, 3))),
     "supercell": (lambda s: s.supercell(P), lambda a: ase.build.make_supercell(a, P)),
-    "wrap": (lambda s: (s.select([4]), s.move([20, -30, 11]), s.wrap()),
-             lambda a: (a.positions.__setitem__(4, a.positions[4] + [20, -30, 11]), a.wrap())),
+    "wrap": (
+        lambda s: (s.select([4]), s.move([20, -30, 11]), s.wrap()),
+        lambda a: (a.positions.__setitem__(4, a.positions[4] + [20, -30, 11]), a.wrap()),
+    ),
     "centre": (lambda s: s.center(3.0), lambda a: a.center(vacuum=3.0)),
     "add": (lambda s: s.add("Ne", [4, 4, 4]), lambda a: a.append("Ne") or a.positions.__setitem__(-1, [4, 4, 4])),
 }
@@ -288,7 +301,7 @@ def test_snapshot_and_project_keep_everything(tmp_path):
     for back in (snapshot.to_atoms(), load_project(path).setup.specimen.to_atoms()):
         assert_same(back, atoms, 0)
         assert [c.todict() for c in back.constraints] == [c.todict() for c in atoms.constraints]
-        np.testing.assert_allclose(back.get_celldisp().ravel(), [.1, .2, .3])
+        np.testing.assert_allclose(back.get_celldisp().ravel(), [0.1, 0.2, 0.3])
         assert back.get_potential_energy() == -3.25
         np.testing.assert_array_equal(back.get_forces(apply_constraint=False), atoms.get_forces(apply_constraint=False))
 
@@ -304,6 +317,7 @@ def test_extra_data_does_not_change_the_geometry_checksum():
 
 def test_project_keeps_specimens_that_differ_in_tags_only(tmp_path):
     from abtem_ase_workbench.core import SimulationResult
+
     one, two = specimen(), specimen()
     two.set_tags([7] * 5)
     requests = [SimulationRequest(SpecimenSnapshot.from_atoms(a), np.eye(3)) for a in (one, two)]
@@ -316,8 +330,10 @@ def test_project_keeps_specimens_that_differ_in_tags_only(tmp_path):
 def test_damaged_constraints_are_reported_when_opening(tmp_path):
     import json
     import zipfile
-    path = save_project(ProjectState(SimulationRequest(SpecimenSnapshot.from_atoms(specimen()), np.eye(3))),
-                        tmp_path / "a.emw")
+
+    path = save_project(
+        ProjectState(SimulationRequest(SpecimenSnapshot.from_atoms(specimen()), np.eye(3))), tmp_path / "a.emw"
+    )
     for bad in ({"name": "FixAtoms", "kwargs": {"indices": [99]}}, {"name": "os.system", "kwargs": {}}):
         broken = tmp_path / "b.emw"
         with zipfile.ZipFile(path) as source, zipfile.ZipFile(broken, "w") as target:
@@ -338,7 +354,7 @@ def test_stored_energy_is_dropped_when_it_no_longer_applies(tmp_path):
     model.edit("Tags", lambda a: a.set_tags([0] * 5))
     assert model.atoms.get_potential_energy() == -3.25  # geometry unchanged
     model.select([1])
-    model.move([.5, 0, 0])
+    model.move([0.5, 0, 0])
     assert model.atoms.calc is None
     model.save(tmp_path / "moved.extxyz")
     assert ase.io.read(tmp_path / "moved.extxyz").calc is None
@@ -388,10 +404,14 @@ _atom_site_occupancy
 """
 
 
-@pytest.mark.parametrize("rows, words", [
-    ("Fe1 Fe 0 0 0 0.6\nCo1 Co 0 0 0 0.4\nO1 O 0.5 0.5 0.5 1.0\n", ["Co/Fe"]),
-    ("Fe1 Fe 0 0 0 1.0\nO1 O 0.5 0.5 0.5 0.8\n", ["not always filled"]),
-    ("Fe1 Fe 0 0 0 1.0\nO1 O 0.5 0.5 0.5 1.0\n", None)])
+@pytest.mark.parametrize(
+    "rows, words",
+    [
+        ("Fe1 Fe 0 0 0 0.6\nCo1 Co 0 0 0 0.4\nO1 O 0.5 0.5 0.5 1.0\n", ["Co/Fe"]),
+        ("Fe1 Fe 0 0 0 1.0\nO1 O 0.5 0.5 0.5 0.8\n", ["not always filled"]),
+        ("Fe1 Fe 0 0 0 1.0\nO1 O 0.5 0.5 0.5 1.0\n", None),
+    ],
+)
 def test_partial_occupancy_is_explained(tmp_path, rows, words):
     path = tmp_path / "x.cif"
     path.write_text(PARTIAL + rows)
@@ -408,23 +428,28 @@ def test_partial_occupancy_is_explained(tmp_path, rows, words):
 def test_pdb_occupancy_and_other_inputs():
     atoms = specimen()
     assert tools.occupancy_problem(atoms) is None and tools.occupancy_problem({}) is None
-    atoms.set_array("occupancy", np.array([1, 1, .5, 1, 1.]))
+    atoms.set_array("occupancy", np.array([1, 1, 0.5, 1, 1.0]))
     assert "not always filled" in tools.occupancy_problem(atoms)
     assert tools.occupancy_problem({"occupancy": "nonsense"}) is None
 
 
 # -- builders ---------------------------------------------------------------------------
-@pytest.mark.parametrize("shape, native, sizes", [
-    ("icosahedron", Icosahedron, [(1,), (2,), (4,)]),
-    ("octahedron", Octahedron, [(4, 0), (5, 1), (7, 3)]),
-    ("decahedron", Decahedron, [(3, 2, 0), (4, 3, 1), (3, 1, 2)])])
+@pytest.mark.parametrize(
+    "shape, native, sizes",
+    [
+        ("icosahedron", Icosahedron, [(1,), (2,), (4,)]),
+        ("octahedron", Octahedron, [(4, 0), (5, 1), (7, 3)]),
+        ("decahedron", Decahedron, [(3, 2, 0), (4, 3, 1), (3, 1, 2)]),
+    ],
+)
 def test_particles_are_ase_clusters(shape, native, sizes):
     for size in sizes:
         expected = native("Au", *size, latticeconstant=4.08)
         ours = recipes.make_particle(shape, "Au", 4.08, size, 5.0)
         assert len(ours) == len(expected) == recipes.particle_count(shape, *size)
-        np.testing.assert_allclose(ours.positions - ours.positions[0], expected.positions - expected.positions[0],
-                                   atol=1e-10)
+        np.testing.assert_allclose(
+            ours.positions - ours.positions[0], expected.positions - expected.positions[0], atol=1e-10
+        )
 
 
 def test_crystals_slabs_sheets_and_tubes_are_ase_builds():
@@ -442,15 +467,18 @@ def test_crystals_slabs_sheets_and_tubes_are_ase_builds():
         tube = recipes.make_nanotube(n, m, 2, 1.42, 4.0)
         expected = ase.build.nanotube(n, m, length=2, bond=1.42)
         assert len(tube) == len(expected) == recipes.nanotube_count(n, m, 2)
-        np.testing.assert_allclose(np.sort(tube.get_all_distances().ravel()),
-                                   np.sort(expected.get_all_distances().ravel()), atol=1e-9)
+        np.testing.assert_allclose(
+            np.sort(tube.get_all_distances().ravel()), np.sort(expected.get_all_distances().ravel()), atol=1e-9
+        )
 
 
 def test_perovskite_is_a_real_perovskite():
     """The one builder that is not an ASE call: compare with ASE's space group builder."""
     from ase.spacegroup import crystal
-    expected = crystal(["Sr", "Ti", "O"], [(0, 0, 0), (.5, .5, .5), (.5, .5, 0)], spacegroup=221,
-                       cellpar=[3.905] * 3 + [90] * 3)
+
+    expected = crystal(
+        ["Sr", "Ti", "O"], [(0, 0, 0), (0.5, 0.5, 0.5), (0.5, 0.5, 0)], spacegroup=221, cellpar=[3.905] * 3 + [90] * 3
+    )
     ours = recipes.crystal_unit("SrTiO3", "perovskite", 3.905)
     order, theirs = (np.lexsort((*a.positions.round(6).T, a.numbers)) for a in (ours, expected))
     assert np.array_equal(ours.numbers[order], expected.numbers[theirs])
@@ -459,9 +487,12 @@ def test_perovskite_is_a_real_perovskite():
 
 # -- cutting, boxes and joining ------------------------------------------------------------
 def crystals():
-    return {"cubic, atoms on faces": ase.build.bulk("NaCl", "rocksalt", 5.64, cubic=True),
-            "triclinic": specimen(), "hexagonal": ase.build.bulk("ZnO", "wurtzite", 3.25, 5.2),
-            "sheet": recipes.make_sheet("MoS2", 3.16, 3.17, (1, 1), 6.0)}
+    return {
+        "cubic, atoms on faces": ase.build.bulk("NaCl", "rocksalt", 5.64, cubic=True),
+        "triclinic": specimen(),
+        "hexagonal": ase.build.bulk("ZnO", "wurtzite", 3.25, 5.2),
+        "sheet": recipes.make_sheet("MoS2", 3.16, 3.17, (1, 1), 6.0),
+    }
 
 
 @pytest.mark.parametrize("name", list(crystals()))
@@ -480,8 +511,11 @@ def test_cut_contains_every_atom_exactly_once(name, shape):
     for shift in product(*reach):
         q = (wrapped.positions + np.array(shift) @ atoms.cell.array - centre) @ TILT
         a = np.abs(q) / (size / 2)
-        inside = {"block": (a <= 1).all(1), "sphere": (a ** 2).sum(1) <= 1,
-                  "disc": ((a[:, :2] ** 2).sum(1) <= 1) & (a[:, 2] <= 1)}[shape]
+        inside = {
+            "block": (a <= 1).all(1),
+            "sphere": (a**2).sum(1) <= 1,
+            "disc": ((a[:, :2] ** 2).sum(1) <= 1) & (a[:, 2] <= 1),
+        }[shape]
         expected += [(wrapped.numbers[i], *q[i]) for i in np.flatnonzero(inside)]
     expected = np.array(expected)
     cut = tools.cut_finite_specimen(moved, TILT, *size, shape=shape)
@@ -517,7 +551,8 @@ def test_particle_is_joined_across_a_triclinic_boundary():
         joined = isolated_copy(stored)
         np.testing.assert_allclose(joined.get_all_distances(), distances, atol=1e-9)
         assert np.linalg.det(joined.positions[1:4] - joined.positions[0]) == pytest.approx(
-            np.linalg.det(whole.positions[1:4] - whole.positions[0]), abs=1e-8)
+            np.linalg.det(whole.positions[1:4] - whole.positions[0]), abs=1e-8
+        )
 
 
 def test_supercell_atom_count_is_the_determinant():
@@ -532,9 +567,21 @@ def test_supercell_atom_count_is_the_determinant():
 
 
 # -- file formats ----------------------------------------------------------------------------
-@pytest.mark.parametrize("suffix, tolerance", [("cif", 1e-6), ("extxyz", 1e-9), ("vasp", 1e-9), ("traj", 0),
-                                               ("pdb", 1e-3), ("xsf", 1e-9), ("json", 1e-9), ("db", 1e-9),
-                                               ("cube", 1e-4), ("gen", 1e-6)])
+@pytest.mark.parametrize(
+    "suffix, tolerance",
+    [
+        ("cif", 1e-6),
+        ("extxyz", 1e-9),
+        ("vasp", 1e-9),
+        ("traj", 0),
+        ("pdb", 1e-3),
+        ("xsf", 1e-9),
+        ("json", 1e-9),
+        ("db", 1e-9),
+        ("cube", 1e-4),
+        ("gen", 1e-6),
+    ],
+)
 def test_formats_return_the_same_structure(tmp_path, suffix, tolerance):
     """Distances, elements and handedness after ASE writes and reads each format."""
     atoms, path = specimen(), tmp_path / f"a.{suffix}"
@@ -542,8 +589,11 @@ def test_formats_return_the_same_structure(tmp_path, suffix, tolerance):
     back = ase.io.read(path)
     assert sorted(back.numbers) == sorted(atoms.numbers)
     order = [int(np.flatnonzero(back.numbers == n)[0]) for n in atoms.numbers]
-    np.testing.assert_allclose(back.get_all_distances(mic=True)[np.ix_(order, order)],
-                               atoms.get_all_distances(mic=True), atol=max(3 * tolerance, 1e-12))
+    np.testing.assert_allclose(
+        back.get_all_distances(mic=True)[np.ix_(order, order)],
+        atoms.get_all_distances(mic=True),
+        atol=max(3 * tolerance, 1e-12),
+    )
     assert np.sign(np.linalg.det(back.cell.array)) == 1
     model = Specimen()
     model.open(path)

@@ -1,4 +1,5 @@
 """Window side of the ASE audit: what the user is told, and features of ``ase.gui``."""
+
 import ase.io
 import numpy as np
 import pytest
@@ -27,7 +28,7 @@ def view(qtbot, monkeypatch):
 
 
 def molecule():
-    atoms = Atoms("OCSN", positions=[[0, 0, 0], [1.2, .1, 0], [1.9, 1.4, .3], [3.0, 1.2, 1.5]])
+    atoms = Atoms("OCSN", positions=[[0, 0, 0], [1.2, 0.1, 0], [1.9, 1.4, 0.3], [3.0, 1.2, 1.5]])
     atoms.set_constraint(FixAtoms([1]))
     return atoms
 
@@ -116,8 +117,12 @@ def test_fix_release_and_selection_actions(view):
 def test_readout_measures_the_selected_atoms(view):
     view.set_specimen(molecule(), "test")
     a = view.model.structure
-    for chosen, value in (([0], "O1 at ("), ([0, 1], f"{a.get_distance(0, 1):.3f} Å"), ([0, 1, 2], "at C2"),
-                          ([0, 1, 2, 3], f"{a.get_dihedral(0, 1, 2, 3):.1f}°")):
+    for chosen, value in (
+        ([0], "O1 at ("),
+        ([0, 1], f"{a.get_distance(0, 1):.3f} Å"),
+        ([0, 1, 2], "at C2"),
+        ([0, 1, 2, 3], f"{a.get_dihedral(0, 1, 2, 3):.1f}°"),
+    ):
         view.model.select(chosen)
         assert value in view.beam_label.full_text()
     assert "Dihedral O1–C2–S3–N4" in view.beam_label.full_text()
@@ -140,13 +145,15 @@ def test_rotate_dialog_turns_only_the_selection(view, qtbot):
 
 def test_partial_occupancy_and_type_numbers_are_announced(view, tmp_path):
     from test_audit_ase_layer import PARTIAL
+
     path = tmp_path / "alloy.cif"
     path.write_text(PARTIAL + "Fe1 Fe 0 0 0 0.6\nCo1 Co 0 0 0 0.4\nO1 O 0.5 0.5 0.5 1.0\n")
     view.open_path(path)
     assert "shared by Co/Fe" in notice(view)
     path = tmp_path / "types.lammps-data"
-    path.write_text("x\n\n2 atoms\n2 atom types\n0 5 xlo xhi\n0 5 ylo yhi\n0 5 zlo zhi\n\nAtoms # atomic\n\n"
-                    "1 1 0 0 0\n2 2 1 1 1\n")
+    path.write_text(
+        "x\n\n2 atoms\n2 atom types\n0 5 xlo xhi\n0 5 ylo yhi\n0 5 zlo zhi\n\nAtoms # atomic\n\n1 1 0 0 0\n2 2 1 1 1\n"
+    )
     view.open_path(path)
     assert "names no elements" in notice(view)
 
@@ -168,6 +175,7 @@ def test_saving_says_what_the_format_cannot_store(view, tmp_path):
 def test_other_constraints_are_announced_when_a_cut_drops_them(view, qtbot):
     from ase.build import bulk
     from ase.constraints import FixCom
+
     crystal = bulk("NaCl", "rocksalt", 5.64, cubic=True)
     crystal.set_constraint([FixAtoms([0]), FixCom()])
     view.set_specimen(crystal, "test")
@@ -183,13 +191,15 @@ def test_toolbar_still_fits(view):
 
 def test_an_atom_in_front_hides_the_mark_of_a_fixed_atom_behind(view, qtbot):
     """Seen along a column, a mark must not suggest that the top atom is fixed."""
+
     def middle(fixed):
         atoms = Atoms("Au2", positions=[[0, 0, 0], [0, 0, 3]])  # the second is nearer to the observer
         atoms.set_constraint(FixAtoms(fixed))
         view.set_specimen(atoms, "column")
         picture = view.canvas.canvas.render(alpha=False).astype(int)
         h, w = picture.shape[:2]
-        return picture[h // 2 - 3:h // 2 + 3, w // 2 - 3:w // 2 + 3]
+        return picture[h // 2 - 3 : h // 2 + 3, w // 2 - 3 : w // 2 + 3]
+
     plain = middle([])
     assert np.abs(middle([0]) - plain).max() <= 2
     assert np.abs(middle([1]) - plain).max() > 60

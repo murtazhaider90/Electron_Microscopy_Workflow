@@ -1,4 +1,5 @@
 """Orientation math hard gates (no abTEM, no Tk)."""
+
 import numpy as np
 import pytest
 from ase.build import bulk
@@ -25,8 +26,7 @@ def _set_view_axes(direction_cart):
     return np.column_stack([x, y, z])
 
 
-@pytest.mark.parametrize("uvw", [(1, 0, 0), (0, 1, 0), (0, 0, 1),
-                                 (1, 1, 0), (1, 1, 1)])
+@pytest.mark.parametrize("uvw", [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 1, 1)])
 def test_zone_axis_beam_is_requested_direction(uvw):
     cell = bulk("Si", "diamond", a=5.43, cubic=True).cell.array
     direction = np.array(uvw, float) @ cell
@@ -47,6 +47,7 @@ def test_plane_normal_uses_reciprocal(hkl):
 
 def test_irotate_roundtrip():
     from ase.utils import irotate, rotate
+
     for uvw in [(1, 0, 0), (1, 1, 0), (1, 1, 1)]:
         A = _set_view_axes(np.array(uvw, float))
         x, y, z = irotate(A)
@@ -67,6 +68,7 @@ def test_noncubic_zone_differs_from_plane():
 def _nearest_zone(beam, cell, max_index=4):
     """Replica of the tool's nearest-zone-axis search."""
     from math import gcd
+
     beam = _norm(beam)
     seen, best, best_ang = set(), None, 1e9
     m = max_index

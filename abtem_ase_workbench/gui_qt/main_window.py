@@ -1,4 +1,5 @@
 """The workbench window: specimen, microscope, simulation and results in one place."""
+
 import logging
 from pathlib import Path
 import re
@@ -8,9 +9,23 @@ import tempfile
 from ase.io import write as write_atoms
 from PySide6.QtCore import QByteArray, QProcess, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel,
-                               QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea,
-                               QSplitter, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QSplitter,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .. import __version__, backend
 from ..application.jobs import TERMINAL
@@ -32,13 +47,18 @@ log = logging.getLogger(__name__)
 APP_NAME = "Electron Microscopy Workbench"
 NARROW = 1180  # below this width, specimen and results do not fit side by side
 PROJECT_FILTER = "Workbench projects (*.emw)"
-STAGES = {"": "Starting the engine", "preparing": "Preparing the specimen",
-          "computing": "Calculating scattering", "finishing": "Finishing"}
+STAGES = {
+    "": "Starting the engine",
+    "preparing": "Preparing the specimen",
+    "computing": "Calculating scattering",
+    "finishing": "Finishing",
+}
 
 
 def child_command(*args):
     """This same application with other arguments: the frozen program, or Python from the source tree."""
     from emworkbench.desktop import child_command as command
+
     return command(*args)
 
 
@@ -59,8 +79,9 @@ class WelcomePage(QWidget):
         title.setObjectName("sectionTitle")
         title.setWordWrap(True)
         layout.addWidget(title)
-        layout.addWidget(role_label("Open or build a specimen, turn it to the angle you want, "
-                                    "choose a microscope, then simulate."))
+        layout.addWidget(
+            role_label("Open or build a specimen, turn it to the angle you want, choose a microscope, then simulate.")
+        )
         row = QHBoxLayout()
         self.open_button = QPushButton("Open specimen…")
         self.open_button.clicked.connect(window.open_dialog)
@@ -92,10 +113,10 @@ class MainWindow(QMainWindow):
         self.project_path = None
         self._dirty = False
         self._loading = False
-        self._sweep = None           # {"ids": [...], "results": {}, "folder": Path | None, "failed": n}
+        self._sweep = None  # {"ids": [...], "results": {}, "folder": Path | None, "failed": n}
         self._dropped_in_batch = False
         self._script_window = None
-        self._temporary = []         # folders of specimens sent to the ASE window
+        self._temporary = []  # folders of specimens sent to the ASE window
         self.setAcceptDrops(True)
         self.setMinimumSize(900, 600)
 
@@ -250,9 +271,14 @@ class MainWindow(QMainWindow):
         self._action(menu, "Quit", self.close, "Ctrl+Q")
 
         edit = bar.addMenu("&Edit")
-        groups = (("undo", "redo"), ("select_all", "select_element", "select_invert", "select_fixed"),
-                  ("add_atom", "edit_atoms", "rotate_atoms", "delete"), ("fix_atoms", "release_atoms"),
-                  ("cell", "repeat", "supercell", "wrap"), ("vacuum", "fit_box", "cut"))
+        groups = (
+            ("undo", "redo"),
+            ("select_all", "select_element", "select_invert", "select_fixed"),
+            ("add_atom", "edit_atoms", "rotate_atoms", "delete"),
+            ("fix_atoms", "release_atoms"),
+            ("cell", "repeat", "supercell", "wrap"),
+            ("vacuum", "fit_box", "cut"),
+        )
         specimen_menu = QMenu(self.edit_button)
         for keys in groups:
             for key in keys:
@@ -268,8 +294,11 @@ class MainWindow(QMainWindow):
             for key in keys:
                 view.addAction(a[key])
             view.addSeparator()
-        for text, shortcut, sizes in (("Specimen and results", "Ctrl+1", (1, 1)), ("Specimen only", "Ctrl+2", (1, 0)),
-                                      ("Results only", "Ctrl+3", (0, 1))):
+        for text, shortcut, sizes in (
+            ("Specimen and results", "Ctrl+1", (1, 1)),
+            ("Specimen only", "Ctrl+2", (1, 0)),
+            ("Results only", "Ctrl+3", (0, 1)),
+        ):
             self._action(view, text, lambda s=sizes: self.arrange(*s), shortcut)
         view.addSeparator()
         self.theme_actions = QActionGroup(self)
@@ -294,8 +323,11 @@ class MainWindow(QMainWindow):
         help_menu = bar.addMenu("&Help")
         self._action(help_menu, "Quick start", self.show_quick_start)
         if self.log_folder:
-            self._action(help_menu, "Open diagnostic logs", lambda: QDesktopServices.openUrl(
-                QUrl.fromLocalFile(str(self.log_folder))))
+            self._action(
+                help_menu,
+                "Open diagnostic logs",
+                lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.log_folder))),
+            )
         self._action(help_menu, f"About {APP_NAME}", self.show_about)
 
         for key, step in (("F6", 1), ("Shift+F6", -1)):
@@ -304,9 +336,12 @@ class MainWindow(QMainWindow):
     # -- documents ----------------------------------------------------------
     def open_dialog(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open specimen or project", self.settings.value("folder", "", str),
+            self,
+            "Open specimen or project",
+            self.settings.value("folder", "", str),
             "Specimens and projects (*.cif *.xyz *.extxyz *.vasp *.poscar *.pdb *.traj *.json *.emw POSCAR* CONTCAR*);;"
-            f"{PROJECT_FILTER};;All files (*)")
+            f"{PROJECT_FILTER};;All files (*)",
+        )
         if path:
             self.open_document(path)
 
@@ -378,13 +413,25 @@ class MainWindow(QMainWindow):
     def _save_to(self, path):
         commit_fields(self.panel)
         try:
-            save_project(ProjectState(self.current_request(), self.results.results, {
-                "mode": self.panel.mode.currentData(), "results": self.results.display_state()}), path)
+            save_project(
+                ProjectState(
+                    self.current_request(),
+                    self.results.results,
+                    {"mode": self.panel.mode.currentData(), "results": self.results.display_state()},
+                ),
+                path,
+            )
         except Exception as exc:
             log.exception("Saving failed")
-            error = exc if isinstance(exc, WorkbenchError) else WorkbenchError(
-                "save_failed", f"The project could not be saved to “{path.name}”.",
-                "Your work is still open. Choose another folder and try again.")
+            error = (
+                exc
+                if isinstance(exc, WorkbenchError)
+                else WorkbenchError(
+                    "save_failed",
+                    f"The project could not be saved to “{path.name}”.",
+                    "Your work is still open. Choose another folder and try again.",
+                )
+            )
             show_error(self, error)
             return False
         self.project_path = path
@@ -395,8 +442,11 @@ class MainWindow(QMainWindow):
 
     def _set_dirty(self, dirty):
         self._dirty = dirty
-        name = self.project_path.name if self.project_path else (
-            Path(self.view.source).name if self.view.source else "New project")
+        name = (
+            self.project_path.name
+            if self.project_path
+            else (Path(self.view.source).name if self.view.source else "New project")
+        )
         self.setWindowTitle(f"{name}[*] - {APP_NAME}")
         self.setWindowModified(dirty)
 
@@ -406,9 +456,12 @@ class MainWindow(QMainWindow):
         if not self._dirty:
             return True
         answer = QMessageBox.question(
-            self, APP_NAME, "Save your changes to this project?",
+            self,
+            APP_NAME,
+            "Save your changes to this project?",
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Save)
+            QMessageBox.StandardButton.Save,
+        )
         if answer == QMessageBox.StandardButton.Save:
             return bool(self.save())
         return answer == QMessageBox.StandardButton.Discard
@@ -417,24 +470,30 @@ class MainWindow(QMainWindow):
     def current_request(self, mode=None, **changes):
         """Atomic snapshot of everything on screen that affects the physics."""
         return SimulationRequest(
-            specimen=self.view.snapshot(), view_axes=self.view.view_axes(),
+            specimen=self.view.snapshot(),
+            view_axes=self.view.view_axes(),
             mode=mode or self.panel.requested_modes()[0],
             provenance={**self.view.orientation_source, "structure_source": self.view.source},
-            **self.panel.settings(), **changes)
+            **self.panel.settings(),
+            **changes,
+        )
 
     def use_settings(self, request):
         """Return specimen, orientation and settings to those of an earlier result."""
         if request.specimen.checksum != self.view.snapshot().checksum:
             answer = QMessageBox.question(
-                self, APP_NAME, "This result used a different version of the specimen. "
-                "Replace the current specimen with that one?")
+                self,
+                APP_NAME,
+                "This result used a different version of the specimen. Replace the current specimen with that one?",
+            )
             if answer != QMessageBox.StandardButton.Yes:
                 return
             self.view.set_specimen(request.specimen.to_atoms(), request.specimen.source, request.view_axes)
         else:
             self.view.model.orient(request.view_axes)
-        self.view.orientation_source = {k: v for k, v in request.provenance.items()
-                                        if k not in ("structure_source", "sweep_index", "sweep_total")}
+        self.view.orientation_source = {
+            k: v for k, v in request.provenance.items() if k not in ("structure_source", "sweep_index", "sweep_total")
+        }
         self.panel.set_settings(request)
         self._say("Settings restored from the selected result")
 
@@ -480,8 +539,7 @@ class MainWindow(QMainWindow):
         ready = self._report.ok and not self.jobs_adapter.busy
         for item in (self.simulate_button, self.simulate_action, self.sweep_action):
             item.setEnabled(ready)
-        self.simulate_button.setToolTip(
-            "" if self._report.ok else self._report.errors[0].summary)
+        self.simulate_button.setToolTip("" if self._report.ok else self._report.errors[0].summary)
         self.cancel_action.setEnabled(self.jobs_adapter.busy)
         has_result = self.results.current is not None
         self.export_action.setEnabled(has_result)
@@ -541,10 +599,15 @@ class MainWindow(QMainWindow):
             if self.jobs_adapter.busy:
                 self._say("Starting the engine…")
             return
-        what = (f"Run {min(sweep['done'] + 1, sweep['total'])} of {sweep['total']}" if sweep
-                else MODE_LABELS[job.request.mode])
+        what = (
+            f"Run {min(sweep['done'] + 1, sweep['total'])} of {sweep['total']}"
+            if sweep
+            else MODE_LABELS[job.request.mode]
+        )
         stage, _, percent = job.stage.partition(" ")
-        self._say(f"{what}: {STAGES.get(stage, 'Working').lower()}… {percent + ', ' if percent else ''}{job.elapsed:.0f} s")
+        self._say(
+            f"{what}: {STAGES.get(stage, 'Working').lower()}… {percent + ', ' if percent else ''}{job.elapsed:.0f} s"
+        )
 
     def _job_event(self, event):
         if event.kind != "state" or event.state not in TERMINAL:
@@ -584,9 +647,14 @@ class MainWindow(QMainWindow):
                 text += f", saved to {sweep['folder'].name}"
             except OSError:
                 log.exception("Saving the sweep failed")
-                show_error(self, WorkbenchError(
-                    "save_failed", "The sweep finished but could not be saved to that folder.",
-                    "The results are still in the history. Use Export to save them elsewhere."))
+                show_error(
+                    self,
+                    WorkbenchError(
+                        "save_failed",
+                        "The sweep finished but could not be saved to that folder.",
+                        "The results are still in the history. Use Export to save them elsewhere.",
+                    ),
+                )
         self._say(text)
         if sweep["failed"] and last_event.error is not None:
             self._explain(last_event.error)
@@ -595,9 +663,15 @@ class MainWindow(QMainWindow):
         """Explain a failed run and offer the fix that applies."""
         self._say("The simulation did not finish. Your specimen and settings are kept.")
         box = show_error(self, error)
-        fixes = {"orientation_not_periodic": ("cut", "zone_axis"), "slab_tilt_unsupported": ("cut", "reset_orientation"),
-                 "box_too_small": ("fit_box",), "box_skewed": ("fit_box",), "slab_box_too_thin": ("vacuum",), "no_cell": ("fit_box", "cell"),
-                 "geometry_changed": ("zone_axis", "cut")}
+        fixes = {
+            "orientation_not_periodic": ("cut", "zone_axis"),
+            "slab_tilt_unsupported": ("cut", "reset_orientation"),
+            "box_too_small": ("fit_box",),
+            "box_skewed": ("fit_box",),
+            "slab_box_too_thin": ("vacuum",),
+            "no_cell": ("fit_box", "cell"),
+            "geometry_changed": ("zone_axis", "cut"),
+        }
         finer = re.search(r"at least (\d+) grid points", error.action) if error.code == "detector_too_wide" else None
         if finer and int(finer[1]) <= MAX_GRID:
             button = box.addButton(f"Use {finer[1]} grid points", QMessageBox.ButtonRole.ActionRole)
@@ -612,8 +686,9 @@ class MainWindow(QMainWindow):
         """The person picks a script there and starts it; nothing runs by itself."""
         if self._script_window is None:
             commit_fields(self.panel)
-            self._script_window = ScriptWindow(self.current_request, self.child_command, self,
-                                               self.settings.value("folder", "", str))
+            self._script_window = ScriptWindow(
+                self.current_request, self.child_command, self, self.settings.value("folder", "", str)
+            )
             self._script_window.result_ready.connect(self._script_result)
             self._script_window.structure_ready.connect(self._script_structure)
         self._script_window.show()
@@ -625,8 +700,11 @@ class MainWindow(QMainWindow):
         self._say(f"Result “{result.request.label or 'from the script'}” added")
 
     def _script_structure(self, snapshot):
-        answer = QMessageBox.question(self, APP_NAME, f"The script returned a structure with {len(snapshot)} atoms. "
-                                      "Replace the current specimen with it?")
+        answer = QMessageBox.question(
+            self,
+            APP_NAME,
+            f"The script returned a structure with {len(snapshot)} atoms. Replace the current specimen with it?",
+        )
         if answer == QMessageBox.StandardButton.Yes and self._confirm_discard():
             self.view.set_specimen(snapshot.to_atoms(), snapshot.source)
             self._new_document()
@@ -647,8 +725,14 @@ class MainWindow(QMainWindow):
         if QProcess.startDetached(program, arguments)[0]:
             self._say("The ASE window opens with a copy. Save there and open the file here to bring changes back.")
         else:
-            show_error(self, WorkbenchError("ase_window", "The ASE window could not be started.",
-                                            "Save the specimen and open it with: emw --ase-workbench FILE"))
+            show_error(
+                self,
+                WorkbenchError(
+                    "ase_window",
+                    "The ASE window could not be started.",
+                    "Save the specimen and open it with: emw --ase-workbench FILE",
+                ),
+            )
 
     # -- window -------------------------------------------------------------
     def _say(self, text):
@@ -676,7 +760,9 @@ class MainWindow(QMainWindow):
     def _next_region(self, step):
         regions = [self.rail, self.centre, self.results]
         focus = QApplication.focusWidget()
-        index = next((i for i, r in enumerate(regions) if focus is not None and (r is focus or r.isAncestorOf(focus))), -1)
+        index = next(
+            (i for i, r in enumerate(regions) if focus is not None and (r is focus or r.isAncestorOf(focus))), -1
+        )
         for offset in range(1, 4):
             region = regions[(index + step * offset) % 3]
             for widget in region.findChildren(QWidget):
@@ -693,20 +779,30 @@ class MainWindow(QMainWindow):
             action.setChecked(action.data() == theme)
 
     def show_quick_start(self):
-        QMessageBox.information(self, "Quick start", (
-            "1. Open a structure file, build a specimen, or pick an example.\n"
-            "2. Drag the specimen to the angle you want, or choose a zone axis. "
-            "The view you see is the view that is simulated.\n"
-            "3. Choose a microscope and set voltage and defocus.\n"
-            "4. Press Simulate. The result appears on the right.\n\n"
-            "Point at any ? for an explanation, or press F1 in a field."))
+        QMessageBox.information(
+            self,
+            "Quick start",
+            (
+                "1. Open a structure file, build a specimen, or pick an example.\n"
+                "2. Drag the specimen to the angle you want, or choose a zone axis. "
+                "The view you see is the view that is simulated.\n"
+                "3. Choose a microscope and set voltage and defocus.\n"
+                "4. Press Simulate. The result appears on the right.\n\n"
+                "Point at any ? for an explanation, or press F1 in a field."
+            ),
+        )
 
     def show_about(self):
-        QMessageBox.about(self, f"About {APP_NAME}", (
-            f"<b>{APP_NAME} {__version__}</b><br><br>"
-            f"Atomic structures by ASE {backend.ASE_VERSION}. Electron scattering by abTEM "
-            f"{backend.ABTEM_VERSION or '(not installed)'}.<br><br>"
-            "Simulated images depend on the model and settings. They do not prove that a structure is correct."))
+        QMessageBox.about(
+            self,
+            f"About {APP_NAME}",
+            (
+                f"<b>{APP_NAME} {__version__}</b><br><br>"
+                f"Atomic structures by ASE {backend.ASE_VERSION}. Electron scattering by abTEM "
+                f"{backend.ABTEM_VERSION or '(not installed)'}.<br><br>"
+                "Simulated images depend on the model and settings. They do not prove that a structure is correct."
+            ),
+        )
 
     def _restore_layout(self):
         self.set_theme(self.settings.value("theme", "light", str))

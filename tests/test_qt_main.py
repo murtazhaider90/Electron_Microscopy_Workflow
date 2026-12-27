@@ -1,4 +1,5 @@
 """The assembled application: setup, jobs, results, projects and recovery."""
+
 from dataclasses import replace
 import json
 
@@ -42,6 +43,7 @@ def make_window(qtbot, settings):
         window.show()
         qtbot.waitExposed(window)
         return window
+
     yield make
     for window in windows:
         window._confirm_discard = lambda: True  # never wait for an answer in a test
@@ -104,6 +106,7 @@ def test_simulate_both_shares_one_snapshot(window, qtbot):
 
 def test_window_stays_responsive_and_cancel_works(window, qtbot):
     from PySide6.QtCore import QTimer
+
     ticks = []
     timer = QTimer(window)
     timer.timeout.connect(lambda: ticks.append(1))
@@ -122,7 +125,7 @@ def test_window_stays_responsive_and_cancel_works(window, qtbot):
 def test_failure_offers_the_fix_and_hides_details(window, qtbot):
     window.jobs_adapter.submit(request(label="fail"))
     finish(window, qtbot)
-    box, = message_boxes(window)
+    (box,) = message_boxes(window)
     assert "private detail" not in box.text() + box.informativeText()
     box.close()
     window._explain(WorkbenchError("orientation_not_periodic", "s", "a"))
@@ -210,7 +213,9 @@ def test_project_round_trip_restores_everything(window, make_window, qtbot, tmp_
     assert restored.specimen.checksum == saved.specimen.checksum
     assert restored.settings_dict() == saved.settings_dict()
     assert other.panel.mode.currentData() == "both"
-    assert [r.request.request_id for r in other.results.results] == [r.request.request_id for r in window.results.results]
+    assert [r.request.request_id for r in other.results.results] == [
+        r.request.request_id for r in window.results.results
+    ]
     assert not other.isWindowModified()
 
 
@@ -232,7 +237,7 @@ def test_unreadable_file_keeps_the_current_specimen(window, tmp_path):
     bad.write_text("this is not a structure")
     assert not window.open_document(bad)
     assert len(window.view.model) == 4
-    box, = message_boxes(window)
+    (box,) = message_boxes(window)
     assert "Traceback" not in box.text() + box.informativeText()
 
 
@@ -289,6 +294,7 @@ def test_layout_and_theme_are_remembered(make_window):
 
 def test_every_input_has_a_name(window):
     from PySide6.QtWidgets import QAbstractSpinBox, QComboBox
+
     window.panel.advanced.button.setChecked(True)
     unnamed = [w for kind in (QAbstractSpinBox, QComboBox) for w in window.findChildren(kind) if not w.accessibleName()]
     assert not unnamed, [w.objectName() or type(w).__name__ for w in unnamed]
@@ -314,7 +320,7 @@ def test_real_engine_end_to_end(make_window, qtbot, tmp_path):
     window.view.set_specimen(bulk("Si", cubic=True), "Si", TILT)
     window.simulate()
     qtbot.waitUntil(lambda: not window.jobs_adapter.busy, timeout=120000)
-    box, = message_boxes(window)
+    (box,) = message_boxes(window)
     assert "cannot be simulated exactly" in box.text()
 
 
@@ -341,6 +347,7 @@ def test_keyboard_run_and_save_use_the_typed_value(window, qtbot, tmp_path):
     _type(qtbot, field, "88")
     assert window._save_to(tmp_path / "typed.emw")
     from abtem_ase_workbench.application.project_store import load_project
+
     assert load_project(tmp_path / "typed.emw").setup.microscope.defocus_angstrom == 880
 
 
@@ -350,20 +357,25 @@ def test_comma_is_a_decimal_point_never_a_thousands_separator(window, qtbot):
     field.interpretText()
     assert field.value() == 5.5
     from PySide6.QtGui import QValidator
+
     assert field.validate("50,000", 6)[0] == QValidator.State.Invalid
 
 
 def test_file_dropped_on_the_viewer_is_a_document_change(window, qtbot, tmp_path, monkeypatch):
     from PySide6.QtCore import QMimeData, QPointF, QUrl
     from PySide6.QtGui import QDropEvent
+
     assert not window.view.acceptDrops()  # so Qt offers the drop to the window
     write(tmp_path / "mol.extxyz", Atoms("Au", positions=[[0, 0, 0]], cell=[9, 9, 9]))
     asked = []
     monkeypatch.setattr(window, "_confirm_discard", lambda: asked.append(1) or False)
     data = QMimeData()
     data.setUrls([QUrl.fromLocalFile(str(tmp_path / "mol.extxyz"))])
-    window.dropEvent(QDropEvent(QPointF(5, 5), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton,
-                                Qt.KeyboardModifier.NoModifier))
+    window.dropEvent(
+        QDropEvent(
+            QPointF(5, 5), Qt.DropAction.CopyAction, data, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        )
+    )
     qtbot.waitUntil(lambda: bool(asked))
     assert len(window.view.model) == 4
 
@@ -377,6 +389,7 @@ def test_building_asks_first_and_detaches_the_old_project(window, qtbot, tmp_pat
     def dialog(kind, *args, **kwargs):
         opened.append(kind)
         window.view.set_specimen(bulk("Si", cubic=True), "built")
+
     monkeypatch.setattr(window.view, "_open_dialog", dialog)
     window._set_dirty(True)
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Cancel)
@@ -414,7 +427,9 @@ def test_small_windows_show_one_complete_pane(window, qtbot, size):
     qtbot.waitUntil(lambda: window.pane_button.isVisible())
     window.simulate()
     finish(window, qtbot)
-    qtbot.waitUntil(lambda: window.results.width() >= window.results.minimumSizeHint().width() and window.results.width() >= 430)
+    qtbot.waitUntil(
+        lambda: window.results.width() >= window.results.minimumSizeHint().width() and window.results.width() >= 430
+    )
     window.pane_button.click()
     qtbot.waitUntil(lambda: window.view.width() > 400)
     window.resize(1400, 900)

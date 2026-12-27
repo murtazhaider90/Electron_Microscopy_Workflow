@@ -8,6 +8,7 @@ events it returns.
 
     queued -> running -> succeeded | failed | cancelled | interrupted
 """
+
 from collections import OrderedDict
 from dataclasses import dataclass, field
 import logging
@@ -44,6 +45,7 @@ class Job:
 @dataclass(frozen=True)
 class JobEvent:
     """``kind`` is ``state`` or ``stage``. ``result``/``error`` only on terminal states."""
+
     job_id: str
     kind: str
     state: str
@@ -55,6 +57,7 @@ class JobEvent:
 def _quiet_engine():
     """Turn off abTEM's console progress bars; the window shows the status."""
     from .. import backend
+
     backend._load_abtem().config.set({"diagnostics.progress_bar": False})
 
 
@@ -67,6 +70,7 @@ def _worker_main(connection, runner):
             setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
     if runner is None:
         from ..core.api import run_simulation as runner
+
         connection.send(("ready",))
         try:  # warm start: pay the engine import before the first Simulate
             _quiet_engine()
@@ -120,8 +124,9 @@ class JobService:
         job = Job(uuid.uuid4().hex, request)
         self._jobs[job.job_id] = self._queue[job.job_id] = job
         if getattr(request, "purpose", "full") == "full":  # ahead of sweeps and previews
-            others = [key for key, queued in self._queue.items()
-                      if getattr(queued.request, "purpose", "full") != "full"]
+            others = [
+                key for key, queued in self._queue.items() if getattr(queued.request, "purpose", "full") != "full"
+            ]
             for key in others:
                 self._queue.move_to_end(key)
         self._emit(job, "state")
@@ -171,16 +176,28 @@ class JobService:
             if self._current is not None:
                 log.error("Simulation worker exited with code %s", code)
                 job, self._current = self._current, None
-                self._finish(job, "interrupted", error=WorkbenchError(
-                    "worker_crashed", "The simulation engine stopped unexpectedly.",
-                    "Your specimen and settings are kept. If the specimen is large, try a lower "
-                    "calculation quality; the computer may have run out of memory."))
+                self._finish(
+                    job,
+                    "interrupted",
+                    error=WorkbenchError(
+                        "worker_crashed",
+                        "The simulation engine stopped unexpectedly.",
+                        "Your specimen and settings are kept. If the specimen is large, try a lower "
+                        "calculation quality; the computer may have run out of memory.",
+                    ),
+                )
             elif self._queue and not self._ready_once:
                 # Dying during start-up would otherwise respawn forever.
                 for job in list(self._queue.values()):
-                    self._finish(job, "failed", error=WorkbenchError(
-                        "engine_unavailable", "The simulation engine could not start.",
-                        "Reinstall Electron Microscopy Workbench, then try again."))
+                    self._finish(
+                        job,
+                        "failed",
+                        error=WorkbenchError(
+                            "engine_unavailable",
+                            "The simulation engine could not start.",
+                            "Reinstall Electron Microscopy Workbench, then try again.",
+                        ),
+                    )
                 self._queue.clear()
         if self._current is None and self._queue:
             if self._process is None:
@@ -224,7 +241,8 @@ class JobService:
         self._ready = self._ready_once = False
         self._connection, child = self._context.Pipe()
         self._process = self._context.Process(
-            target=_worker_main, args=(child, self._runner), daemon=True, name="emw-simulation")
+            target=_worker_main, args=(child, self._runner), daemon=True, name="emw-simulation"
+        )
         self._process.start()
         child.close()
 

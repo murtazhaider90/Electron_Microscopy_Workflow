@@ -3,6 +3,7 @@
 Nothing here executes code in the window's process. A script starts only after
 the person chose a file and pressed Run; opening files never starts one.
 """
+
 import logging
 from pathlib import Path
 import shutil
@@ -17,14 +18,17 @@ from ..scripting import returned_files
 from .widgets import role_label, section_title, show_error
 
 log = logging.getLogger(__name__)
-WARNING = ("A script has the same rights as you: it can read, change and delete your files. "
-           "Run it only if you wrote it or trust its author.")
+WARNING = (
+    "A script has the same rights as you: it can read, change and delete your files. "
+    "Run it only if you wrote it or trust its author."
+)
 
 
 class ScriptWindow(QDialog):
     """Choose, start, follow and stop one script at a time."""
-    result_ready = Signal(object)      # core SimulationResult
-    structure_ready = Signal(object)   # core SpecimenSnapshot
+
+    result_ready = Signal(object)  # core SimulationResult
+    structure_ready = Signal(object)  # core SpecimenSnapshot
     finished_run = Signal(bool)
 
     def __init__(self, request_source, command, parent=None, start_folder=""):
@@ -76,14 +80,16 @@ class ScriptWindow(QDialog):
         return self.process is not None
 
     def _browse(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Choose a script", self.path.text() or self._start_folder,
-                                              "Python scripts (*.py)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose a script", self.path.text() or self._start_folder, "Python scripts (*.py)"
+        )
         if path:
             self.path.setText(path)
 
     def _update(self, *_):
-        self.run_button.setEnabled(not self.running and Path(self.path.text()).suffix.lower() == ".py"
-                                   and Path(self.path.text()).is_file())
+        self.run_button.setEnabled(
+            not self.running and Path(self.path.text()).suffix.lower() == ".py" and Path(self.path.text()).is_file()
+        )
         self.stop_button.setEnabled(self.running)
         self.path.setEnabled(not self.running)
         self.browse_button.setEnabled(not self.running)
@@ -104,10 +110,15 @@ class ScriptWindow(QDialog):
         self.process.setWorkingDirectory(str(Path(self.path.text()).resolve().parent))
         self.process.finished.connect(self._ended)
         self.process.errorOccurred.connect(self._start_failed)
-        program, *arguments = self.command("--script", str(Path(self.path.text()).resolve()),
-                                           "--output", str(self.folder / "results"),
-                                           "--script-log", str(self.folder / "output.txt"),
-                                           str(self.folder / "input.emwrun"))
+        program, *arguments = self.command(
+            "--script",
+            str(Path(self.path.text()).resolve()),
+            "--output",
+            str(self.folder / "results"),
+            "--script-log",
+            str(self.folder / "output.txt"),
+            str(self.folder / "input.emwrun"),
+        )
         self.process.start(program, arguments)
         self.state.setText("Running…")
         self._timer.start()
@@ -129,7 +140,7 @@ class ScriptWindow(QDialog):
             with path.open("rb") as stream:
                 stream.seek(self._read)
                 data = stream.read()
-            complete = data if not self.running else data[:data.rfind(b"\n") + 1]
+            complete = data if not self.running else data[: data.rfind(b"\n") + 1]
             if complete:
                 self._read += len(complete)
                 self.output.appendPlainText(complete.decode("utf-8", "replace").rstrip("\n"))
@@ -156,8 +167,13 @@ class ScriptWindow(QDialog):
         self._collect()
         count = len(self._seen)
         found = f"{count} result{'' if count == 1 else 's'} returned."
-        self.state.setText(f"Stopped. {found}" if self._stopped else f"Finished. {found}" if code == 0 else
-                           f"The script ended with an error. {found} See the output below.")
+        self.state.setText(
+            f"Stopped. {found}"
+            if self._stopped
+            else f"Finished. {found}"
+            if code == 0
+            else f"The script ended with an error. {found} See the output below."
+        )
         self._update()
         self.finished_run.emit(code == 0 and not self._stopped)
 

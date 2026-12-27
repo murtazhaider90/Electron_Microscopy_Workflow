@@ -1,24 +1,56 @@
 """Microscope, simulation type and calculation settings."""
+
 from dataclasses import asdict, fields, replace
 import json
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
-                               QLineEdit, QPushButton, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QInputDialog,
+    QLineEdit,
+    QPushButton,
+    QSizePolicy,
+    QSpinBox,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
-from ..core import (DiffractionSettings, MicroscopeSettings, NumericalSettings, ProbeSettings, ScanSettings, TemSettings,
-                    ThermalSettings)
-from ..core.api import (MAX_GRID, estimated_pixel_angstrom, preset_choices, preset_defocus, preset_settings,
-                        probe_pixel_angstrom)
+from ..core import (
+    DiffractionSettings,
+    MicroscopeSettings,
+    NumericalSettings,
+    ProbeSettings,
+    ScanSettings,
+    TemSettings,
+    ThermalSettings,
+)
+from ..core.api import (
+    MAX_GRID,
+    estimated_pixel_angstrom,
+    preset_choices,
+    preset_defocus,
+    preset_settings,
+    probe_pixel_angstrom,
+)
 from ..core.models import PROBE_MODES
 from .setting_dialogs import AberrationsDialog, DetectorsDialog, detector_text, format_amplitudes, parse_amplitudes
 from .widgets import HelpButton, NumberField, attach_help, labelled_row, role_label, section_title
 
 QUALITIES = [(256, "Quick look (256)"), (512, "Standard (512)"), (1024, "Fine (1024)")]
-MODES = [("tem", "TEM image"), ("diffraction", "Diffraction"), ("both", "TEM image and diffraction"),
-         ("stem", "STEM image"), ("cbed", "Convergent-beam diffraction (CBED)"), ("4dstem", "4D-STEM"),
-         ("exit_wave", "Exit wave")]
+MODES = [
+    ("tem", "TEM image"),
+    ("diffraction", "Diffraction"),
+    ("both", "TEM image and diffraction"),
+    ("stem", "STEM image"),
+    ("cbed", "Convergent-beam diffraction (CBED)"),
+    ("4dstem", "4D-STEM"),
+    ("exit_wave", "Exit wave"),
+]
 # 5 nm underfocus gives visible phase contrast with the corrected presets.
 # It is a starting value, not an optimum for any instrument.
 START = replace(preset_settings("hr200"), defocus_angstrom=50.0)
@@ -37,7 +69,7 @@ MICROSCOPE_FIELDS = {
     "angular_spread_mrad": ("Beam angular spread", "angular_spread", "mrad", 1.0, 0, 50, 3, 0.1),
 }
 
-LENS_FIELDS = list(MICROSCOPE_FIELDS)[1:8]            # used by images and by probes
+LENS_FIELDS = list(MICROSCOPE_FIELDS)[1:8]  # used by images and by probes
 ALL_MODES = frozenset({"tem", "diffraction", "stem", "cbed", "4dstem", "exit_wave"})
 PROBES = frozenset(PROBE_MODES)
 SCANS = frozenset({"stem", "4dstem"})
@@ -48,35 +80,111 @@ SCANS = frozenset({"stem", "4dstem"})
 EXTRA_FIELDS = {
     "probe.semiangle_mrad": ("Probe semi-angle", "semiangle", "mrad", 1.0, 0.05, 200, 2, 1, None, PROBES),
     "probe.source_size_angstrom": ("Source size (FWHM)", "source_size", "Å", 1.0, 0, 100, 2, 0.1, None, SCANS),
-    "probe.position_angstrom.0": ("Probe position, right", "probe_position", "Å", 1.0, -1e4, 1e4, 3, 0.1, None,
-                                  frozenset({"cbed"})),
-    "probe.position_angstrom.1": ("Probe position, up", "probe_position", "Å", 1.0, -1e4, 1e4, 3, 0.1, None,
-                                  frozenset({"cbed"})),
+    "probe.position_angstrom.0": (
+        "Probe position, right",
+        "probe_position",
+        "Å",
+        1.0,
+        -1e4,
+        1e4,
+        3,
+        0.1,
+        None,
+        frozenset({"cbed"}),
+    ),
+    "probe.position_angstrom.1": (
+        "Probe position, up",
+        "probe_position",
+        "Å",
+        1.0,
+        -1e4,
+        1e4,
+        3,
+        0.1,
+        None,
+        frozenset({"cbed"}),
+    ),
     "scan.step_angstrom": ("Scan step", "scan_step", "Å", 1.0, 0, 100, 3, 0.05, "Automatic", SCANS),
-    "scan.dose_per_angstrom2": ("Electron dose", "scan_dose", "e⁻/Å²", 1.0, 0, 1e12, 2, 1e4, "No noise",
-                                frozenset({"stem"})),
-    "scan.max_angle_mrad": ("Largest pattern angle", "pattern_angle", "mrad", 1.0, 0, 1000, 1, 5, "Automatic",
-                            frozenset({"4dstem"})),
+    "scan.dose_per_angstrom2": (
+        "Electron dose",
+        "scan_dose",
+        "e⁻/Å²",
+        1.0,
+        0,
+        1e12,
+        2,
+        1e4,
+        "No noise",
+        frozenset({"stem"}),
+    ),
+    "scan.max_angle_mrad": (
+        "Largest pattern angle",
+        "pattern_angle",
+        "mrad",
+        1.0,
+        0,
+        1000,
+        1,
+        5,
+        "Automatic",
+        frozenset({"4dstem"}),
+    ),
     "scan.prism_interpolation": ("PRISM interpolation", "prism", "", 1, 0, 8, 0, 1, "Off (exact)", SCANS),
     "probe.minimum_box_angstrom": ("Smallest box for the probe", "probe_box", "Å", 1.0, 0, 1000, 1, 5, None, PROBES),
     "thermal.configurations": ("Vibrating copies", "vibration", "", 1, 0, 1000, 0, 8, "Off", ALL_MODES - {"exit_wave"}),
     "thermal.seed": ("Vibration seed", "vibration_seed", "", 1, 0, 2**31 - 1, 0, 1, None, ALL_MODES - {"exit_wave"}),
-    "thickness_step_angstrom": ("Thickness series step", "thickness_series", "Å", 1.0, 0, 1e5, 2, 5, "Off",
-                                frozenset({"tem", "diffraction", "exit_wave"})),
-    "microscope.objective_aperture_mrad": ("Objective aperture", "aperture", "mrad", 1.0, 0, 500, 1, 1, "None",
-                                           frozenset({"tem"})),
+    "thickness_step_angstrom": (
+        "Thickness series step",
+        "thickness_series",
+        "Å",
+        1.0,
+        0,
+        1e5,
+        2,
+        5,
+        "Off",
+        frozenset({"tem", "diffraction", "exit_wave"}),
+    ),
+    "microscope.objective_aperture_mrad": (
+        "Objective aperture",
+        "aperture",
+        "mrad",
+        1.0,
+        0,
+        500,
+        1,
+        1,
+        "None",
+        frozenset({"tem"}),
+    ),
     "microscope.beam_tilt_right_mrad": ("Beam tilt, right", "beam_tilt", "mrad", 1.0, -50, 50, 2, 1, None, ALL_MODES),
     "microscope.beam_tilt_up_mrad": ("Beam tilt, up", "beam_tilt", "mrad", 1.0, -50, 50, 2, 1, None, ALL_MODES),
     "numerics.slice_thickness_angstrom": ("Slice thickness", "slices", "Å", 1.0, 0.1, 10, 2, 0.1, None, ALL_MODES),
-    "numerics.focal_samples": ("Focus steps", "focus_steps", "", 1, 0, 101, 0, 2, "Automatic",
-                               frozenset({"tem"}) | PROBES),
+    "numerics.focal_samples": (
+        "Focus steps",
+        "focus_steps",
+        "",
+        1,
+        0,
+        101,
+        0,
+        2,
+        "Automatic",
+        frozenset({"tem"}) | PROBES,
+    ),
 }
 WHOLE_NUMBERS = {"scan.prism_interpolation", "thermal.configurations", "thermal.seed", "numerics.focal_samples"}
 CHOICES = {  # setting -> (label, help key, [(value, label)])
-    "numerics.parametrization": ("Atom model", "atom_model", [
-        ("lobato", "Lobato and Van Dyck"), ("kirkland", "Kirkland"), ("peng", "Peng")]),
-    "numerics.projection": ("Atom slicing", "projection", [
-        ("infinite", "Whole atoms (fast)"), ("finite", "Cut by slices (slow)")]),
+    "numerics.parametrization": (
+        "Atom model",
+        "atom_model",
+        [("lobato", "Lobato and Van Dyck"), ("kirkland", "Kirkland"), ("peng", "Peng")],
+    ),
+    "numerics.projection": (
+        "Atom slicing",
+        "projection",
+        [("infinite", "Whole atoms (fast)"), ("finite", "Cut by slices (slow)")],
+    ),
     "numerics.device": ("Calculate on", "device", [("cpu", "Processor"), ("gpu", "Graphics card (NVIDIA)")]),
 }
 
@@ -129,8 +237,12 @@ class MicroscopePanel(QFrame):
         self.setObjectName("panel")
         self.store = settings
         self._microscope = START
-        self.numerics, self.probe, self.scan, self.thermal = (NumericalSettings(), ProbeSettings(), ScanSettings(),
-                                                              ThermalSettings())
+        self.numerics, self.probe, self.scan, self.thermal = (
+            NumericalSettings(),
+            ProbeSettings(),
+            ScanSettings(),
+            ThermalSettings(),
+        )
         self.thickness_step_angstrom = None
         self.extra, self.choices, self.extra_rows = {}, {}, {}
         layout = QVBoxLayout(self)
@@ -169,8 +281,11 @@ class MicroscopePanel(QFrame):
         self.detectors_button = QPushButton("Edit…")
         self.detectors_button.clicked.connect(self.edit_detectors)
         self.detectors_label = role_label(role="muted")
-        self.extra_rows["detectors"] = (probe_grid, labelled_row(
-            probe_grid, "Detectors", self.detectors_button, "detectors"), frozenset({"stem"}))
+        self.extra_rows["detectors"] = (
+            probe_grid,
+            labelled_row(probe_grid, "Detectors", self.detectors_button, "detectors"),
+            frozenset({"stem"}),
+        )
         probe_grid.addWidget(self.detectors_label, probe_grid.rowCount(), 0, 1, 3)
         layout.addLayout(probe_grid)
 
@@ -200,13 +315,15 @@ class MicroscopePanel(QFrame):
         advanced = QVBoxLayout(self.advanced.content)
         advanced.setContentsMargins(4, 4, 0, 0)
         self.lens_box, self.tem_box, self.diffraction_box, self.scan_box, self.specimen_box = (
-            QWidget() for _ in range(5))
+            QWidget() for _ in range(5)
+        )
 
         def grid_in(box):
             inner = QGridLayout(box)
             inner.setContentsMargins(0, 0, 0, 0)
             inner.setColumnStretch(1, 1)
             return inner
+
         lens, tem = grid_in(self.lens_box), grid_in(self.tem_box)
         for name in LENS_FIELDS[1:]:
             self._add_field(lens, name)
@@ -239,29 +356,49 @@ class MicroscopePanel(QFrame):
         self.scan_title = role_label("Probe and scan", "sectionTitle")
         self._build_scan(grid_in(self.scan_box))
         self._build_specimen(grid_in(self.specimen_box))
-        for widget in (self.lens_title, self.lens_box, self.tem_box, self.diffraction_title, self.diffraction_box,
-                       self.scan_title, self.scan_box, role_label("Vibration and thickness", "sectionTitle"),
-                       self.specimen_box):
+        for widget in (
+            self.lens_title,
+            self.lens_box,
+            self.tem_box,
+            self.diffraction_title,
+            self.diffraction_box,
+            self.scan_title,
+            self.scan_box,
+            role_label("Vibration and thickness", "sectionTitle"),
+            self.specimen_box,
+        ):
             advanced.addWidget(widget)
         layout.addWidget(self.advanced)
 
         self.expert = Expander("Calculation details")
         expert = QVBoxLayout(self.expert.content)
         expert.setContentsMargins(4, 4, 0, 0)
-        expert.addWidget(role_label("The usual values suit most work. Change them to test how much a result depends on them."))
+        expert.addWidget(
+            role_label("The usual values suit most work. Change them to test how much a result depends on them.")
+        )
         details = QGridLayout()
         details.setColumnStretch(1, 1)
         expert.addLayout(details)
         self._add_extra(details, "numerics.slice_thickness_angstrom")
         for path in ("numerics.parametrization", "numerics.projection"):
             self._add_choice(details, path)
-        for path in ("numerics.focal_samples", "microscope.beam_tilt_right_mrad", "microscope.beam_tilt_up_mrad",
-                     "probe.minimum_box_angstrom"):
+        for path in (
+            "numerics.focal_samples",
+            "microscope.beam_tilt_right_mrad",
+            "microscope.beam_tilt_up_mrad",
+            "probe.minimum_box_angstrom",
+        ):
             self._add_extra(details, path)
         self._add_choice(details, "numerics.device")
         layout.addWidget(self.expert)
 
-        for combo in (self.preset, self.mode, self.quality, self.area, *self.choices.values()):  # let long names shrink the rail
+        for combo in (
+            self.preset,
+            self.mode,
+            self.quality,
+            self.area,
+            *self.choices.values(),
+        ):  # let long names shrink the rail
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(8)
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -290,8 +427,14 @@ class MicroscopePanel(QFrame):
             self.extra_rows[label] = (grid, labelled_row(grid, label, field, "scan_area"), SCANS)
             self.area_fields.append(field)
         self.area.currentIndexChanged.connect(self._area_changed)
-        for path in ("scan.dose_per_angstrom2", "scan.max_angle_mrad", "probe.source_size_angstrom",
-                     "scan.prism_interpolation", "probe.position_angstrom.0", "probe.position_angstrom.1"):
+        for path in (
+            "scan.dose_per_angstrom2",
+            "scan.max_angle_mrad",
+            "probe.source_size_angstrom",
+            "scan.prism_interpolation",
+            "probe.position_angstrom.0",
+            "probe.position_angstrom.1",
+        ):
             self._add_extra(grid, path)
         self.centre_button = QPushButton("Centre on selected atoms")
         self.centre_button.clicked.connect(self.centre_requested)
@@ -312,8 +455,11 @@ class MicroscopePanel(QFrame):
         self.amplitudes = QLineEdit()
         self.amplitudes.setPlaceholderText("0.08, or Si 0.076, O 0.1")
         self.amplitudes.editingFinished.connect(self._amplitudes_changed)
-        self.extra_rows["amplitudes"] = (grid, labelled_row(grid, "Vibration amplitude (Å)", self.amplitudes, "amplitude"),
-                                         ALL_MODES - {"exit_wave"})
+        self.extra_rows["amplitudes"] = (
+            grid,
+            labelled_row(grid, "Vibration amplitude (Å)", self.amplitudes, "amplitude"),
+            ALL_MODES - {"exit_wave"},
+        )
         for path in ("thermal.seed", "thickness_step_angstrom"):
             self._add_extra(grid, path)
 
@@ -327,21 +473,36 @@ class MicroscopePanel(QFrame):
         return {
             "microscope": self._microscope,
             "numerics": replace(self.numerics, grid_points=self.grid_points.value()),
-            "probe": self.probe, "scan": self.scan, "thermal": self.thermal,
+            "probe": self.probe,
+            "scan": self.scan,
+            "thermal": self.thermal,
             "thickness_step_angstrom": self.thickness_step_angstrom if self._used("thickness_step_angstrom") else None,
             "tem": TemSettings(self.dose.value(), self.seed.value()),
             "diffraction": DiffractionSettings(
-                None if self.auto_angle.isChecked() else self.max_angle.value(),
-                self.block_direct.isChecked())}
+                None if self.auto_angle.isChecked() else self.max_angle.value(), self.block_direct.isChecked()
+            ),
+        }
 
     def set_settings(self, request, mode=None):
         """Load all settings from a request, for projects and “Use these settings”."""
-        widgets = (self.mode, self.quality, self.grid_points, self.dose, self.seed, self.auto_angle,
-                   self.max_angle, self.block_direct)
+        widgets = (
+            self.mode,
+            self.quality,
+            self.grid_points,
+            self.dose,
+            self.seed,
+            self.auto_angle,
+            self.max_angle,
+            self.block_direct,
+        )
         blockers = [QSignalBlocker(w) for w in widgets]
         self._microscope = request.microscope
-        self.numerics, self.probe, self.scan, self.thermal = (request.numerics, request.probe, request.scan,
-                                                              request.thermal)
+        self.numerics, self.probe, self.scan, self.thermal = (
+            request.numerics,
+            request.probe,
+            request.scan,
+            request.thermal,
+        )
         self.thickness_step_angstrom = request.thickness_step_angstrom
         self.mode.setCurrentIndex(max(0, self.mode.findData(mode or request.mode)))
         points = request.numerics.grid_points
@@ -367,8 +528,9 @@ class MicroscopePanel(QFrame):
         pixel = estimated_pixel_angstrom(specimen, self.grid_points.value())
         if pixel and request.mode in PROBES:  # crystals are repeated for the probe
             pixel = probe_pixel_angstrom(request)
-        self.pixel_label.setText(f"About {pixel:.3g} Å per pixel" + (
-            " before tilting" if all(specimen.pbc) else "") if pixel else "")
+        self.pixel_label.setText(
+            f"About {pixel:.3g} Å per pixel" + (" before tilting" if all(specimen.pbc) else "") if pixel else ""
+        )
         self.pixel_label.setVisible(bool(pixel))
 
     # -- presets ------------------------------------------------------------
@@ -376,8 +538,10 @@ class MicroscopePanel(QFrame):
         try:
             stored = json.loads(self.store.value("microscopes", "{}"))
             names = {f.name for f in fields(MicroscopeSettings)}
-            return {name: MicroscopeSettings(**{k: v for k, v in values.items() if k in names})
-                    for name, values in stored.items()}
+            return {
+                name: MicroscopeSettings(**{k: v for k, v in values.items() if k in names})
+                for name, values in stored.items()
+            }
         except (TypeError, ValueError, AttributeError):
             return {}
 
@@ -404,9 +568,13 @@ class MicroscopePanel(QFrame):
             self._microscope = replace(values, preset_id=key)
         else:  # bundled presets own four values; focus and alignment are kept
             self._microscope = replace(
-                self._microscope, voltage_kv=values.voltage_kv, cs_angstrom=values.cs_angstrom,
+                self._microscope,
+                voltage_kv=values.voltage_kv,
+                cs_angstrom=values.cs_angstrom,
                 focal_spread_angstrom=values.focal_spread_angstrom,
-                angular_spread_mrad=values.angular_spread_mrad, preset_id=key)
+                angular_spread_mrad=values.angular_spread_mrad,
+                preset_id=key,
+            )
             if preset_defocus(key) is not None:  # a large Cs needs its matching focus
                 self._microscope = replace(self._microscope, defocus_angstrom=preset_defocus(key))
         self._show_microscope()
@@ -414,7 +582,8 @@ class MicroscopePanel(QFrame):
 
     def _save_preset(self):
         name, accepted = QInputDialog.getText(
-            self, "Save my microscope", "Name for this microscope:", QLineEdit.EchoMode.Normal)
+            self, "Save my microscope", "Name for this microscope:", QLineEdit.EchoMode.Normal
+        )
         name = name.strip()
         if accepted and name:
             self.store_preset(name)
@@ -492,12 +661,18 @@ class MicroscopePanel(QFrame):
         self._changed()
 
     def _show_extra(self):
-        sources = {"microscope": self._microscope, "numerics": self.numerics, "probe": self.probe,
-                   "scan": self.scan, "thermal": self.thermal}
+        sources = {
+            "microscope": self._microscope,
+            "numerics": self.numerics,
+            "probe": self.probe,
+            "scan": self.scan,
+            "thermal": self.thermal,
+        }
 
         def read(path):
             section, _, name = path.partition(".")
             return setting_value(sources[section], name) if name else getattr(self, path)
+
         for path, field in self.extra.items():
             value = read(path)
             with QSignalBlocker(field):
@@ -549,10 +724,12 @@ class MicroscopePanel(QFrame):
         reference = self._preset_values(key)
         if reference is None:
             return []
-        names = (MICROSCOPE_FIELDS if key.startswith("user:") else
-                 ("voltage_kv", "cs_angstrom", "focal_spread_angstrom", "angular_spread_mrad"))
-        return [MICROSCOPE_FIELDS[n][0] for n in names
-                if getattr(reference, n) != getattr(self._microscope, n)]
+        names = (
+            MICROSCOPE_FIELDS
+            if key.startswith("user:")
+            else ("voltage_kv", "cs_angstrom", "focal_spread_angstrom", "angular_spread_mrad")
+        )
+        return [MICROSCOPE_FIELDS[n][0] for n in names if getattr(reference, n) != getattr(self._microscope, n)]
 
     def _quality_changed(self):
         points = self.quality.currentData()
@@ -572,11 +749,18 @@ class MicroscopePanel(QFrame):
         tem, probe, diffraction = "tem" in modes, bool(modes & PROBES), bool(modes & {"diffraction", "cbed"})
         lens = tem or probe
         self.grid_points.setVisible(self.quality.currentData() == 0)
-        for widget, visible in ((self.lens_title, lens), (self.lens_box, lens), (self.tem_box, tem),
-                                (self.diffraction_title, diffraction), (self.diffraction_box, diffraction),
-                                (self.block_direct, "diffraction" in modes), (self.block_help, "diffraction" in modes),
-                                (self.scan_title, probe), (self.scan_box, probe),
-                                (self.detectors_label, "stem" in modes)):
+        for widget, visible in (
+            (self.lens_title, lens),
+            (self.lens_box, lens),
+            (self.tem_box, tem),
+            (self.diffraction_title, diffraction),
+            (self.diffraction_box, diffraction),
+            (self.block_direct, "diffraction" in modes),
+            (self.block_help, "diffraction" in modes),
+            (self.scan_title, probe),
+            (self.scan_box, probe),
+            (self.detectors_label, "stem" in modes),
+        ):
             widget.setVisible(visible)
         for layout, row, used in self.extra_rows.values():
             for column in range(3):
@@ -591,6 +775,8 @@ class MicroscopePanel(QFrame):
         for column in range(3):
             layout.itemAtPosition(row, column).widget().setVisible(lens)
         changes = self._changed_from_preset()
-        self.modified.setText("Changed from preset: " + ", ".join(c[0].lower() + c[1:] for c in changes) if changes else "")
+        self.modified.setText(
+            "Changed from preset: " + ", ".join(c[0].lower() + c[1:] for c in changes) if changes else ""
+        )
         self.modified.setVisible(bool(changes))
         self.changed.emit()

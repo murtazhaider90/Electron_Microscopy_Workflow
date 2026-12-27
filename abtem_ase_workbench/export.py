@@ -4,7 +4,6 @@ current simulation configuration, and other export-only utilities.
 No Tk — the GUI collects the parameters and calls these.
 """
 
-
 SCRIPT_TEMPLATE = '''"""Reproduce the current Workbench TEM image with abTEM + ASE.
 Load your structure into `atoms` (e.g. ase.io.read(...)).
 """
@@ -43,17 +42,41 @@ def build_repro_script(params):
     default to zero/sensible values so a partial dict still produces a valid
     file (the user then edits before running it).
     """
-    defaults = dict(view_axes=None, treat=None, defocus_reference="exit_face", rot=(0.0, 0.0, 0.0), rc=None,
-                    volt=80000.0, defocus=-3.0,
-                    sampling=0.05, dose=50000.0, isize=512, wres=512,
-                    cs=0.0, c5=0.0, ast=0.5, asta=0.0, coma=5.0, comaa=0.0,
-                    fs=8.0, angs=1.2e-3, rng_seed=12345, gaussian_spread=None,
-                    rotation_angle=0.0, rotation_axis="z")
+    defaults = dict(
+        view_axes=None,
+        treat=None,
+        defocus_reference="exit_face",
+        rot=(0.0, 0.0, 0.0),
+        rc=None,
+        volt=80000.0,
+        defocus=-3.0,
+        sampling=0.05,
+        dose=50000.0,
+        isize=512,
+        wres=512,
+        cs=0.0,
+        c5=0.0,
+        ast=0.5,
+        asta=0.0,
+        coma=5.0,
+        comaa=0.0,
+        fs=8.0,
+        angs=1.2e-3,
+        rng_seed=12345,
+        gaussian_spread=None,
+        rotation_angle=0.0,
+        rotation_axis="z",
+    )
     defaults.update(params or {})
     # The GUI names how it treated the specimen; repeat exactly that step.
-    defaults["preparation"] = "" if defaults["treat"] is None else (
-        "from abtem_ase_workbench.particle import as_viewed\n"
-        "atoms, treatment = as_viewed(atoms, {view_axes}, {treat!r})\n".format(**defaults))
+    defaults["preparation"] = (
+        ""
+        if defaults["treat"] is None
+        else (
+            "from abtem_ase_workbench.particle import as_viewed\n"
+            "atoms, treatment = as_viewed(atoms, {view_axes}, {treat!r})\n".format(**defaults)
+        )
+    )
     return SCRIPT_TEMPLATE.format(**defaults)
 
 

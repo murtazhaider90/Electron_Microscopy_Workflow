@@ -1,4 +1,5 @@
 """Experiment reading, calibration and alignment. No Qt."""
+
 import json
 import math
 import subprocess
@@ -10,15 +11,23 @@ from ase.build import bulk
 from PIL import Image
 
 from abtem_ase_workbench.application import experiment as ex
-from abtem_ase_workbench.core import (DiffractionSettings, NumericalSettings, SimulationRequest,
-                                      SpecimenSnapshot, WorkbenchError)
+from abtem_ase_workbench.core import (
+    DiffractionSettings,
+    NumericalSettings,
+    SimulationRequest,
+    SpecimenSnapshot,
+    WorkbenchError,
+)
 from abtem_ase_workbench.core.models import SimulationResult
 
 
 def pattern(x, y):
     """Smooth, with no symmetry: a mirror, swap or wrong turn always shows."""
-    return (np.exp(-((x - 6) ** 2 + (y - 3) ** 2) / 18) + 0.6 * np.exp(-((x + 5) ** 2 + (y - 7) ** 2) / 30)
-            + 0.3 * np.exp(-((x + 2) ** 2 + (y + 9) ** 2) / 12))
+    return (
+        np.exp(-((x - 6) ** 2 + (y - 3) ** 2) / 18)
+        + 0.6 * np.exp(-((x + 5) ** 2 + (y - 7) ** 2) / 30)
+        + 0.3 * np.exp(-((x + 2) ** 2 + (y + 9) ** 2) / 12)
+    )
 
 
 def sampled(shape, pixel, warp=lambda x, y: (x, y)):
@@ -34,8 +43,10 @@ def fake_result(shape=(6, 8), mode="tem", **metadata):
 
 
 def test_module_needs_no_gui():
-    code = ("import sys, abtem_ase_workbench.application.experiment\n"
-            "assert not {m.split('.')[0] for m in sys.modules} & {'PySide6', 'tkinter', 'abtem'}")
+    code = (
+        "import sys, abtem_ase_workbench.application.experiment\n"
+        "assert not {m.split('.')[0] for m in sys.modules} & {'PySide6', 'tkinter', 'abtem'}"
+    )
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
@@ -43,10 +54,17 @@ def test_module_needs_no_gui():
 RAMP = np.arange(35).reshape(5, 7)
 
 
-@pytest.mark.parametrize("name,data", [
-    ("a.png", (RAMP * 7).astype(np.uint8)), ("a.tif", (RAMP * 7).astype(np.uint8)),
-    ("b.png", (RAMP * 1800).astype(np.uint16)), ("b.tiff", (RAMP * 1800).astype(np.uint16)),
-    ("c.tif", (RAMP * 0.37 - 4).astype(np.float32)), ("d.tif", (RAMP * 70001).astype(np.int32))])
+@pytest.mark.parametrize(
+    "name,data",
+    [
+        ("a.png", (RAMP * 7).astype(np.uint8)),
+        ("a.tif", (RAMP * 7).astype(np.uint8)),
+        ("b.png", (RAMP * 1800).astype(np.uint16)),
+        ("b.tiff", (RAMP * 1800).astype(np.uint16)),
+        ("c.tif", (RAMP * 0.37 - 4).astype(np.float32)),
+        ("d.tif", (RAMP * 70001).astype(np.int32)),
+    ],
+)
 def test_values_and_orientation_survive_loading(tmp_path, name, data):
     Image.fromarray(data).save(tmp_path / name)
     image = ex.load_experiment(tmp_path / name)
@@ -69,8 +87,9 @@ def test_colour_becomes_luminance(tmp_path, channels):
     assert "Colour" in image.notes[0]
 
 
-@pytest.mark.parametrize("unit,resolution,expected", [
-    (3, 2e7, 0.5), (2, 2.54e8, 0.1), (1, 2e7, None), (2, 300, None), (3, (2e7, 1e7), None)])
+@pytest.mark.parametrize(
+    "unit,resolution,expected", [(3, 2e7, 0.5), (2, 2.54e8, 0.1), (1, 2e7, None), (2, 300, None), (3, (2e7, 1e7), None)]
+)
 def test_tiff_calibration_is_only_trusted_with_a_length_unit(tmp_path, unit, resolution, expected):
     x, y = resolution if isinstance(resolution, tuple) else (resolution, resolution)
     Image.fromarray(RAMP.astype(np.uint8)).save(tmp_path / "r.tif", tiffinfo={296: unit, 282: x, 283: y})
@@ -89,8 +108,11 @@ def test_microscope_formats_say_what_to_do(name):
 
 def test_bad_files_are_explained(tmp_path):
     (tmp_path / "x.png").write_bytes(b"not an image")
-    for path, code in ((tmp_path / "x.png", "bad_image"), (tmp_path / "gone.tif", "missing_file"),
-                       (tmp_path / "x.docx", "unsupported_image")):
+    for path, code in (
+        (tmp_path / "x.png", "bad_image"),
+        (tmp_path / "gone.tif", "missing_file"),
+        (tmp_path / "x.docx", "unsupported_image"),
+    ):
         with pytest.raises(WorkbenchError) as caught:
             ex.load_experiment(path)
         assert caught.value.code == code
@@ -161,8 +183,11 @@ def test_shrinking_keeps_features_in_place(pixel):
     source = sampled((600, 803), (0.05, 0.05))
     turn = math.radians(50)
     out, record = ex.resample_to_frame(source, ex.Alignment(rotation_deg=50), (40, 50), pixel, 0.05)
-    expected = sampled((40, 50), pixel, lambda x, y: (math.cos(turn) * x + math.sin(turn) * y,
-                                                      -math.sin(turn) * x + math.cos(turn) * y))
+    expected = sampled(
+        (40, 50),
+        pixel,
+        lambda x, y: (math.cos(turn) * x + math.sin(turn) * y, -math.sin(turn) * x + math.cos(turn) * y),
+    )
     valid = np.isfinite(out)
     assert record["averaged_block_pixels"] > 1 and valid.mean() > 0.9
     np.testing.assert_allclose(out[valid], expected[valid], atol=6e-3)
@@ -177,8 +202,9 @@ def test_whole_experiment_frame_agrees_with_the_simulation_frame():
     small, _ = ex.resample_to_frame(source, alignment, (81, 101), (0.2, 0.2), 0.1)
     for row, column in ((40, 50), (22, 70), (60, 35)):
         x, y = (column - 50) * 0.2, (40 - row) * 0.2
-        value = ex.ndimage.map_coordinates(np.nan_to_num(whole), [[anchor[1] - y / pixel[1]],
-                                                                 [anchor[0] + x / pixel[0]]], order=1)
+        value = ex.ndimage.map_coordinates(
+            np.nan_to_num(whole), [[anchor[1] - y / pixel[1]], [anchor[0] + x / pixel[0]]], order=1
+        )
         assert value[0] == pytest.approx(small[row, column], abs=5e-3)
 
 
@@ -189,7 +215,7 @@ def test_large_experiments_are_reduced_for_display():
 
 
 def test_calibration_units():
-    assert ex.pixel_in_simulation_units(0.02, "tem") == pytest.approx(0.2)         # nm -> Å
+    assert ex.pixel_in_simulation_units(0.02, "tem") == pytest.approx(0.2)  # nm -> Å
     assert ex.pixel_in_simulation_units(0.5, "diffraction") == pytest.approx(0.05)  # 1/nm -> 1/Å
     assert ex.fit_pixel((100, 200), (50, 50), (1.0, 2.0)) == pytest.approx(0.25)
 
@@ -242,9 +268,14 @@ def test_scale_bar_lengths_are_round(longest, expected):
 # -------------------------------------------------------------- diffraction
 def test_centre_accounts_for_vertical_flip_and_odd_crops():
     """Asymmetric range: kx from -3 to +4 samples, ky from -1 to +4 samples."""
-    result = fake_result((6, 8), "diffraction", reciprocal_sampling_inverse_angstrom=[0.1, 0.2],
-                         reciprocal_crop_offset_inverse_angstrom=[-0.3, -0.2],
-                         angular_sampling_mrad=[2.5, 5.0], returned_axis_order=["ky_down", "kx"])
+    result = fake_result(
+        (6, 8),
+        "diffraction",
+        reciprocal_sampling_inverse_angstrom=[0.1, 0.2],
+        reciprocal_crop_offset_inverse_angstrom=[-0.3, -0.2],
+        angular_sampling_mrad=[2.5, 5.0],
+        returned_axis_order=["ky_down", "kx"],
+    )
     calibration = ex.DiffractionCalibration.from_result(result)
     assert calibration.centre == (3, 4)
     gx, gy, g, d, mrad = calibration.at(4, 2)  # one right, two up
@@ -259,10 +290,16 @@ def test_centre_accounts_for_vertical_flip_and_odd_crops():
 def test_silicon_spots_have_the_right_spacing(repeat, grid):
     """Real engine output: g = 0 is the brightest pixel and {220} reads a/√8."""
     from abtem_ase_workbench.core.api import run_simulation
-    result = run_simulation(SimulationRequest(
-        SpecimenSnapshot.from_atoms(bulk("Si", "diamond", a=5.43, cubic=True) * repeat), np.eye(3),
-        mode="diffraction", numerics=NumericalSettings(grid),
-        diffraction=DiffractionSettings(block_direct_beam=False, log_scale=False)))
+
+    result = run_simulation(
+        SimulationRequest(
+            SpecimenSnapshot.from_atoms(bulk("Si", "diamond", a=5.43, cubic=True) * repeat),
+            np.eye(3),
+            mode="diffraction",
+            numerics=NumericalSettings(grid),
+            diffraction=DiffractionSettings(block_direct_beam=False, log_scale=False),
+        )
+    )
     calibration = ex.DiffractionCalibration.from_result(result)
     row, column = np.unravel_index(result.image.argmax(), result.image.shape)
     assert calibration.centre == (column, row)
@@ -287,8 +324,14 @@ def test_comparison_record_round_trip(tmp_path):
     experiment = ex.ExperimentImage(np.random.default_rng(0).random((50, 60)), "acquisition.tif", 0.02, "entered")
     alignment = ex.Alignment(1.5, -0.25, 12.5, True, (20.0, 31.5))
     _, transform = ex.resample_to_frame(experiment.array, alignment, (30, 40), (0.2, 0.3), 0.2)
-    record = ex.comparison_record(result, experiment, transform, calibrated=True,
-                                  contrast={"simulation": [0, 1], "experiment": [0.1, 0.9]}, view={"mode": "overlay"})
+    record = ex.comparison_record(
+        result,
+        experiment,
+        transform,
+        calibrated=True,
+        contrast={"simulation": [0, 1], "experiment": [0.1, 0.9]},
+        view={"mode": "overlay"},
+    )
     loaded = ex.load_comparison_record(ex.save_comparison_record(record, tmp_path / "c.json"))
     assert loaded == record
     assert ex.alignment_from_record(loaded) == alignment
@@ -310,6 +353,7 @@ def test_absurd_pixel_sizes_are_explained_not_computed():
     import time
     from abtem_ase_workbench.application.experiment import Alignment, resample_to_frame
     from abtem_ase_workbench.core import WorkbenchError
+
     image = np.random.default_rng(0).random((600, 500))
     began = time.perf_counter()
     with pytest.raises(WorkbenchError) as caught:

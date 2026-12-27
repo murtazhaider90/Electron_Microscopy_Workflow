@@ -4,6 +4,7 @@ The view matrix of ``model.view`` is the only orientation there is. Everything
 on screen is ``positions @ axes`` and the same matrix is handed to the
 simulation. Zoom, pan and pivot change the display only.
 """
+
 from copy import deepcopy
 import functools
 import os
@@ -15,8 +16,18 @@ from ase.calculators.singlepoint import SinglePointCalculator
 from ase.io.formats import UnknownFileTypeError, filetype
 from PySide6.QtCore import QEvent, QSignalBlocker, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QFontMetrics, QKeySequence
-from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QSizePolicy, QSlider,
-                               QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QSizePolicy,
+    QSlider,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..core.errors import WorkbenchError
 from ..core.models import BOUNDARY_LABELS, SpecimenSnapshot, boundary_kind, stored_results
@@ -32,10 +43,17 @@ from .theme import COLORS
 from .widgets import HelpButton, NumberField, attach_help, role_label, show_error
 
 VIEW_KEY = "specimen_view_axes"  # info entry used by Specimen.save
-OPEN_FILTER = ("Structure files (*.cif *.xyz *.extxyz *.vasp *.poscar *.pdb *.cfg *.gen *.xsf *.cube *.traj *.json "
-               "*.res *.lmp *.data *.in POSCAR* CONTCAR*);;All files (*)")
-SAVE_FILTERS = {"Extended XYZ, keeps cell, boundaries and view (*.extxyz)": ".extxyz", "CIF (*.cif)": ".cif",
-                "XYZ, atoms only (*.xyz)": ".xyz", "VASP POSCAR (*.vasp)": ".vasp", "PDB (*.pdb)": ".pdb"}
+OPEN_FILTER = (
+    "Structure files (*.cif *.xyz *.extxyz *.vasp *.poscar *.pdb *.cfg *.gen *.xsf *.cube *.traj *.json "
+    "*.res *.lmp *.data *.in POSCAR* CONTCAR*);;All files (*)"
+)
+SAVE_FILTERS = {
+    "Extended XYZ, keeps cell, boundaries and view (*.extxyz)": ".extxyz",
+    "CIF (*.cif)": ".cif",
+    "XYZ, atoms only (*.xyz)": ".xyz",
+    "VASP POSCAR (*.vasp)": ".vasp",
+    "PDB (*.pdb)": ".pdb",
+}
 PLAY_INTERVAL_MS = 200
 MAX_READBACK_ATOMS = 20_000  # a saved file is read back up to this size, to see what the format kept
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".dm3", ".dm4"}
@@ -50,8 +68,13 @@ def lost_on_saving(atoms, saved):
         lost.append("the cell")
     if fixed_mask(atoms).any() and (len(saved) != len(atoms) or fixed_mask(saved).sum() != fixed_mask(atoms).sum()):
         lost.append("fixed atoms")
-    names = {"tags": "tags", "initial_magmoms": "magnetic moments", "initial_charges": "charges",
-             "momenta": "velocities", "masses": "masses set by hand"}
+    names = {
+        "tags": "tags",
+        "initial_magmoms": "magnetic moments",
+        "initial_charges": "charges",
+        "momenta": "velocities",
+        "masses": "masses set by hand",
+    }
     for key, values in atoms.arrays.items():
         if key not in ("numbers", "positions", "spacegroup_kinds") and np.any(values) and key not in saved.arrays:
             lost.append(names.get(key, f"“{key}”"))
@@ -62,6 +85,7 @@ def lost_on_saving(atoms, saved):
 
 def safe(method):
     """Show any failure as a friendly message: nothing may escape a Qt slot."""
+
     @functools.wraps(method)
     def wrapper(self, *args, **kwargs):
         try:
@@ -69,6 +93,7 @@ def safe(method):
         except Exception as exc:
             self.error_box = show_error(self, exc, "Specimen")
             return None
+
     return wrapper
 
 
@@ -100,6 +125,7 @@ class ElidedLabel(QLabel):
 
 class SpecimenView(QWidget):
     """See the module docstring. The main window uses the public methods only."""
+
     physics_changed = Signal()  # atoms, cell, boundaries or the view matrix changed
     document_replaced = Signal()  # Build or Import started a new specimen
     message = Signal(str)
@@ -107,7 +133,7 @@ class SpecimenView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.source = ""
-        self.document_id = 0         # counts specimens, not edits
+        self.document_id = 0  # counts specimens, not edits
         self.confirm_replace = None  # callable; False keeps the current specimen
         self.error_box = None
         self.frames, self.frame_index = [], 0  # structures of a file that holds several
@@ -175,9 +201,13 @@ class SpecimenView(QWidget):
         add("edit_atoms", "Edit atoms…", self.edit_atoms)
         add("delete", "Delete selected atoms", self.delete_selected, "Delete", canvas_only=True)
         add("rotate_atoms", "Rotate selected atoms…", self.rotate_atoms)
-        add("fix_atoms", "Fix selected atoms", lambda: self.set_fixed(True),
+        add(
+            "fix_atoms",
+            "Fix selected atoms",
+            lambda: self.set_fixed(True),
             tip="Hold these atoms in place when a script relaxes the structure. Marked with a cross. "
-                "Images are not affected.")
+            "Images are not affected.",
+        )
         add("release_atoms", "Release selected atoms", lambda: self.set_fixed(False))
         add("cell", "Cell and boundaries…", self.edit_cell)
         add("repeat", "Repeat cell…", self.repeat)
@@ -189,10 +219,24 @@ class SpecimenView(QWidget):
         add("zone_axis", "Zone axis…", self.zone_axis_dialog)
         add("plane_normal", "Plane normal…", self.plane_normal_dialog)
         add("matrix", "Exact view matrix…", self.matrix_dialog)
-        add("fit", "Fit to view", self.fit, "F", canvas_only=True, tip="Show the whole specimen. The orientation does not change.")
-        add("reset_orientation", "Reset orientation", self.reset_orientation, tip="Return to the view along the z axis.")
-        add("show_bonds", "Show bonds", lambda on: self._display_option("show_bonds", on), checkable=True,
-            tip="Lines between neighbouring atoms, judged by distance. Off at first for metals, where they hide the atoms.")
+        add(
+            "fit",
+            "Fit to view",
+            self.fit,
+            "F",
+            canvas_only=True,
+            tip="Show the whole specimen. The orientation does not change.",
+        )
+        add(
+            "reset_orientation", "Reset orientation", self.reset_orientation, tip="Return to the view along the z axis."
+        )
+        add(
+            "show_bonds",
+            "Show bonds",
+            lambda on: self._display_option("show_bonds", on),
+            checkable=True,
+            tip="Lines between neighbouring atoms, judged by distance. Off at first for metals, where they hide the atoms.",
+        )
         add("show_cell", "Show cell", lambda on: self._display_option("show_cell", on), checkable=True)
 
     def _make_notice(self):
@@ -231,9 +275,10 @@ class SpecimenView(QWidget):
         self.mode_group = QButtonGroup(self)
         self.mode_buttons = {}
         for mode, text, tip in (
-                ("orient", "Orient", "Drag to turn the specimen. The view you see is simulated."),
-                ("select", "Select", "Click an atom, or drag a rectangle. Hold Ctrl to add to the selection."),
-                ("pan", "Pan", "Drag to move the picture. The orientation does not change.")):
+            ("orient", "Orient", "Drag to turn the specimen. The view you see is simulated."),
+            ("select", "Select", "Click an atom, or drag a rectangle. Hold Ctrl to add to the selection."),
+            ("pan", "Pan", "Drag to move the picture. The orientation does not change."),
+        ):
             button = self._tool(text, functools.partial(self.set_mode, mode), tip, checkable=True)
             button.setStyleSheet("padding: 4px 5px;")
             self.mode_group.addButton(button)
@@ -255,11 +300,19 @@ class SpecimenView(QWidget):
         row = QHBoxLayout()
         row.setSpacing(1)
         self.tilt_buttons = {}
-        for key, text, name in (("left", "←", "Tilt left"), ("right", "→", "Tilt right"), ("up", "↑", "Tilt up"),
-                                ("down", "↓", "Tilt down"), ("anticlockwise", "↺", "Roll anticlockwise"),
-                                ("clockwise", "↻", "Roll clockwise")):
-            tip = (f"{name} by the step." if "Roll" in name else
-                   f"{name} by the step: the side facing you moves {key}. Arrow keys do the same in the picture.")
+        for key, text, name in (
+            ("left", "←", "Tilt left"),
+            ("right", "→", "Tilt right"),
+            ("up", "↑", "Tilt up"),
+            ("down", "↓", "Tilt down"),
+            ("anticlockwise", "↺", "Roll anticlockwise"),
+            ("clockwise", "↻", "Roll clockwise"),
+        ):
+            tip = (
+                f"{name} by the step."
+                if "Roll" in name
+                else f"{name} by the step: the side facing you moves {key}. Arrow keys do the same in the picture."
+            )
             button = self._tool(text, functools.partial(self.tilt, key), tip, name)
             button.setFixedWidth(28)
             button.setStyleSheet("padding: 4px 0;")
@@ -274,8 +327,12 @@ class SpecimenView(QWidget):
         row.addStretch(1)
         self.zone_buttons = {}
         for uvw in ((0, 0, 1), (1, 1, 0), (1, 1, 1)):
-            button = self._tool(miller(uvw).replace(" ", ""), functools.partial(self.align, uvw),
-                                f"View along the {miller(uvw)} zone axis.", f"Zone axis {miller(uvw)}")
+            button = self._tool(
+                miller(uvw).replace(" ", ""),
+                functools.partial(self.align, uvw),
+                f"View along the {miller(uvw)} zone axis.",
+                f"Zone axis {miller(uvw)}",
+            )
             button.setStyleSheet("padding: 4px 4px;")
             self.actions["zone_axis"].enabledChanged.connect(button.setEnabled)
             self.zone_buttons[uvw] = button
@@ -288,14 +345,17 @@ class SpecimenView(QWidget):
         row = QHBoxLayout(self.frame_bar)
         row.setContentsMargins(0, 0, 6, 0)
         row.setSpacing(3)
-        self.previous_frame = self._tool("◀", lambda: self.show_frame(self.frame_index - 1), "Previous frame.",
-                                         "Previous frame")
+        self.previous_frame = self._tool(
+            "◀", lambda: self.show_frame(self.frame_index - 1), "Previous frame.", "Previous frame"
+        )
         self.next_frame = self._tool("▶", lambda: self.show_frame(self.frame_index + 1), "Next frame.", "Next frame")
         self.play_button = self._tool("Play", self.toggle_play, "Show the frames one after another.")
         self.frame_slider = QSlider(Qt.Orientation.Horizontal)
         self.frame_slider.setAccessibleName("Frame")
-        self.frame_slider.setToolTip("Edits stay with their frame until another file is opened. Undo covers the "
-                                     "frame shown. A project stores the frame shown.")
+        self.frame_slider.setToolTip(
+            "Edits stay with their frame until another file is opened. Undo covers the "
+            "frame shown. A project stores the frame shown."
+        )
         self.frame_slider.valueChanged.connect(self._slider_moved)
         self.frame_label = QLabel()
         for widget in (self.previous_frame, self.next_frame, self.play_button):
@@ -343,22 +403,37 @@ class SpecimenView(QWidget):
         some, periodic = len(a) > 0, bool(a.pbc.any())
         lattice = model.crystal_cell() is not None
         cell = a.cell.rank == 3
-        enabled = dict(save_as=some, undo=model.undo_label is not None, redo=model.redo_label is not None,
-                       select_all=some, select_element=some, select_invert=some,
-                       select_fixed=bool(a.constraints) and bool(fixed_mask(a).any()),
-                       rotate_atoms=len(model.selection) > 1, fix_atoms=bool(model.selection),
-                       release_atoms=bool(model.selection) and bool(a.constraints),
-                       edit_atoms=some, delete=bool(model.selection),
-                       cell=some, repeat=periodic and cell, supercell=periodic and cell, vacuum=some,
-                       wrap=periodic and cell, fit_box=some and not periodic, cut=some and periodic and cell,
-                       zone_axis=some and lattice, plane_normal=some and lattice, matrix=some, fit=some,
-                       reset_orientation=some)
+        enabled = dict(
+            save_as=some,
+            undo=model.undo_label is not None,
+            redo=model.redo_label is not None,
+            select_all=some,
+            select_element=some,
+            select_invert=some,
+            select_fixed=bool(a.constraints) and bool(fixed_mask(a).any()),
+            rotate_atoms=len(model.selection) > 1,
+            fix_atoms=bool(model.selection),
+            release_atoms=bool(model.selection) and bool(a.constraints),
+            edit_atoms=some,
+            delete=bool(model.selection),
+            cell=some,
+            repeat=periodic and cell,
+            supercell=periodic and cell,
+            vacuum=some,
+            wrap=periodic and cell,
+            fit_box=some and not periodic,
+            cut=some and periodic and cell,
+            zone_axis=some and lattice,
+            plane_normal=some and lattice,
+            matrix=some,
+            fit=some,
+            reset_orientation=some,
+        )
         for key, value in enabled.items():
             self.actions[key].setEnabled(bool(value))
         for key, name in (("undo", model.undo_label), ("redo", model.redo_label)):
             self.actions[key].setText(f"{key.capitalize()} {name.lower()}" if name else key.capitalize())
-        reason = "" if lattice or not some else (
-            "Zone axes need a crystal lattice, and this specimen has none.")
+        reason = "" if lattice or not some else ("Zone axes need a crystal lattice, and this specimen has none.")
         for uvw, button in self.zone_buttons.items():
             button.setEnabled(bool(enabled["zone_axis"]))
             button.setToolTip(reason or f"View along the {miller(uvw)} zone axis.")
@@ -403,7 +478,8 @@ class SpecimenView(QWidget):
         parts.append("Beam ({:.3f}, {:.3f}, {:.3f})".format(*np.where(np.abs(beam) < 5e-4, 0, beam)))
         self.beam_label.set_full(" · ".join(parts) if some else "")
         self.canvas.setAccessibleDescription(
-            self.summary().replace("\n", ". ") + (f". {self.beam_label.full_text()}. {zone}" if some else ""))
+            self.summary().replace("\n", ". ") + (f". {self.beam_label.full_text()}. {zone}" if some else "")
+        )
 
     def summary(self):
         a = self.model.structure
@@ -440,30 +516,44 @@ class SpecimenView(QWidget):
 
     def _load(self, atoms, source, axes=None, same_document=False):
         """``same_document`` is another frame: zoom and display options stay."""
-        work = Atoms(atoms.numbers, cell=atoms.cell.array, pbc=atoms.pbc, info=deepcopy(atoms.info),
-                     celldisp=atoms.get_celldisp(), constraint=deepcopy(atoms.constraints))
+        work = Atoms(
+            atoms.numbers,
+            cell=atoms.cell.array,
+            pbc=atoms.pbc,
+            info=deepcopy(atoms.info),
+            celldisp=atoms.get_celldisp(),
+            constraint=deepcopy(atoms.constraints),
+        )
         for name, values in atoms.arrays.items():
             if name != "numbers":
                 work.set_array(name, np.array(values))
         results = stored_results(atoms)
         if results:
-            work.calc = SinglePointCalculator(work, **{k: np.array(v) if isinstance(v, list) else v
-                                                       for k, v in results.items()})
+            work.calc = SinglePointCalculator(
+                work, **{k: np.array(v) if isinstance(v, list) else v for k, v in results.items()}
+            )
         work.info.pop(VIEW_KEY, None)
         if not (np.isfinite(work.positions).all() and np.isfinite(work.cell.array).all()):
-            raise WorkbenchError("bad_structure", "This specimen contains positions that are not valid numbers.",
-                                 "Check the file, or choose another one.")
+            raise WorkbenchError(
+                "bad_structure",
+                "This specimen contains positions that are not valid numbers.",
+                "Check the file, or choose another one.",
+            )
         if axes is not None:
             axes = recipes.validated_axes(axes)
         notes = []
         if len(work) and not work.pbc.any() and abs(np.linalg.det(work.cell.array)) < 1e-6:
             work = fit_tilt_safe_box(work)
-            notes.append(f"This finite specimen had no calculation box. A cube of {work.cell.lengths()[0]:.1f} Å was "
-                         "added, with 5 Å of vacuum on each side. It does not make the specimen repeat.")
+            notes.append(
+                f"This finite specimen had no calculation box. A cube of {work.cell.lengths()[0]:.1f} Å was "
+                "added, with 5 Å of vacuum on each side. It does not make the specimen repeat."
+            )
         elif len(work) and work.cell.rank < 3:
             missing = " and ".join(n for n, v in zip("abc", work.cell.array) if not v.any()) or "one direction"
-            notes.append(f"The cell has no size along {missing}. Use “Centre and vacuum” or “Cell and boundaries” "
-                         "before simulating.")
+            notes.append(
+                f"The cell has no size along {missing}. Use “Centre and vacuum” or “Cell and boundaries” "
+                "before simulating."
+            )
         self.canvas.cancel_gesture()
         self.source = str(source)
         if not same_document:
@@ -483,8 +573,11 @@ class SpecimenView(QWidget):
         path = os.fspath(path)
         name = os.path.basename(path)
         if os.path.splitext(name)[1].lower() in IMAGE_SUFFIXES:
-            raise WorkbenchError("is_image", f"“{name}” is an image, not an atomic structure.",
-                                 "Import it as an experimental image instead.")
+            raise WorkbenchError(
+                "is_image",
+                f"“{name}” is an image, not an atomic structure.",
+                "Import it as an experimental image instead.",
+            )
         advice = "Choose a structure file such as CIF, XYZ or POSCAR."
         if not os.path.isfile(path):
             raise WorkbenchError("not_found", f"“{name}” could not be found.", "Check that the file still exists.")
@@ -493,11 +586,15 @@ class SpecimenView(QWidget):
         except (UnknownFileTypeError, UnicodeDecodeError):
             raise WorkbenchError("unknown_format", f"The format of “{name}” was not recognised.", advice) from None
         except PermissionError:
-            raise WorkbenchError("no_permission", f"“{name}” cannot be read.",
-                                 "Check that you have permission to open it.") from None
+            raise WorkbenchError(
+                "no_permission", f"“{name}” cannot be read.", "Check that you have permission to open it."
+            ) from None
         except Exception as exc:
-            raise WorkbenchError("open_failed", f"“{name}” could not be read as an atomic structure.",
-                                 f"The file may be incomplete or damaged. {advice}") from exc
+            raise WorkbenchError(
+                "open_failed",
+                f"“{name}” could not be read as an atomic structure.",
+                f"The file may be incomplete or damaged. {advice}",
+            ) from exc
         frames = [f for f in (frames if isinstance(frames, list) else [frames]) if len(f)]
         if not frames:
             raise WorkbenchError("no_atoms", f"“{name}” contains no atoms.", advice)
@@ -517,8 +614,10 @@ class SpecimenView(QWidget):
                 axes = None
                 notes.append("The saved orientation in this file is damaged and was not used.")
         if atoms.has("type") and np.array_equal(atoms.arrays["type"], atoms.numbers):
-            notes.append("This format numbers its atom types and names no elements, so type 1 was read as hydrogen, "
-                         "type 2 as helium and so on. Set the real elements with “Edit atoms” before simulating.")
+            notes.append(
+                "This format numbers its atom types and names no elements, so type 1 was read as hydrogen, "
+                "type 2 as helium and so on. Set the real elements with “Edit atoms” before simulating."
+            )
         atoms, prepared = self._prepared(atoms)
         notes += prepared
         self.set_specimen(atoms, source, axes)
@@ -540,9 +639,11 @@ class SpecimenView(QWidget):
         particle = isolated_copy(atoms)
         if particle is not None:
             atoms = fit_tilt_safe_box(particle)
-            notes.append("This is a single particle in an empty box. The file format marks it as repeating, so that "
-                         "was switched off and it can be tilted to any angle. If it really repeats, change it in "
-                         "“Cell and boundaries”.")
+            notes.append(
+                "This is a single particle in an empty box. The file format marks it as repeating, so that "
+                "was switched off and it can be tilted to any angle. If it really repeats, change it in "
+                "“Cell and boundaries”."
+            )
         return atoms, notes
 
     # -- files with several structures --------------------------------------
@@ -581,8 +682,7 @@ class SpecimenView(QWidget):
             atoms, notes = self._prepared(atoms)
         view, orientation = self.model.view.axes, self.orientation_source
         selection = self.model.selection if len(atoms) == len(self.model) else set()
-        self._load(atoms, f"{self._frames_path} (frame {index + 1} of {len(self.frames)})", view,
-                   same_document=True)
+        self._load(atoms, f"{self._frames_path} (frame {index + 1} of {len(self.frames)})", view, same_document=True)
         self.orientation_source = orientation
         self.model.select(selection)
         self._frames_ready.add(index)
@@ -620,8 +720,7 @@ class SpecimenView(QWidget):
 
     @safe
     def save_as(self):
-        path, chosen = QFileDialog.getSaveFileName(self, "Save specimen as", "specimen.extxyz",
-                                                   ";;".join(SAVE_FILTERS))
+        path, chosen = QFileDialog.getSaveFileName(self, "Save specimen as", "specimen.extxyz", ";;".join(SAVE_FILTERS))
         if path:
             self.save_path(path, SAVE_FILTERS.get(chosen, ".extxyz"))
 
@@ -654,17 +753,28 @@ class SpecimenView(QWidget):
             if os.path.exists(temporary):
                 os.remove(temporary)
             if isinstance(exc, UnknownFileTypeError):
-                raise WorkbenchError("unknown_format", "This file type is not supported for saving.",
-                                     "Use a name ending in .extxyz, .cif, .xyz, .vasp or .pdb.") from exc
+                raise WorkbenchError(
+                    "unknown_format",
+                    "This file type is not supported for saving.",
+                    "Use a name ending in .extxyz, .cif, .xyz, .vasp or .pdb.",
+                ) from exc
             if isinstance(exc, OSError):
-                raise WorkbenchError("save_failed", f"“{name}” could not be saved there.",
-                                     "Choose another folder. Your specimen is still open.") from exc
-            raise WorkbenchError("save_failed", "This specimen could not be saved in that format.",
-                                 "Extended XYZ (.extxyz) works for every specimen.") from exc
+                raise WorkbenchError(
+                    "save_failed",
+                    f"“{name}” could not be saved there.",
+                    "Choose another folder. Your specimen is still open.",
+                ) from exc
+            raise WorkbenchError(
+                "save_failed",
+                "This specimen could not be saved in that format.",
+                "Extended XYZ (.extxyz) works for every specimen.",
+            ) from exc
         self.message.emit(f"Saved {name}.")
         if lost:
-            self.show_notice(f"“{name}” was saved, but this format cannot store {', '.join(lost)}. "
-                             "Extended XYZ (.extxyz) and projects (.emw) can.")
+            self.show_notice(
+                f"“{name}” was saved, but this format cannot store {', '.join(lost)}. "
+                "Extended XYZ (.extxyz) and projects (.emw) can."
+            )
 
     # -- editing -----------------------------------------------------------
     def commit(self, label, operation, selection=None, refit=False, message=""):
@@ -691,9 +801,13 @@ class SpecimenView(QWidget):
     def _open_dialog(self, kind, *args, needs=None):
         """Run an editing dialog, unless its action is unavailable."""
         if needs and not self.actions[needs].isEnabled():
-            raise WorkbenchError("unavailable", "This is not possible for the current specimen.",
-                                 "Finite particles have no repeating cell, and repeating specimens need to be cut first."
-                                 if len(self.model) else "Open or build a specimen first.")
+            raise WorkbenchError(
+                "unavailable",
+                "This is not possible for the current specimen.",
+                "Finite particles have no repeating cell, and repeating specimens need to be cut first."
+                if len(self.model)
+                else "Open or build a specimen first.",
+            )
         self.canvas.cancel_gesture()
         self._run(kind(self, *args))
 
@@ -730,6 +844,7 @@ class SpecimenView(QWidget):
 
             def remove(atoms):
                 del atoms[indices]
+
             self.commit("Delete atoms", remove, selection=(), message=f"Deleted {plural(count)}.")
 
     @safe
@@ -755,6 +870,7 @@ class SpecimenView(QWidget):
             atoms.wrap()
             if np.allclose(atoms.positions, before, atol=1e-9, rtol=0):
                 atoms.positions[:] = before  # only rounding noise: not an edit
+
         if self.actions["wrap"].isEnabled():
             self.commit("Wrap", operation, message="Atoms wrapped into the cell.")
 
@@ -824,19 +940,26 @@ class SpecimenView(QWidget):
         """Point a zone axis, or a plane normal, along the beam."""
         lattice = self.model.crystal_cell()
         if lattice is None:
-            raise WorkbenchError("no_lattice", "Zone axes and planes need a repeating crystal.",
-                                 "This specimen can still be tilted freely.")
+            raise WorkbenchError(
+                "no_lattice",
+                "Zone axes and planes need a repeating crystal.",
+                "This specimen can still be tilted freely.",
+            )
         indices = [int(i) for i in indices]
         if not any(indices):
             raise WorkbenchError("bad_direction", "At least one index must be different from zero.")
         if plane:
-            self.set_orientation(recipes.plane_normal_view(indices, lattice),
-                                 {"orientation_source": "plane_normal", "plane_hkl": indices},
-                                 f"View along the normal of {miller(indices, '()')}.")
+            self.set_orientation(
+                recipes.plane_normal_view(indices, lattice),
+                {"orientation_source": "plane_normal", "plane_hkl": indices},
+                f"View along the normal of {miller(indices, '()')}.",
+            )
         else:
-            self.set_orientation(recipes.zone_axis_view(indices, lattice),
-                                 {"orientation_source": "zone_axis", "zone_axis_uvw": indices},
-                                 f"View along {miller(indices)}.")
+            self.set_orientation(
+                recipes.zone_axis_view(indices, lattice),
+                {"orientation_source": "zone_axis", "zone_axis_uvw": indices},
+                f"View along {miller(indices)}.",
+            )
 
     @safe
     def tilt(self, direction, merge=False):
@@ -899,8 +1022,9 @@ class SpecimenView(QWidget):
         return super().eventFilter(watched, event)
 
     def _key_pressed(self, event):
-        blocked = (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
-                   | Qt.KeyboardModifier.MetaModifier)
+        blocked = (
+            Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier
+        )
         if event.modifiers() & blocked:
             return False
         key = event.key()

@@ -4,6 +4,7 @@ Starts the Qt workbench in this process. Simulations run in a spawned worker,
 and the legacy ASE/Tk plugin, when asked for, runs in its own process so that
 the Qt and Tk event loops never meet. Nothing here calculates anything.
 """
+
 import argparse
 import json
 import logging
@@ -27,6 +28,7 @@ class MissingDesktopPackages(RuntimeError):
 
 def version():
     from abtem_ase_workbench import __version__
+
     return __version__
 
 
@@ -43,6 +45,7 @@ def ase_workbench(files, smoke=False):
     from ase.gui.gui import GUI
     from ase.io import read
     from abtem_ase_workbench.launcher import register_tool
+
     register_tool()
     atoms = [read(filename) for filename in files] if files else [Atoms()]
     gui = GUI(images=atoms)
@@ -52,6 +55,7 @@ def ase_workbench(files, smoke=False):
     axes = atoms[0].info.get("specimen_view_axes")
     if axes is not None:
         import numpy as np
+
         gui.axes = np.asarray(axes, float)
         gui.set_frame()
     if smoke:
@@ -66,8 +70,11 @@ def ase_workbench(files, smoke=False):
             logging.error("Workbench callback failed", exc_info=(kind, value, tb))
             from tkinter import messagebox
             from .runtime import user_paths
-            messagebox.showerror(APP_NAME, "This operation could not be completed. "
-                                 f"Details are in {user_paths()['logs']}")
+
+            messagebox.showerror(
+                APP_NAME, f"This operation could not be completed. Details are in {user_paths()['logs']}"
+            )
+
         gui.window.win.report_callback_exception = callback_error
         tool.win.win.report_callback_exception = callback_error
         gui.run()
@@ -76,10 +83,12 @@ def ase_workbench(files, smoke=False):
 def script_mode(script, files, folder, log_file):
     """Run a user's script and print where its results went. Its own errors are shown to its author in full."""
     import traceback
+
     if log_file:  # a windowed Windows build has no console, so output goes to a file
         sys.stdout = sys.stderr = open(log_file, "w", encoding="utf-8", buffering=1)
     from abtem_ase_workbench.core.errors import WorkbenchError
     from abtem_ase_workbench.scripting import main as run
+
     folder = folder or Path.cwd() / f"{Path(script).stem}-results"
     if folder.exists() and any(folder.iterdir()):
         print(f"The folder {folder} already contains files. Choose another one with --output.", file=sys.stderr)
@@ -104,6 +113,7 @@ def create_application():
     except ImportError as exc:
         raise MissingDesktopPackages(str(exc)) from exc
     import abtem_ase_workbench
+
     app = QApplication.instance() or QApplication([sys.argv[0]])
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_ID)
@@ -121,6 +131,7 @@ def create_window(paths, settings=None):
     except ImportError as exc:
         raise MissingDesktopPackages(str(exc)) from exc
     from abtem_ase_workbench.gui_qt.main_window import MainWindow
+
     return MainWindow(settings=settings, log_folder=paths["logs"])
 
 
@@ -136,14 +147,15 @@ def install_error_dialog(window, logs):
         if showing or threading.current_thread() is not threading.main_thread():
             return  # one dialog at a time; the log has every error
         from PySide6.QtWidgets import QMessageBox
+
         # Expected errors carry their own explanation (core.errors.WorkbenchError).
         text = getattr(value, "summary", None) or "That action could not be completed."
         advice = getattr(value, "action", None) or (
-            "Your specimen and settings are still open. Save your project, then try again.")
+            "Your specimen and settings are still open. Save your project, then try again."
+        )
         showing.append(True)
         try:
-            box = QMessageBox(QMessageBox.Icon.Warning, APP_NAME, text,
-                              QMessageBox.StandardButton.Ok, window)
+            box = QMessageBox(QMessageBox.Icon.Warning, APP_NAME, text, QMessageBox.StandardButton.Ok, window)
             box.setInformativeText(f"{advice}\n\nTechnical details are in {logs}")
             box.exec()
         finally:
@@ -161,6 +173,7 @@ def run_desktop(files, paths):
     window.show()
     if files:
         from PySide6.QtCore import QTimer
+
         if len(files) > 1:
             logging.warning("Only the first of %d files is opened", len(files))
         # After the event loop starts, so that a file problem is shown over the window.
@@ -177,6 +190,7 @@ def _smoke_specimen():
     from ase import Atoms
     from ase.utils import rotate
     from abtem_ase_workbench.core.specimen_tools import fit_tilt_safe_box
+
     atoms = Atoms("AuCuSiC", positions=[[0, 0, 0], [2.7, 0.6, 1.1], [-1.4, 2.9, 0.4], [0.7, -2.1, 2.6]])
     return fit_tilt_safe_box(atoms, 4.0), rotate("31x,-17y,63z")
 
@@ -215,8 +229,12 @@ def _run_smoke(paths, report):
                 raise RuntimeError("the window could not open a structure file")
             QApplication.processEvents()
 
-            tem = SimulationRequest(SpecimenSnapshot.from_atoms(atoms, source=specimen.name), axes,
-                                    microscope=preset_settings("lv80"), numerics=NumericalSettings(64))
+            tem = SimulationRequest(
+                SpecimenSnapshot.from_atoms(atoms, source=specimen.name),
+                axes,
+                microscope=preset_settings("lv80"),
+                numerics=NumericalSettings(64),
+            )
             results = {}
             for request in (tem, tem.with_changes(mode="diffraction")):
                 events = service.wait(service.submit(request), timeout=SMOKE_TIMEOUT_SECONDS)
@@ -234,9 +252,18 @@ def _run_smoke(paths, report):
             script = folder / "script.py"
             script.write_text(SMOKE_SCRIPT, encoding="utf-8")
             save_request(probe, folder / "input.emwrun")
-            finished = subprocess.run(child_command(
-                "--script", str(script), "--output", str(folder / "script"), "--script-log", str(folder / "log.txt"),
-                str(folder / "input.emwrun")), timeout=SMOKE_TIMEOUT_SECONDS)
+            finished = subprocess.run(
+                child_command(
+                    "--script",
+                    str(script),
+                    "--output",
+                    str(folder / "script"),
+                    "--script-log",
+                    str(folder / "log.txt"),
+                    str(folder / "input.emwrun"),
+                ),
+                timeout=SMOKE_TIMEOUT_SECONDS,
+            )
             if finished.returncode:
                 raise RuntimeError("script run failed: " + (folder / "log.txt").read_text(encoding="utf-8")[-200:])
             patterns = load_project(folder / "script" / "result-0001.emw").results
@@ -245,14 +272,18 @@ def _run_smoke(paths, report):
             report["script"] = [result.request.mode for result in patterns]
             report["image_shape"] = list(results["tem"].image.shape)
             report["diffraction_shape"] = list(results["diffraction"].image.shape)
-            report["engines"] = {"ase": results["tem"].metadata.get("ase_version"),
-                                 "abtem": results["tem"].metadata.get("abtem_version")}
+            report["engines"] = {
+                "ase": results["tem"].metadata.get("ase_version"),
+                "abtem": results["tem"].metadata.get("abtem_version"),
+            }
 
             project = save_project(ProjectState(tem, list(results.values())), folder / "smoke.emw")
             loaded = load_project(project)
-            if not (np.array_equal(loaded.setup.view_axes, axes)
-                    and loaded.setup.specimen.checksum == tem.specimen.checksum
-                    and np.array_equal(loaded.results[0].image, results["tem"].image)):
+            if not (
+                np.array_equal(loaded.setup.view_axes, axes)
+                and loaded.setup.specimen.checksum == tem.specimen.checksum
+                and np.array_equal(loaded.results[0].image, results["tem"].image)
+            ):
                 raise RuntimeError("the project file did not round-trip exactly")
             if window.open_document(project) is False:
                 raise RuntimeError("the window could not open a project file")
@@ -269,10 +300,18 @@ def smoke_test(destination, paths):
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    report = {"status": "failed", "reason": "the check did not finish", "version": version(),
-              "frozen": bool(getattr(sys, "frozen", False)), "qt_platform": None, "engines": {},
-              "image_shape": None, "diffraction_shape": None, "python": sys.version.split()[0],
-              "paths": {key: str(path) for key, path in paths.items()}}
+    report = {
+        "status": "failed",
+        "reason": "the check did not finish",
+        "version": version(),
+        "frozen": bool(getattr(sys, "frozen", False)),
+        "qt_platform": None,
+        "engines": {},
+        "image_shape": None,
+        "diffraction_shape": None,
+        "python": sys.version.split()[0],
+        "paths": {key: str(path) for key, path in paths.items()},
+    }
     if not report["frozen"]:  # a frozen application always uses Numba's own per-user folder
         report["numba_cache"] = os.environ.get("NUMBA_CACHE_DIR")
 
@@ -305,6 +344,7 @@ def report_startup_failure(message):
     """Last resort: must work when Qt could not be imported or started."""
     if sys.platform == "win32" and getattr(sys, "frozen", False):
         import ctypes
+
         ctypes.windll.user32.MessageBoxW(None, message, APP_NAME, 0x10)
     else:
         print(message, file=sys.stderr)
@@ -313,16 +353,21 @@ def report_startup_failure(message):
 def main(argv=None):
     multiprocessing.freeze_support()  # first: a frozen worker never gets past this line
     parser = argparse.ArgumentParser(prog="emw", description=f"{APP_NAME}: simulate TEM images and diffraction.")
-    parser.add_argument("files", nargs="*", metavar="FILE",
-                        help="structure file or .emw project to open")
+    parser.add_argument("files", nargs="*", metavar="FILE", help="structure file or .emw project to open")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {version()}")
-    parser.add_argument("--smoke-test", type=Path, metavar="REPORT",
-                        help="check this installation, write a JSON report and exit")
-    parser.add_argument("--software-opengl", action="store_true",
-                        help="draw the 3D view without the graphics driver, if it stays blank")
+    parser.add_argument(
+        "--smoke-test", type=Path, metavar="REPORT", help="check this installation, write a JSON report and exit"
+    )
+    parser.add_argument(
+        "--software-opengl", action="store_true", help="draw the 3D view without the graphics driver, if it stays blank"
+    )
     parser.add_argument("--ase-workbench", action="store_true", help="open the legacy ASE GUI plugin instead")
-    parser.add_argument("--script", type=Path, metavar="SCRIPT.py",
-                        help="run your own Python script with ASE, abTEM and FILE as the specimen, without a window")
+    parser.add_argument(
+        "--script",
+        type=Path,
+        metavar="SCRIPT.py",
+        help="run your own Python script with ASE, abTEM and FILE as the specimen, without a window",
+    )
     parser.add_argument("--output", type=Path, metavar="FOLDER", help="new folder for the results of --script")
     parser.add_argument("--script-log", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--ase-smoke", action="store_true", help=argparse.SUPPRESS)
@@ -344,8 +389,10 @@ def main(argv=None):
         return run_desktop(args.files, paths)
     except MissingDesktopPackages as exc:
         logging.error("Desktop packages missing: %s", exc)
-        report_startup_failure("The desktop window needs PySide6 and VisPy. From a copy of the source "
-                               f"code, install them with: pip install \".[qt]\"  ({exc})")
+        report_startup_failure(
+            "The desktop window needs PySide6 and VisPy. From a copy of the source "
+            f'code, install them with: pip install ".[qt]"  ({exc})'
+        )
         return 1
     except Exception:
         logging.exception("Application failed")

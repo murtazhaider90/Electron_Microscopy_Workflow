@@ -3,6 +3,7 @@
 EMT is a quick, approximate model for Al, Cu, Ag, Au, Ni, Pd and Pt that comes with ASE. For
 publishable structures use a calculator that suits your material; each one is installed separately.
 """
+
 from ase.calculators.emt import EMT
 from ase.cluster import Octahedron
 from ase.optimize import BFGS

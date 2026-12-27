@@ -3,6 +3,7 @@
 The experiment is resampled on a copy; neither original changes. The program
 offers no score or automatic fit, because the simulated values are normalised.
 """
+
 from dataclasses import replace
 import math
 from pathlib import Path
@@ -10,13 +11,38 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout,
-                               QHBoxLayout, QScrollArea, QSlider, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
+    QCheckBox,
+    QDialog,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QScrollArea,
+    QSlider,
+    QVBoxLayout,
+    QWidget,
+)
 
-from ..application.experiment import (Alignment, DiffractionCalibration, apply_limits, blend, comparison_record,
-                                      experiment_frame, fit_pixel, free_stem, image_centre, line_profile,
-                                      load_experiment, nice_length, pixel_in_simulation_units, resample_to_frame,
-                                      save_comparison_record)
+from ..application.experiment import (
+    Alignment,
+    DiffractionCalibration,
+    apply_limits,
+    blend,
+    comparison_record,
+    experiment_frame,
+    fit_pixel,
+    free_stem,
+    image_centre,
+    line_profile,
+    load_experiment,
+    nice_length,
+    pixel_in_simulation_units,
+    resample_to_frame,
+    save_comparison_record,
+)
 from .image_canvas import BrightnessControls, ContrastControls, FlowLayout, ImageCanvas, button, guarded
 from .theme import COLORS
 from .widgets import HelpButton, NumberField, labelled_row, role_label, section_title
@@ -41,7 +67,10 @@ class ProfilePlot(QWidget):
         self.distance, self.curves, self.unit = np.asarray(distance), list(curves), unit
         names = " and ".join(name for name, _ in self.curves)
         self.setAccessibleDescription(
-            f"Normalised display intensity of {names} along {self.distance[-1]:.4g} {unit}." if len(self.distance) else "")
+            f"Normalised display intensity of {names} along {self.distance[-1]:.4g} {unit}."
+            if len(self.distance)
+            else ""
+        )
         self.update()
 
     def paintEvent(self, event):
@@ -58,8 +87,11 @@ class ProfilePlot(QWidget):
         plot = area.adjusted(line * 2.4, line * 1.6, -line * 0.8, -line * 2.5)
         painter.setPen(QColor(colors["muted"]))
         if not len(self.distance) or self.distance[-1] <= 0:
-            painter.drawText(area, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
-                             "Draw a line on an image to see its profile.")
+            painter.drawText(
+                area,
+                Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                "Draw a line on an image to see its profile.",
+            )
             return
         total = float(self.distance[-1])
         for value in (0.0, 0.5, 1.0):
@@ -67,27 +99,42 @@ class ProfilePlot(QWidget):
             painter.setPen(QPen(QColor(colors["border"]), 1))
             painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             painter.setPen(QColor(colors["muted"]))
-            painter.drawText(QRectF(area.left(), y - line / 2, plot.left() - area.left() - 5, line),
-                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f"{value:g}")
+            painter.drawText(
+                QRectF(area.left(), y - line / 2, plot.left() - area.left() - 5, line),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                f"{value:g}",
+            )
         step = nice_length(total / 3)
         for number in range(int(total / step + 1e-9) + 1):
             x = plot.left() + number * step / total * plot.width()
-            painter.drawText(QRectF(x - 40, plot.bottom() + 2, 80, line), Qt.AlignmentFlag.AlignCenter,
-                             f"{number * step:.4g}")
-        painter.drawText(QRectF(plot.left(), plot.bottom() + line + 3, plot.width(), line),
-                         Qt.AlignmentFlag.AlignCenter, f"Distance along line ({self.unit})")
-        painter.drawText(QRectF(area.left() + 6, area.top() + 2, area.width(), line),
-                         Qt.AlignmentFlag.AlignLeft, "Normalised display intensity")
+            painter.drawText(
+                QRectF(x - 40, plot.bottom() + 2, 80, line), Qt.AlignmentFlag.AlignCenter, f"{number * step:.4g}"
+            )
+        painter.drawText(
+            QRectF(plot.left(), plot.bottom() + line + 3, plot.width(), line),
+            Qt.AlignmentFlag.AlignCenter,
+            f"Distance along line ({self.unit})",
+        )
+        painter.drawText(
+            QRectF(area.left() + 6, area.top() + 2, area.width(), line),
+            Qt.AlignmentFlag.AlignLeft,
+            "Normalised display intensity",
+        )
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         left = area.right() - 8
         for index, (name, values) in reversed(list(enumerate(self.curves))):
-            pen = QPen(QColor(colors["accent" if index == 0 else "text"]), 2,
-                       Qt.PenStyle.SolidLine if index == 0 else Qt.PenStyle.DashLine)
+            pen = QPen(
+                QColor(colors["accent" if index == 0 else "text"]),
+                2,
+                Qt.PenStyle.SolidLine if index == 0 else Qt.PenStyle.DashLine,
+            )
             left -= metrics.horizontalAdvance(name)
             painter.setPen(QColor(colors["text"]))
             painter.drawText(QPointF(left, area.top() + 2 + metrics.ascent()), name)
             painter.setPen(pen)
-            painter.drawLine(QPointF(left - 30, area.top() + 2 + line / 2), QPointF(left - 6, area.top() + 2 + line / 2))
+            painter.drawLine(
+                QPointF(left - 30, area.top() + 2 + line / 2), QPointF(left - 6, area.top() + 2 + line / 2)
+            )
             left -= 44
             run = QPolygonF()
             for d, value in zip(self.distance, values):
@@ -121,6 +168,7 @@ class _Pane(QWidget):
 
 class CompareView(QDialog):
     """Open an image, set its pixel size, align it by hand, look, and save what was done."""
+
     last_folder = ""
 
     def __init__(self, result, parent=None, *, brightness=(True, 4.0)):
@@ -177,17 +225,27 @@ class CompareView(QDialog):
         self.view_buttons["side"].blockSignals(True)
         self.view_buttons["side"].setChecked(True)
         self.view_buttons["side"].blockSignals(False)
-        self.switch_button = button("Switch image", self._switch, "Swap between experiment and simulation. Nothing "
-                                    "flashes by itself.")
+        self.switch_button = button(
+            "Switch image", self._switch, "Swap between experiment and simulation. Nothing flashes by itself."
+        )
         self.link_box = QCheckBox("Link zoom and pan")
         self.link_box.toggled.connect(self._link_toggled)
-        self.profile_button = button("Line profile", self._profile_toggled,
-                                     "Drag a line on an image to plot brightness along it.", True)
-        self.save_button = button("Save comparison…", self._choose_save, "Saves a figure and a record of every setting.")
-        for widget in (self.switch_button, button("Fit", self._fit, "Show the whole image."),
-                       button("1:1", self._actual_size, "One image pixel per screen pixel.", name="Actual size"),
-                       self.link_box, self.profile_button, HelpButton("profile"), self.save_button,
-                       HelpButton("compare")):
+        self.profile_button = button(
+            "Line profile", self._profile_toggled, "Drag a line on an image to plot brightness along it.", True
+        )
+        self.save_button = button(
+            "Save comparison…", self._choose_save, "Saves a figure and a record of every setting."
+        )
+        for widget in (
+            self.switch_button,
+            button("Fit", self._fit, "Show the whole image."),
+            button("1:1", self._actual_size, "One image pixel per screen pixel.", name="Actual size"),
+            self.link_box,
+            self.profile_button,
+            HelpButton("profile"),
+            self.save_button,
+            HelpButton("compare"),
+        ):
             row.addWidget(widget)
         return top
 
@@ -285,8 +343,10 @@ class CompareView(QDialog):
         self.simulation_brightness = BrightnessControls("simulation", brightness[0])
         self.simulation_brightness.set_state(*brightness)
         self.experiment_brightness = BrightnessControls("experiment", False)
-        for title, controls, compress in (("Simulation contrast", self.simulation_contrast, self.simulation_brightness),
-                                          ("Experiment contrast", self.experiment_contrast, self.experiment_brightness)):
+        for title, controls, compress in (
+            ("Simulation contrast", self.simulation_contrast, self.simulation_brightness),
+            ("Experiment contrast", self.experiment_contrast, self.experiment_brightness),
+        ):
             box = panel()
             box.addWidget(section_title(title))
             box.addWidget(compress)
@@ -301,8 +361,12 @@ class CompareView(QDialog):
         return scroll
 
     def _connect_canvases(self):
-        self.experiment_canvas.view_changed.connect(lambda: self._follow(self.experiment_canvas, self.simulation_canvas))
-        self.simulation_canvas.view_changed.connect(lambda: self._follow(self.simulation_canvas, self.experiment_canvas))
+        self.experiment_canvas.view_changed.connect(
+            lambda: self._follow(self.experiment_canvas, self.simulation_canvas)
+        )
+        self.simulation_canvas.view_changed.connect(
+            lambda: self._follow(self.simulation_canvas, self.experiment_canvas)
+        )
         self.experiment_canvas.line_changed.connect(lambda: self._line_drawn(self.experiment_canvas))
         self.simulation_canvas.line_changed.connect(lambda: self._line_drawn(self.simulation_canvas))
         self.experiment_canvas.cursor_changed.connect(self._update_readouts)
@@ -335,8 +399,12 @@ class CompareView(QDialog):
     # -- opening -----------------------------------------------------------
     @guarded
     def _choose_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open experimental image", CompareView.last_folder,
-                                              "Images (*.tif *.tiff *.png *.jpg *.jpeg);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Open experimental image",
+            CompareView.last_folder,
+            "Images (*.tif *.tiff *.png *.jpg *.jpeg);;All files (*)",
+        )
         if path:
             self.open_experiment(path)
 
@@ -389,11 +457,17 @@ class CompareView(QDialog):
     def _alignment_edited(self):
         if self._updating:
             return
-        centre = (tuple(field.value() for field in self.centre_fields) if self.centre_fields
-                  else self.alignment.centre)
-        self.set_alignment(replace(self.alignment, shift_right=self.shift_right.value() / self._shift_factor,
-                                   shift_up=self.shift_up.value() / self._shift_factor,
-                                   rotation_deg=self.rotation.value(), mirror=self.mirror.isChecked(), centre=centre))
+        centre = tuple(field.value() for field in self.centre_fields) if self.centre_fields else self.alignment.centre
+        self.set_alignment(
+            replace(
+                self.alignment,
+                shift_right=self.shift_right.value() / self._shift_factor,
+                shift_up=self.shift_up.value() / self._shift_factor,
+                rotation_deg=self.rotation.value(),
+                mirror=self.mirror.isChecked(),
+                centre=centre,
+            )
+        )
 
     @guarded
     def _undo(self):
@@ -455,7 +529,8 @@ class CompareView(QDialog):
         if self.experiment is not None:
             values, pixel = self._experiment_values(), self._experiment_pixel()
             self._aligned, self._transform = resample_to_frame(
-                values, self.alignment, self.result_data.image.shape, self._pixel, pixel, self._anchor)
+                values, self.alignment, self.result_data.image.shape, self._pixel, pixel, self._anchor
+            )
             shape, size, anchor = experiment_frame(values.shape, self.alignment, pixel)
             plain = self.alignment.rotation_deg == 0 and not self.alignment.mirror and shape == values.shape
             whole = values if plain else resample_to_frame(values, self.alignment, shape, size, pixel, anchor)[0]
@@ -463,14 +538,21 @@ class CompareView(QDialog):
             old = None if fit or not canvas.has_image or canvas.fitted else canvas.view()
             self._updating = True
             try:
-                canvas.set_image(whole, size, self.result_data.unit, calibrated=self.calibrated, origin=anchor,
-                                 peaks=self.diffraction)
+                canvas.set_image(
+                    whole,
+                    size,
+                    self.result_data.unit,
+                    calibrated=self.calibrated,
+                    origin=anchor,
+                    peaks=self.diffraction,
+                )
                 canvas.set_limits(*self.experiment_contrast.limits)
                 if old is not None:
                     canvas.set_view(*old)
                 if self._calibration is not None and self.calibrated:
                     canvas.calibration = DiffractionCalibration(
-                        anchor, size, self._calibration.mrad_per_inverse_angstrom)
+                        anchor, size, self._calibration.mrad_per_inverse_angstrom
+                    )
             finally:
                 self._updating = False
         self._draw_simulation(fit)
@@ -491,16 +573,26 @@ class CompareView(QDialog):
             experiment = apply_limits(self._aligned, *self.experiment_contrast.limits)
             if self._view == "overlay":
                 shown = values = blend(simulation, experiment, self.opacity.value() / 100)
-                caption = f"Overlay: {self.opacity.value():.0f} % experiment, {100 - self.opacity.value():.0f} % simulation"
+                caption = (
+                    f"Overlay: {self.opacity.value():.0f} % experiment, {100 - self.opacity.value():.0f} % simulation"
+                )
             elif self._showing_experiment:
                 shown, values, caption = experiment, self._aligned, "Experiment, aligned to the simulation"
         scale_known = self.result_data.pixel_size is not None
         if self._view != "side" and self.experiment is not None and not self.calibrated:
             caption += " (uncalibrated)"
             scale_known = scale_known and self._view == "blink" and not self._showing_experiment
-        self.simulation_canvas.set_image(values, self._pixel, self.result_data.unit, display=shown,
-                                         calibration=self._calibration if scale_known else None, calibrated=scale_known,
-                                         origin=self._anchor, peaks=self.diffraction, keep_view=True)
+        self.simulation_canvas.set_image(
+            values,
+            self._pixel,
+            self.result_data.unit,
+            display=shown,
+            calibration=self._calibration if scale_known else None,
+            calibrated=scale_known,
+            origin=self._anchor,
+            peaks=self.diffraction,
+            keep_view=True,
+        )
         if fit:
             self.simulation_canvas.fit()
         self.simulation_pane.caption.setText(caption)
@@ -513,31 +605,54 @@ class CompareView(QDialog):
         for key in ("overlay", "blink"):
             self.view_buttons[key].setEnabled(has)
             self.view_buttons[key].setToolTip("" if has else "Open an experimental image first.")
-        for widget in (self.pixel_field, *self.centre_fields, self.shift_right, self.shift_up, self.rotation,
-                       self.mirror, self.reset_button, self.save_button, self.experiment_contrast,
-                       self.experiment_brightness):
+        for widget in (
+            self.pixel_field,
+            *self.centre_fields,
+            self.shift_right,
+            self.shift_up,
+            self.rotation,
+            self.mirror,
+            self.reset_button,
+            self.save_button,
+            self.experiment_contrast,
+            self.experiment_brightness,
+        ):
             widget.setEnabled(has)
         self.undo_button.setEnabled(bool(self._history))
         self.mirror_note.setVisible(self.alignment.mirror)
         self.link_box.setVisible(self._view == "side")
         self.link_box.setEnabled(calibrated)
-        self.link_box.setToolTip("Move both images together." if calibrated
-                                 else "Enter the pixel size of your image to link the two views.")
+        self.link_box.setToolTip(
+            "Move both images together." if calibrated else "Enter the pixel size of your image to link the two views."
+        )
         if not calibrated and self.link_box.isChecked():
             self.link_box.setChecked(False)
         self.calibration_label.setVisible(has and not calibrated)
         self.calibration_label.setText(
-            "Uncalibrated: the simulation has no pixel size." if has and self.result_data.pixel_size is None else
-            "Uncalibrated. Your image is scaled to fit the simulation, so sizes cannot be compared.")
+            "Uncalibrated: the simulation has no pixel size."
+            if has and self.result_data.pixel_size is None
+            else "Uncalibrated. Your image is scaled to fit the simulation, so sizes cannot be compared."
+        )
         if has:
             image = self.experiment
             rows, columns = image.array.shape
             unit = "nm⁻¹" if self.diffraction else "nm"
-            source = {"entered": "entered by you, not verified", "from file": "from file, not verified",
-                      "unknown": "unknown"}[image.calibration_source]
+            source = {
+                "entered": "entered by you, not verified",
+                "from file": "from file, not verified",
+                "unknown": "unknown",
+            }[image.calibration_source]
             size = f"{image.pixel_nm:.4g} {unit}, {source}" if image.pixel_nm else "unknown"
-            self.file_label.setText("\n".join([Path(image.path).name or "Image", f"{columns} × {rows} pixels",
-                                               f"Pixel size: {size}", *image.notes]))
+            self.file_label.setText(
+                "\n".join(
+                    [
+                        Path(image.path).name or "Image",
+                        f"{columns} × {rows} pixels",
+                        f"Pixel size: {size}",
+                        *image.notes,
+                    ]
+                )
+            )
             label = "" if calibrated else " (uncalibrated)"
             self.experiment_pane.caption.setText(f"Experiment: {Path(image.path).name}{label}")
 
@@ -594,8 +709,9 @@ class CompareView(QDialog):
             return
         previous, self._updating = self._updating, True
         try:
-            target.set_line(None if source.line is None else
-                            [target.from_physical(source.physical(point)) for point in source.line])
+            target.set_line(
+                None if source.line is None else [target.from_physical(source.physical(point)) for point in source.line]
+            )
         finally:
             self._updating = previous
 
@@ -627,21 +743,34 @@ class CompareView(QDialog):
         distance, unit, curves = self.profiles() if self.profile_button.isChecked() else (np.zeros(0), "", [])
         profile = None
         if curves:
-            profile = {"ends_column_row_in_frame": [list(point) for point in self.simulation_canvas.line],
-                       "distance_unit": unit, "distance": [float(v) for v in distance],
-                       "quantity": "normalised display intensity", "interpolation": "bilinear",
-                       **{name.lower(): [float(v) if math.isfinite(v) else None for v in values]
-                          for name, values in curves}}
+            profile = {
+                "ends_column_row_in_frame": [list(point) for point in self.simulation_canvas.line],
+                "distance_unit": unit,
+                "distance": [float(v) for v in distance],
+                "quantity": "normalised display intensity",
+                "interpolation": "bilinear",
+                **{name.lower(): [float(v) if math.isfinite(v) else None for v in values] for name, values in curves},
+            }
 
         def contrast(controls, brightness):
             on, decades = brightness.state
-            return {"limits": list(controls.limits),
-                    "compressed_brightness_decades": decades if self.diffraction and on else None}
+            return {
+                "limits": list(controls.limits),
+                "compressed_brightness_decades": decades if self.diffraction and on else None,
+            }
+
         return comparison_record(
-            self.result_data, self.experiment, self._transform, calibrated=self.calibrated,
-            contrast={"simulation": contrast(self.simulation_contrast, self.simulation_brightness),
-                      "experiment": contrast(self.experiment_contrast, self.experiment_brightness)},
-            view={"mode": self._view, "experiment_opacity": self.opacity.value() / 100}, profile=profile)
+            self.result_data,
+            self.experiment,
+            self._transform,
+            calibrated=self.calibrated,
+            contrast={
+                "simulation": contrast(self.simulation_contrast, self.simulation_brightness),
+                "experiment": contrast(self.experiment_contrast, self.experiment_brightness),
+            },
+            view={"mode": self._view, "experiment_opacity": self.opacity.value() / 100},
+            profile=profile,
+        )
 
     def render_figure(self, side=900):
         """Figure in the simulation's field of view: one overlay, or both images beside each other."""
@@ -674,8 +803,11 @@ class CompareView(QDialog):
             x = margin
             for title, image in panels:
                 painter.setPen(QColor(colors["text"]))
-                painter.drawText(QRect(x, 0, image.width(), text), Qt.AlignmentFlag.AlignVCenter,
-                                 metrics.elidedText(title, Qt.TextElideMode.ElideMiddle, image.width()))
+                painter.drawText(
+                    QRect(x, 0, image.width(), text),
+                    Qt.AlignmentFlag.AlignVCenter,
+                    metrics.elidedText(title, Qt.TextElideMode.ElideMiddle, image.width()),
+                )
                 painter.drawImage(x, text, image)
                 x += image.width() + margin
             y = text + tallest
@@ -691,8 +823,11 @@ class CompareView(QDialog):
             painter.setFont(font)
             note = "" if self.calibrated else "Uncalibrated: sizes are not comparable. "
             note += "Mirrored experiment. " if self.alignment.mirror else ""
-            painter.drawText(QRect(margin, y, width - 2 * margin, text + margin), Qt.AlignmentFlag.AlignVCenter
-                             | Qt.TextFlag.TextWordWrap, f"{note}Separate contrast. Visual comparison, not a fit.")
+            painter.drawText(
+                QRect(margin, y, width - 2 * margin, text + margin),
+                Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap,
+                f"{note}Separate contrast. Visual comparison, not a fit.",
+            )
         finally:
             painter.end()
         return out
@@ -700,8 +835,9 @@ class CompareView(QDialog):
     @guarded
     def _choose_save(self):
         start = str(Path(CompareView.last_folder or Path.home()) / "comparison.png")
-        path, _ = QFileDialog.getSaveFileName(self, "Save comparison", start, "Figure and record (*.png)",
-                                              options=QFileDialog.Option.DontConfirmOverwrite)
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save comparison", start, "Figure and record (*.png)", options=QFileDialog.Option.DontConfirmOverwrite
+        )
         if path:
             self.save_comparison(path)
 

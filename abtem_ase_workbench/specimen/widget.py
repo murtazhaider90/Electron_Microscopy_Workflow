@@ -1,4 +1,5 @@
 """Optional PySide6/VisPy editor; no imports from the legacy Tk GUI."""
+
 import logging
 import sys
 import numpy as np
@@ -9,14 +10,14 @@ from ase.data.colors import jmol_colors
 from ..core.specimen_tools import fixed_mask, occupancy_problem
 from .model import Specimen, build_specimen, change_elements, display_radii, element_number
 
-app.use_app('pyside6')
+app.use_app("pyside6")
 log = logging.getLogger(__name__)
 
-MODES = ('combined', 'orient', 'select', 'pan')
-MAX_BOND_ATOMS = 20_000    # bonds are skipped above this
-MAX_POINT_PIXELS = 240     # OpenGL only guarantees point sprites up to about 255 px
-DRAG_THRESHOLD = 4         # logical pixels before a click becomes a drag
-AXIS_COLORS = ('#ff8a80', '#7ee2a0', '#8ab8ff')
+MODES = ("combined", "orient", "select", "pan")
+MAX_BOND_ATOMS = 20_000  # bonds are skipped above this
+MAX_POINT_PIXELS = 240  # OpenGL only guarantees point sprites up to about 255 px
+DRAG_THRESHOLD = 4  # logical pixels before a click becomes a drag
+AXIS_COLORS = ("#ff8a80", "#7ee2a0", "#8ab8ff")
 
 
 def nice_length(target):
@@ -26,7 +27,7 @@ def nice_length(target):
 
 
 def length_text(angstrom):
-    return f'{angstrom / 10:g} nm' if angstrom >= 10 else f'{angstrom:g} Å'
+    return f"{angstrom / 10:g} nm" if angstrom >= 10 else f"{angstrom:g} Å"
 
 
 class CanvasOverlay(Qt.QWidget):
@@ -38,15 +39,15 @@ class CanvasOverlay(Qt.QWidget):
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_NoSystemBackground)
         # Application style sheets may give every QWidget a background.
-        self.setStyleSheet('background: transparent;')
+        self.setStyleSheet("background: transparent;")
 
     def axis_vectors(self):
         """Labels and unit vectors of the triad, in specimen coordinates."""
         a = self.owner.model.structure
         if not np.any(a.pbc):
-            return 'xyz', np.eye(3)
+            return "xyz", np.eye(3)
         lengths = np.linalg.norm(a.cell.array, axis=1, keepdims=True)
-        return 'abc', np.divide(a.cell.array, lengths, out=np.zeros((3, 3)), where=lengths > 1e-9)
+        return "abc", np.divide(a.cell.array, lengths, out=np.zeros((3, 3)), where=lengths > 1e-9)
 
     def scale_bar(self):
         """(length in Å, length in pixels) of the scale bar."""
@@ -71,7 +72,7 @@ class CanvasOverlay(Qt.QWidget):
                 painter.drawText(self.rect(), QtCore.Qt.AlignmentFlag.AlignCenter, self.owner.empty_text)
             band = self.owner.rubber_band()
             if band is not None:
-                color = QtGui.QColor('#ffffff')
+                color = QtGui.QColor("#ffffff")
                 painter.setPen(QtGui.QPen(color, 1, QtCore.Qt.PenStyle.DashLine))
                 color.setAlpha(35)
                 painter.setBrush(color)
@@ -100,7 +101,7 @@ class CanvasOverlay(Qt.QWidget):
         shown = elements[:8]
         rows = [(chemical_symbols[z], z) for z in shown]
         if len(elements) > len(shown):
-            rows.append((f'+{len(elements) - len(shown)} more', None))
+            rows.append((f"+{len(elements) - len(shown)} more", None))
         width = max(painter.fontMetrics().horizontalAdvance(text) for text, _ in rows) + 34
         plate = QtGui.QColor(self.owner.background)
         plate.setAlpha(205)
@@ -122,8 +123,9 @@ class CanvasOverlay(Qt.QWidget):
         flags = QtCore.Qt.AlignmentFlag.AlignHCenter | QtCore.Qt.AlignmentFlag.AlignBottom
         self._label(painter, QtCore.QRectF(right - pixels / 2 - 60, y - 26, 120, 20), flags, length_text(length))
         for color, width in ((self.owner.background, 6), (self.owner.text_color, 3)):
-            painter.setPen(QtGui.QPen(QtGui.QColor(color), width, QtCore.Qt.PenStyle.SolidLine,
-                                      QtCore.Qt.PenCapStyle.FlatCap))
+            painter.setPen(
+                QtGui.QPen(QtGui.QColor(color), width, QtCore.Qt.PenStyle.SolidLine, QtCore.Qt.PenCapStyle.FlatCap)
+            )
             painter.drawLine(QtCore.QPointF(right - pixels, y), QtCore.QPointF(right, y))
 
     def _triad(self, painter):
@@ -139,7 +141,7 @@ class CanvasOverlay(Qt.QWidget):
         font.setBold(True)
         painter.setFont(font)
         taken = []
-        for index in np.argsort(screen[:, 2], kind='stable'):  # far axes first
+        for index in np.argsort(screen[:, 2], kind="stable"):  # far axes first
             if not vectors[index].any():
                 continue
             color = QtGui.QColor(AXIS_COLORS[index])
@@ -158,14 +160,17 @@ class CanvasOverlay(Qt.QWidget):
                     painter.drawEllipse(QtCore.QPointF(*origin), 1.2, 1.2)
                 else:
                     for sign in (-1, 1):
-                        painter.drawLine(QtCore.QPointF(origin[0]-3, origin[1]-3*sign),
-                                         QtCore.QPointF(origin[0]+3, origin[1]+3*sign))
+                        painter.drawLine(
+                            QtCore.QPointF(origin[0] - 3, origin[1] - 3 * sign),
+                            QtCore.QPointF(origin[0] + 3, origin[1] + 3 * sign),
+                        )
                 label = origin + [-13, 11]
             while any(np.linalg.norm(label - other) < 12 for other in taken):
                 label = label + [0, 12] if label[1] >= origin[1] else label - [0, 12]
             taken.append(label)
-            painter.drawText(QtCore.QRectF(label[0] - 10, label[1] - 10, 20, 20),
-                             QtCore.Qt.AlignmentFlag.AlignCenter, names[index])
+            painter.drawText(
+                QtCore.QRectF(label[0] - 10, label[1] - 10, 20, 20), QtCore.Qt.AlignmentFlag.AlignCenter, names[index]
+            )
         font.setBold(False)
         painter.setFont(font)
 
@@ -180,33 +185,33 @@ class SpecimenCanvas(Qt.QWidget):
     editor: drag rotates and click selects. Right-, middle- or Shift-drag pans
     in every mode.
     """
+
     orientation_moved = QtCore.Signal()  # while a drag is in progress
 
     def __init__(self, model, parent=None):
         super().__init__(parent)
         self.model = model
         self.show_bonds = self.show_cell = True
-        self.mode = 'combined'
-        self.auto_fit = False       # refit on resize until the user zooms or pans
-        self.background, self.text_color = '#111827', '#d4dde6'
-        self.empty_text = 'No specimen'
-        self.beam_note = 'Viewed along the beam'
+        self.mode = "combined"
+        self.auto_fit = False  # refit on resize until the user zooms or pans
+        self.background, self.text_color = "#111827", "#d4dde6"
+        self.empty_text = "No specimen"
+        self.beam_note = "Viewed along the beam"
         self._closed = False
-        self.canvas = scene.SceneCanvas(keys=None, bgcolor=self.background, parent=self,
-                                        config=dict(depth_size=24))
+        self.canvas = scene.SceneCanvas(keys=None, bgcolor=self.background, parent=self, config=dict(depth_size=24))
         self.viewport = self.canvas.central_widget.add_view()
         self.viewport.camera = scene.PanZoomCamera(aspect=None)
         self.viewport.camera.interactive = False
-        line = dict(parent=self.viewport.scene, connect='segments', method='gl', antialias=True)
-        self.cell = scene.visuals.Line(color='#38bdf8', width=1.5, **line)
-        self.bonds = scene.visuals.Line(color='#8b98a8', width=3, **line)
+        line = dict(parent=self.viewport.scene, connect="segments", method="gl", antialias=True)
+        self.cell = scene.visuals.Line(color="#38bdf8", width=1.5, **line)
+        self.bonds = scene.visuals.Line(color="#8b98a8", width=3, **line)
         self.markers = scene.visuals.Markers(parent=self.viewport.scene, spherical=True, light_ambient=0.35)
         self.rings = scene.visuals.Markers(parent=self.viewport.scene)
         self.fixed_marks = scene.visuals.Markers(parent=self.viewport.scene)
         for order, visual in enumerate((self.cell, self.bonds, self.markers, self.fixed_marks, self.rings)):
             visual.order = order
             visual.visible = False
-            visual.set_gl_state('translucent', depth_test=visual is not self.rings)
+            visual.set_gl_state("translucent", depth_test=visual is not self.rings)
         layout = Qt.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.canvas.native)
@@ -224,8 +229,10 @@ class SpecimenCanvas(Qt.QWidget):
         self.canvas.events.mouse_wheel.connect(self._wheel)
         self.canvas.events.resize.connect(self._resized)
         model.observers.append(self.refresh)
-        self.setToolTip('Drag: rotate • Right drag or Shift-drag: pan • Wheel: zoom • Click: select • Ctrl-click: toggle selection')
-        self.setAccessibleName('Specimen 3D view')
+        self.setToolTip(
+            "Drag: rotate • Right drag or Shift-drag: pan • Wheel: zoom • Click: select • Ctrl-click: toggle selection"
+        )
+        self.setAccessibleName("Specimen 3D view")
         self.setFocusProxy(self.canvas.native)
         self.refresh()
 
@@ -259,10 +266,10 @@ class SpecimenCanvas(Qt.QWidget):
 
     def set_mode(self, mode):
         if mode not in MODES:
-            raise ValueError('Unknown view mode.')
+            raise ValueError("Unknown view mode.")
         self.cancel_gesture()
         self.mode = mode
-        cursors = {'select': QtCore.Qt.CursorShape.CrossCursor, 'pan': QtCore.Qt.CursorShape.OpenHandCursor}
+        cursors = {"select": QtCore.Qt.CursorShape.CrossCursor, "pan": QtCore.Qt.CursorShape.OpenHandCursor}
         self.canvas.native.setCursor(cursors.get(mode, QtCore.Qt.CursorShape.ArrowCursor))
 
     # -- cached per structure ----------------------------------------------
@@ -349,26 +356,42 @@ class SpecimenCanvas(Qt.QWidget):
         self.markers.visible = len(pos) > 0
         if len(pos):
             # Draw farther atoms first, so antialiased edges blend correctly.
-            order = np.argsort(z, kind='stable')
+            order = np.argsort(z, kind="stable")
             span = float(np.ptp(z))
             shade = colors.copy()
             if span > 1e-6:  # mild depth cue: the far side is darker
                 shade[:, :3] *= (0.62 + 0.38 * (z - z.min()) / span)[:, None]
-            self.markers.set_data(pos=pos[order], face_color=shade[order], edge_color='#10161d',
-                                  size=np.maximum(2 * radii * scale, 2)[order], edge_width=0.6)
+            self.markers.set_data(
+                pos=pos[order],
+                face_color=shade[order],
+                edge_color="#10161d",
+                size=np.maximum(2 * radii * scale, 2)[order],
+                edge_width=0.6,
+            )
         chosen = sorted(self.model.selection)
         self.rings.visible = bool(chosen)
         if chosen:
-            self.rings.set_data(pos=pos[chosen], face_color=(0, 0, 0, 0), edge_color='#ffffff',
-                                size=np.maximum(2 * radii[chosen] * scale, 4) + 3, edge_width=2)
+            self.rings.set_data(
+                pos=pos[chosen],
+                face_color=(0, 0, 0, 0),
+                edge_color="#ffffff",
+                size=np.maximum(2 * radii[chosen] * scale, 4) + 3,
+                edge_width=2,
+            )
         fixed = np.flatnonzero(self._fixed())
         self.fixed_marks.visible = len(fixed) > 0
         if len(fixed):  # a cross, as in ASE's own window
             # Just in front of its own atom, so that a nearer atom hides it. VisPy gives
             # a sphere a depth of one diameter, not one radius.
             front = pos[fixed] - np.column_stack([np.zeros((len(fixed), 2)), 2 * radii[fixed] * scale + 2])
-            self.fixed_marks.set_data(pos=front.astype(np.float32), symbol='x', face_color='#10161d', edge_color='#ffffff',
-                                      size=np.clip(1.1 * radii[fixed] * scale, 5, 40), edge_width=1)
+            self.fixed_marks.set_data(
+                pos=front.astype(np.float32),
+                symbol="x",
+                face_color="#10161d",
+                edge_color="#ffffff",
+                size=np.clip(1.1 * radii[fixed] * scale, 5, 40),
+                edge_width=1,
+            )
         bonds = self.show_bonds and not self.bonds_hidden()
         key = (self.model.revision, bonds, self.show_cell)
         if key != self._geometry_key:
@@ -381,21 +404,21 @@ class SpecimenCanvas(Qt.QWidget):
         for visual, points in zip((self.bonds, self.cell), self._geometry):
             visual.visible = len(points) > 0
             if len(points):
-                visual.set_data(pos=screen(*self.model.view.project(points, (w, h))), connect='segments')
+                visual.set_data(pos=screen(*self.model.view.project(points, (w, h))), connect="segments")
         self.canvas.update()
         self.overlay.update()
 
     # -- mouse -------------------------------------------------------------
     def rubber_band(self):
         """Selection rectangle in progress, or None."""
-        if self._action != 'band':
+        if self._action != "band":
             return None
         (x0, y0), (x1, y1) = self._press, self._last
         return QtCore.QRectF(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
 
     def cancel_gesture(self):
         """Abandon a drag and return to the orientation it started from."""
-        if self._action == 'rotate':
+        if self._action == "rotate":
             self.model.view.set_axes(self._start_axes)
         self._press = self._last = self._start_axes = self._action = None
         self.refresh()
@@ -415,19 +438,19 @@ class SpecimenCanvas(Qt.QWidget):
             if np.linalg.norm(pos - self._press) < DRAG_THRESHOLD:
                 return
             # Decide once per drag, so releasing Shift early changes nothing.
-            if self.mode == 'pan' or 2 in event.buttons or 3 in event.buttons or 'Shift' in event.modifiers:
-                self._action = 'pan'
+            if self.mode == "pan" or 2 in event.buttons or 3 in event.buttons or "Shift" in event.modifiers:
+                self._action = "pan"
             elif 1 in event.buttons:
-                self._action = 'band' if self.mode == 'select' else 'rotate'
+                self._action = "band" if self.mode == "select" else "rotate"
             else:
                 return
-        delta = pos-self._last
+        delta = pos - self._last
         self._last = pos
-        if self._action == 'pan':
+        if self._action == "pan":
             self.auto_fit = False
             self.model.view.pan = self.model.view.pan + delta
-        elif self._action == 'rotate':
-            self.model.view.rotate(delta[0]*0.008, delta[1]*0.008)
+        elif self._action == "rotate":
+            self.model.view.rotate(delta[0] * 0.008, delta[1] * 0.008)
             self.orientation_moved.emit()
         else:
             self.overlay.update()
@@ -438,23 +461,27 @@ class SpecimenCanvas(Qt.QWidget):
         if self._press is None:
             return
         action, start, band = self._action, self._start_axes, self.rubber_band()
-        toggle = 'Control' in event.modifiers
+        toggle = "Control" in event.modifiers
         self._press = self._last = self._start_axes = self._action = None
-        if action == 'band':
+        if action == "band":
             xy, _ = self.displayed_coordinates()
-            inside = ((xy[:, 0] >= band.left()) & (xy[:, 0] <= band.right())
-                      & (xy[:, 1] >= band.top()) & (xy[:, 1] <= band.bottom()))
+            inside = (
+                (xy[:, 0] >= band.left())
+                & (xy[:, 0] <= band.right())
+                & (xy[:, 1] >= band.top())
+                & (xy[:, 1] <= band.bottom())
+            )
             chosen = set(np.flatnonzero(inside).tolist())
             self.model.select(self.model.selection | chosen if toggle else chosen)
-        elif action == 'rotate':
+        elif action == "rotate":
             final = self.model.view.axes
             self.model.view.set_axes(start)
             if not np.allclose(start, final, atol=1e-14, rtol=0):
                 # one undo entry per gesture
-                self.model.orient(final, {'orientation_source': 'mouse'})
+                self.model.orient(final, {"orientation_source": "mouse"})
             else:
                 self.refresh()
-        elif action is None and self.mode in ('select', 'combined') and getattr(event, 'button', 1) == 1:
+        elif action is None and self.mode in ("select", "combined") and getattr(event, "button", 1) == 1:
             i = self.atom_at(event.pos)
             selection = set(self.model.selection) if toggle else set()
             if i is not None:
@@ -462,25 +489,26 @@ class SpecimenCanvas(Qt.QWidget):
             self.model.select(selection)
 
     def _wheel(self, event):
-        self.zoom(1.15**event.delta[1], getattr(event, 'pos', None))
+        self.zoom(1.15 ** event.delta[1], getattr(event, "pos", None))
 
 
 def numbers(text, count=None, integer=False):
-    result = [int(v) if integer else float(v) for v in text.replace(',', ' ').split()]
+    result = [int(v) if integer else float(v) for v in text.replace(",", " ").split()]
     if count is not None and len(result) != count:
-        raise ValueError('Enter {} numbers separated by spaces.'.format(count))
+        raise ValueError("Enter {} numbers separated by spaces.".format(count))
     if not np.isfinite(result).all():
-        raise ValueError('Numbers must be finite.')
+        raise ValueError("Numbers must be finite.")
     return result
 
 
 class SpecimenEditor(Qt.QWidget):
     """Embeddable editor. Access model.backend_inputs() for the simulation handoff."""
+
     def __init__(self, atoms=None, parent=None):
         super().__init__(parent)
         self.model = Specimen(atoms)
         self.viewer = SpecimenCanvas(self.model)
-        self.setWindowTitle('Electron Microscopy Workbench — Specimen')
+        self.setWindowTitle("Electron Microscopy Workbench — Specimen")
         self.resize(1100, 760)
         self.setStyleSheet("""
             QWidget { font-size: 13px; background: #111827; color: #e2e8f0; }
@@ -495,12 +523,13 @@ class SpecimenEditor(Qt.QWidget):
         toolbar = Qt.QHBoxLayout()
         root.addLayout(toolbar)
         for title, callback, help_text in [
-            ('Open', self.open_file, 'Open an ASE-supported structure file. The last frame is loaded.'),
-            ('Save', self.save_file, 'Save with ASE. Extended XYZ retains cell, PBC and orientation metadata.'),
-            ('Build', self.builder, 'Create a crystal, slab, particle or nanotube with ASE.'),
-            ('Undo', self.model.undo, 'Undo a structure edit or orientation gesture.'),
-            ('Redo', self.model.redo, 'Restore an undone edit.'),
-            ('Fit', self.viewer.fit, 'Fit the atoms in the view without changing orientation.')]:
+            ("Open", self.open_file, "Open an ASE-supported structure file. The last frame is loaded."),
+            ("Save", self.save_file, "Save with ASE. Extended XYZ retains cell, PBC and orientation metadata."),
+            ("Build", self.builder, "Create a crystal, slab, particle or nanotube with ASE."),
+            ("Undo", self.model.undo, "Undo a structure edit or orientation gesture."),
+            ("Redo", self.model.redo, "Restore an undone edit."),
+            ("Fit", self.viewer.fit, "Fit the atoms in the view without changing orientation."),
+        ]:
             self.button(toolbar, title, callback, help_text)
         body = Qt.QHBoxLayout()
         root.addLayout(body, 1)
@@ -512,19 +541,36 @@ class SpecimenEditor(Qt.QWidget):
         self.status = Qt.QLabel()
         self.status.setWordWrap(True)
         form.addWidget(self.status)
-        self.button(form, 'Edit selected atoms', self.edit_atoms, 'Move selected atoms by a displacement in Å or change their element.')
-        self.button(form, 'Add atom', self.add_atom, 'Add an element at Cartesian x y z coordinates in Å.')
-        self.button(form, 'Delete selected atoms', self.model.delete, 'Delete the highlighted atoms. Undo restores them.')
-        self.button(form, 'Zone axis [u v w]', lambda: self.direction(False), 'Align a direct-lattice direction with the beam. Indices refer to the current cell.')
-        self.button(form, 'Plane normal (h k l)', lambda: self.direction(True), 'Align a reciprocal-lattice plane normal with the beam. Requires a full-rank cell.')
-        for title, attr in [('Bonds', 'show_bonds'), ('Cell', 'show_cell')]:
+        self.button(
+            form,
+            "Edit selected atoms",
+            self.edit_atoms,
+            "Move selected atoms by a displacement in Å or change their element.",
+        )
+        self.button(form, "Add atom", self.add_atom, "Add an element at Cartesian x y z coordinates in Å.")
+        self.button(
+            form, "Delete selected atoms", self.model.delete, "Delete the highlighted atoms. Undo restores them."
+        )
+        self.button(
+            form,
+            "Zone axis [u v w]",
+            lambda: self.direction(False),
+            "Align a direct-lattice direction with the beam. Indices refer to the current cell.",
+        )
+        self.button(
+            form,
+            "Plane normal (h k l)",
+            lambda: self.direction(True),
+            "Align a reciprocal-lattice plane normal with the beam. Requires a full-rank cell.",
+        )
+        for title, attr in [("Bonds", "show_bonds"), ("Cell", "show_cell")]:
             check = Qt.QCheckBox(title)
             check.setChecked(True)
-            check.setToolTip('Toggle display only; the ASE structure is unchanged.')
+            check.setToolTip("Toggle display only; the ASE structure is unchanged.")
             check.toggled.connect(lambda checked, name=attr: self.display_option(name, checked))
             form.addWidget(check)
-        advanced = Qt.QGroupBox('Advanced')
-        advanced.setToolTip('Cell, periodicity, supercell, vacuum and exact matrix controls.')
+        advanced = Qt.QGroupBox("Advanced")
+        advanced.setToolTip("Cell, periodicity, supercell, vacuum and exact matrix controls.")
         advanced.setCheckable(True)
         advanced.setChecked(False)
         form.addWidget(advanced)
@@ -535,12 +581,29 @@ class SpecimenEditor(Qt.QWidget):
         contents.hide()
         advanced.toggled.connect(contents.setVisible)
         for title, callback, tip in [
-            ('Cell / PBC', self.cell_dialog, 'Cell vectors in Å and periodic boundary flags. Changing PBC changes physical topology.'),
-            ('Repeat', self.repeat_dialog, 'Positive integer counts along cell vectors. PBC flags are preserved.'),
-            ('Supercell', self.supercell_dialog, 'Integer 3×3 transformation of the cell, delegated to ASE.'),
-            ('Wrap', self.model.wrap, 'Wrap atoms into periodic cell directions; nonperiodic directions remain unchanged.'),
-            ('Center / vacuum', self.center_dialog, 'Center atoms and optionally add vacuum in Å on specified axes. PBC flags are preserved.'),
-            ('Exact view matrix', self.matrix_dialog, 'Columns are screen right, up and beam. Positions project as positions × matrix.')]:
+            (
+                "Cell / PBC",
+                self.cell_dialog,
+                "Cell vectors in Å and periodic boundary flags. Changing PBC changes physical topology.",
+            ),
+            ("Repeat", self.repeat_dialog, "Positive integer counts along cell vectors. PBC flags are preserved."),
+            ("Supercell", self.supercell_dialog, "Integer 3×3 transformation of the cell, delegated to ASE."),
+            (
+                "Wrap",
+                self.model.wrap,
+                "Wrap atoms into periodic cell directions; nonperiodic directions remain unchanged.",
+            ),
+            (
+                "Center / vacuum",
+                self.center_dialog,
+                "Center atoms and optionally add vacuum in Å on specified axes. PBC flags are preserved.",
+            ),
+            (
+                "Exact view matrix",
+                self.matrix_dialog,
+                "Columns are screen right, up and beam. Positions project as positions × matrix.",
+            ),
+        ]:
             self.button(controls, title, callback, tip)
         form.addStretch()
         self.model.observers.append(self.update_status)
@@ -556,7 +619,7 @@ class SpecimenEditor(Qt.QWidget):
         button.installEventFilter(self)
         button.clicked.connect(lambda: self.safe(callback))
         menu = Qt.QMenu(button)
-        menu.addAction('Help', lambda: Qt.QMessageBox.information(self, text, tip))
+        menu.addAction("Help", lambda: Qt.QMessageBox.information(self, text, tip))
         button.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
         button.customContextMenuRequested.connect(lambda p: menu.exec(button.mapToGlobal(p)))
         layout.addWidget(button)
@@ -566,7 +629,11 @@ class SpecimenEditor(Qt.QWidget):
         if watched in self._help and event.type() == QtCore.QEvent.Type.FocusIn:
             text, tip = self._help[watched]
             Qt.QToolTip.showText(watched.mapToGlobal(watched.rect().bottomLeft()), tip, watched)
-        if watched in self._help and event.type() == QtCore.QEvent.Type.KeyPress and event.key() == QtCore.Qt.Key.Key_F1:
+        if (
+            watched in self._help
+            and event.type() == QtCore.QEvent.Type.KeyPress
+            and event.key() == QtCore.Qt.Key.Key_F1
+        ):
             text, tip = self._help[watched]
             Qt.QMessageBox.information(self, text, tip)
             return True
@@ -576,11 +643,15 @@ class SpecimenEditor(Qt.QWidget):
         try:
             callback()
         except Exception as error:
-            Qt.QMessageBox.warning(self, 'Specimen operation', str(error))
+            Qt.QMessageBox.warning(self, "Specimen operation", str(error))
 
     def update_status(self):
         a = self.model.atoms
-        self.status.setText('{} atoms • {} selected\nPBC: {}\nÅngström coordinates'.format(len(a), len(self.model.selection), ' '.join('yes' if p else 'no' for p in a.pbc)))
+        self.status.setText(
+            "{} atoms • {} selected\nPBC: {}\nÅngström coordinates".format(
+                len(a), len(self.model.selection), " ".join("yes" if p else "no" for p in a.pbc)
+            )
+        )
 
     def display_option(self, name, value):
         setattr(self.viewer, name, value)
@@ -609,113 +680,201 @@ class SpecimenEditor(Qt.QWidget):
         return None
 
     def open_file(self):
-        path, _ = Qt.QFileDialog.getOpenFileName(self, 'Open structure', '', 'Structures (*)')
+        path, _ = Qt.QFileDialog.getOpenFileName(self, "Open structure", "", "Structures (*)")
         if path:
             self.model.open(path)
             self.viewer.fit()
             problem = occupancy_problem(self.model.structure)
             if problem:
-                Qt.QMessageBox.warning(self, 'Specimen', problem)
+                Qt.QMessageBox.warning(self, "Specimen", problem)
 
     def save_file(self):
-        path, _ = Qt.QFileDialog.getSaveFileName(self, 'Save structure', 'specimen.extxyz', 'Extended XYZ (*.extxyz);;All files (*)')
+        path, _ = Qt.QFileDialog.getSaveFileName(
+            self, "Save structure", "specimen.extxyz", "Extended XYZ (*.extxyz);;All files (*)"
+        )
         if path:
             self.model.save(path)
 
     def add_atom(self):
-        v = self.fields('Add atom', {'Element': 'C', 'Position (Å)': '0 0 0'}, 'Cartesian coordinates in Å. The cell and periodicity stay as configured.')
+        v = self.fields(
+            "Add atom",
+            {"Element": "C", "Position (Å)": "0 0 0"},
+            "Cartesian coordinates in Å. The cell and periodicity stay as configured.",
+        )
         if v:
-            self.model.add(v['Element'], numbers(v['Position (Å)'], 3))
+            self.model.add(v["Element"], numbers(v["Position (Å)"], 3))
 
     def edit_atoms(self):
         if not self.model.selection:
-            raise ValueError('Select atoms by clicking them first. Ctrl-click selects several.')
-        v = self.fields('Edit selected atoms', {'Displacement (Å)': '0 0 0', 'Element (optional)': ''}, 'Displacement moves every selected atom. An element symbol changes every selected atom.')
+            raise ValueError("Select atoms by clicking them first. Ctrl-click selects several.")
+        v = self.fields(
+            "Edit selected atoms",
+            {"Displacement (Å)": "0 0 0", "Element (optional)": ""},
+            "Displacement moves every selected atom. An element symbol changes every selected atom.",
+        )
         if v:
-            displacement = numbers(v['Displacement (Å)'], 3)
-            symbol = v['Element (optional)']
+            displacement = numbers(v["Displacement (Å)"], 3)
+            symbol = v["Element (optional)"]
             number = element_number(symbol) if symbol else None
             selected = sorted(self.model.selection)
+
             def edit(a):
                 a.positions[selected] += displacement
                 if number is not None:
                     change_elements(a, selected, number)
-            self.model.edit('Edit selected atoms', edit)
+
+            self.model.edit("Edit selected atoms", edit)
 
     def direction(self, plane):
-        v = self.fields('Plane normal' if plane else 'Zone axis', {'Indices': '0 0 1'}, 'Enter three integer indices. Plane normals use the reciprocal cell; zone axes use the direct cell.')
+        v = self.fields(
+            "Plane normal" if plane else "Zone axis",
+            {"Indices": "0 0 1"},
+            "Enter three integer indices. Plane normals use the reciprocal cell; zone axes use the direct cell.",
+        )
         if v:
-            (self.model.plane_normal if plane else self.model.zone_axis)(numbers(v['Indices'], 3, True))
+            (self.model.plane_normal if plane else self.model.zone_axis)(numbers(v["Indices"], 3, True))
 
     def repeat_dialog(self):
-        v = self.fields('Repeat', {'Counts': '2 2 1'}, 'Positive integer counts along a, b, c. ASE repeats atoms and cell; PBC is preserved.')
+        v = self.fields(
+            "Repeat",
+            {"Counts": "2 2 1"},
+            "Positive integer counts along a, b, c. ASE repeats atoms and cell; PBC is preserved.",
+        )
         if v:
-            self.model.repeat(numbers(v['Counts'], 3, True))
+            self.model.repeat(numbers(v["Counts"], 3, True))
             self.viewer.fit()
 
     def supercell_dialog(self):
-        v = self.fields('Supercell', {'Matrix': '2 0 0 0 2 0 0 0 1'}, 'Nine integer entries, row by row. Matrix must be nonsingular.')
+        v = self.fields(
+            "Supercell",
+            {"Matrix": "2 0 0 0 2 0 0 0 1"},
+            "Nine integer entries, row by row. Matrix must be nonsingular.",
+        )
         if v:
-            self.model.supercell(np.array(numbers(v['Matrix'], 9, True)).reshape(3, 3))
+            self.model.supercell(np.array(numbers(v["Matrix"], 9, True)).reshape(3, 3))
             self.viewer.fit()
 
     def center_dialog(self):
-        v = self.fields('Center / vacuum', {'Vacuum (Å, optional)': '', 'Axes': '0 1 2'}, 'Vacuum is the gap on each side. Use axis 2 for a slab. This does not enable periodicity.')
+        v = self.fields(
+            "Center / vacuum",
+            {"Vacuum (Å, optional)": "", "Axes": "0 1 2"},
+            "Vacuum is the gap on each side. Use axis 2 for a slab. This does not enable periodicity.",
+        )
         if v:
-            axes = numbers(v['Axes'], integer=True)
+            axes = numbers(v["Axes"], integer=True)
             if not axes or any(i not in (0, 1, 2) for i in axes):
-                raise ValueError('Axes must be 0, 1 or 2.')
-            self.model.center(float(v['Vacuum (Å, optional)']) if v['Vacuum (Å, optional)'] else None, tuple(axes))
+                raise ValueError("Axes must be 0, 1 or 2.")
+            self.model.center(float(v["Vacuum (Å, optional)"]) if v["Vacuum (Å, optional)"] else None, tuple(axes))
             self.viewer.fit()
 
     def cell_dialog(self):
         a = self.model.atoms
-        v = self.fields('Cell / PBC', {'Cell (Å)': ' '.join(str(x) for x in a.cell.array.ravel()), 'PBC': ' '.join(str(int(p)) for p in a.pbc), 'Scale atoms (0 or 1)': '0'}, 'Nine cell entries row by row in Å. PBC flags are 0 or 1 for a, b, c. Scale atoms preserves fractional coordinates.')
+        v = self.fields(
+            "Cell / PBC",
+            {
+                "Cell (Å)": " ".join(str(x) for x in a.cell.array.ravel()),
+                "PBC": " ".join(str(int(p)) for p in a.pbc),
+                "Scale atoms (0 or 1)": "0",
+            },
+            "Nine cell entries row by row in Å. PBC flags are 0 or 1 for a, b, c. Scale atoms preserves fractional coordinates.",
+        )
         if v:
-            cell = np.array(numbers(v['Cell (Å)'], 9)).reshape(3, 3)
-            pbc = numbers(v['PBC'], 3, True)
-            scale = numbers(v['Scale atoms (0 or 1)'], 1, True)[0]
-            if any(p not in (0, 1) for p in pbc+[scale]):
-                raise ValueError('Flags must be 0 or 1.')
+            cell = np.array(numbers(v["Cell (Å)"], 9)).reshape(3, 3)
+            pbc = numbers(v["PBC"], 3, True)
+            scale = numbers(v["Scale atoms (0 or 1)"], 1, True)[0]
+            if any(p not in (0, 1) for p in pbc + [scale]):
+                raise ValueError("Flags must be 0 or 1.")
+
             def edit(a):
                 a.set_cell(cell, scale_atoms=bool(scale))
                 a.set_pbc(pbc)
-            self.model.edit('Cell / PBC', edit)
+
+            self.model.edit("Cell / PBC", edit)
 
     def matrix_dialog(self):
-        v = self.fields('Exact view matrix', {'Matrix': ' '.join(format(x, '.17g') for x in self.model.view.axes.ravel())}, 'Nine values row by row; must be a right-handed orthonormal rotation. This exact matrix is passed to the backend, without Euler reconstruction.')
+        v = self.fields(
+            "Exact view matrix",
+            {"Matrix": " ".join(format(x, ".17g") for x in self.model.view.axes.ravel())},
+            "Nine values row by row; must be a right-handed orthonormal rotation. This exact matrix is passed to the backend, without Euler reconstruction.",
+        )
         if v:
-            self.model.orient(np.array(numbers(v['Matrix'], 9)).reshape(3, 3))
+            self.model.orient(np.array(numbers(v["Matrix"], 9)).reshape(3, 3))
 
     def builder(self):
-        kinds = ['bulk', 'fcc111', 'bcc110', 'hcp0001', 'surface', 'graphene', 'mx2', 'icosahedron', 'decahedron', 'octahedron', 'nanotube']
-        kind, ok = Qt.QInputDialog.getItem(self, 'ASE builder', 'Structure type', kinds, editable=False)
+        kinds = [
+            "bulk",
+            "fcc111",
+            "bcc110",
+            "hcp0001",
+            "surface",
+            "graphene",
+            "mx2",
+            "icosahedron",
+            "decahedron",
+            "octahedron",
+            "nanotube",
+        ]
+        kind, ok = Qt.QInputDialog.getItem(self, "ASE builder", "Structure type", kinds, editable=False)
         if not ok:
             return
         recipes = {
-            'bulk': ({'name': 'Si', 'crystalstructure': 'diamond', 'a': '5.43'}, 'Crystal lattice parameter a in Å. ASE uses its standard primitive cell.'),
-            'fcc111': ({'symbol': 'Au', 'size': '3 3 4', 'vacuum': '8'}, 'FCC (111) slab. Size is x, y repetitions and layers; vacuum in Å.'),
-            'bcc110': ({'symbol': 'Fe', 'size': '3 3 4', 'vacuum': '8'}, 'BCC (110) slab. Size is repetitions and layers; vacuum in Å.'),
-            'hcp0001': ({'symbol': 'Ti', 'size': '3 3 4', 'vacuum': '8'}, 'HCP basal slab. Size is repetitions and layers; vacuum in Å.'),
-            'surface': ({'lattice': 'Au', 'indices': '1 1 1', 'layers': '4', 'vacuum': '8'}, 'General ASE surface with Miller indices and layer count. ASE selects the conventional bulk lattice.'),
-            'graphene': ({'a': '2.46', 'size': '3 3 1', 'vacuum': '8'}, 'Graphene lattice parameter and vacuum in Å; in-plane periodicity.'),
-            'mx2': ({'formula': 'MoS2', 'kind': '2H', 'a': '3.18', 'thickness': '3.19', 'size': '3 3 1', 'vacuum': '8'}, 'Transition-metal dichalcogenide. a, thickness and vacuum in Å.'),
-            'icosahedron': ({'symbol': 'Pt', 'noshells': '3'}, 'Finite icosahedral particle; shell count includes the center atom.'),
-            'decahedron': ({'symbol': 'Pt', 'p': '3', 'q': '2', 'r': '0'}, 'ASE decahedron: p atoms on perpendicular edges, q on parallel edges, r Marks re-entrance depth.'),
-            'octahedron': ({'symbol': 'Pt', 'length': '4', 'cutoff': '1'}, 'Finite FCC octahedron: edge length in atoms and truncation cutoff.'),
-            'nanotube': ({'n': '6', 'm': '0', 'length': '2', 'bond': '1.42', 'symbol': 'C'}, 'Chiral indices n,m; axial unit repetitions; bond length in Å. ASE makes the tube periodic along its axis.')}
+            "bulk": (
+                {"name": "Si", "crystalstructure": "diamond", "a": "5.43"},
+                "Crystal lattice parameter a in Å. ASE uses its standard primitive cell.",
+            ),
+            "fcc111": (
+                {"symbol": "Au", "size": "3 3 4", "vacuum": "8"},
+                "FCC (111) slab. Size is x, y repetitions and layers; vacuum in Å.",
+            ),
+            "bcc110": (
+                {"symbol": "Fe", "size": "3 3 4", "vacuum": "8"},
+                "BCC (110) slab. Size is repetitions and layers; vacuum in Å.",
+            ),
+            "hcp0001": (
+                {"symbol": "Ti", "size": "3 3 4", "vacuum": "8"},
+                "HCP basal slab. Size is repetitions and layers; vacuum in Å.",
+            ),
+            "surface": (
+                {"lattice": "Au", "indices": "1 1 1", "layers": "4", "vacuum": "8"},
+                "General ASE surface with Miller indices and layer count. ASE selects the conventional bulk lattice.",
+            ),
+            "graphene": (
+                {"a": "2.46", "size": "3 3 1", "vacuum": "8"},
+                "Graphene lattice parameter and vacuum in Å; in-plane periodicity.",
+            ),
+            "mx2": (
+                {"formula": "MoS2", "kind": "2H", "a": "3.18", "thickness": "3.19", "size": "3 3 1", "vacuum": "8"},
+                "Transition-metal dichalcogenide. a, thickness and vacuum in Å.",
+            ),
+            "icosahedron": (
+                {"symbol": "Pt", "noshells": "3"},
+                "Finite icosahedral particle; shell count includes the center atom.",
+            ),
+            "decahedron": (
+                {"symbol": "Pt", "p": "3", "q": "2", "r": "0"},
+                "ASE decahedron: p atoms on perpendicular edges, q on parallel edges, r Marks re-entrance depth.",
+            ),
+            "octahedron": (
+                {"symbol": "Pt", "length": "4", "cutoff": "1"},
+                "Finite FCC octahedron: edge length in atoms and truncation cutoff.",
+            ),
+            "nanotube": (
+                {"n": "6", "m": "0", "length": "2", "bond": "1.42", "symbol": "C"},
+                "Chiral indices n,m; axial unit repetitions; bond length in Å. ASE makes the tube periodic along its axis.",
+            ),
+        }
         defaults, tip = recipes[kind]
-        v = self.fields('Build '+kind, defaults, tip)
+        v = self.fields("Build " + kind, defaults, tip)
         if v:
-            integer = {'layers', 'noshells', 'p', 'q', 'r', 'cutoff', 'n', 'm'}
-            strings = {'name', 'symbol', 'crystalstructure', 'lattice', 'formula', 'kind'}
+            integer = {"layers", "noshells", "p", "q", "r", "cutoff", "n", "m"}
+            strings = {"name", "symbol", "crystalstructure", "lattice", "formula", "kind"}
             parameters = {}
             for key, value in v.items():
                 if key in strings:
                     parameters[key] = value
-                elif key in {'size', 'indices'}:
+                elif key in {"size", "indices"}:
                     parameters[key] = tuple(numbers(value, 3, True))
-                elif key in integer or key == 'length':
+                elif key in integer or key == "length":
                     parameters[key] = int(value)
                 else:
                     parameters[key] = float(value)
@@ -725,11 +884,11 @@ class SpecimenEditor(Qt.QWidget):
 
 def main():
     application = Qt.QApplication.instance() or Qt.QApplication(sys.argv)
-    application.setStyle('Fusion')
+    application.setStyle("Fusion")
     editor = SpecimenEditor()
     editor.show()
     return application.exec()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())
