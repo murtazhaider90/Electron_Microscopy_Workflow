@@ -209,6 +209,18 @@ def test_nothing_is_clipped_or_overlaps_in_13_pt(large_font, make_window, qtbot,
     walk_through(make_window(), qtbot, size)
 
 
+def test_rows_close_up_when_others_go_away(make_window, qtbot):  # noqa: F811
+    window = make_window()  # noqa: F811
+    window.resize(1366, 768)
+    panel, section = window.panel, window.panel.sections["simulation"]
+    window.view.set_specimen(bulk("Si", cubic=True).repeat((4, 4, 4)), "silicon", np.eye(3))
+    qtbot.wait(150)
+    for mode in ("stem", "tem", "stem", "diffraction"):
+        panel.mode.setCurrentIndex(panel.mode.findData(mode))
+        qtbot.wait(150)
+        assert section.height() <= section.heightForWidth(section.width()) + 1, mode
+
+
 def every_dialog(window):  # noqa: F811
     view = window.view
     for name in ("Crystal", "Surface", "Nanoparticle", "2D material", "Nanotube"):

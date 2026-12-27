@@ -649,6 +649,9 @@ class MicroscopePanel(QWidget):
     def _settle(self):
         """Qt keeps the old height of a section whose rows were hidden, and would spread the others."""
         for section in self.sections.values():
+            section.content.layout().invalidate()
+            section.content.updateGeometry()
             section.layout().invalidate()
             section.updateGeometry()
         self._body.layout().invalidate()
+        self._body.layout().activate()
