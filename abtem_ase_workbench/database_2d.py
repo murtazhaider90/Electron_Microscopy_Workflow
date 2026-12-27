@@ -241,7 +241,7 @@ def load_c2db_folder(path: str) -> list[Entry]:
     for f in sorted(set(files)):
         try:
             atoms = load_local_file(f)
-        except Exception as exc:  # ASE has a parser for each format, with errors of any kind
+        except Exception as exc:  # noqa: BLE001  ASE has a parser for each format, with errors of any kind
             log.warning("%s was skipped: %s: %s", f, type(exc).__name__, exc)
             continue
         entries.append(

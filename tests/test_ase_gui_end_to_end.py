@@ -377,7 +377,7 @@ def position_error(app, image, meta):
 
 def dark_spots(image, step, count):
     """Positions [Å] right/up of the ``count`` darkest local minima, to a fraction of a pixel."""
-    rows, columns = np.nonzero((image == minimum_filter(image, size=5, mode="wrap")))
+    rows, columns = np.nonzero(image == minimum_filter(image, size=5, mode="wrap"))
     inside = (rows > 1) & (rows < image.shape[0] - 2) & (columns > 1) & (columns < image.shape[1] - 2)
     rows, columns = rows[inside], columns[inside]
     order = np.argsort(image[rows, columns])[:count]
@@ -698,9 +698,10 @@ def test_preview_tab_keeps_the_microscope_settings(app):
 
 
 def test_files_sweep_export_and_script_agree_with_run(app, tmp_path, monkeypatch):
+    from tkinter import filedialog
+
     from matplotlib import colormaps
     from matplotlib.image import imread
-    from tkinter import filedialog
 
     write(tmp_path / "a.cif", in_box(inp()))
     window = app(tmp_path / "a.cif")

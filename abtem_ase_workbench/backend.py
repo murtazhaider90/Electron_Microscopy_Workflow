@@ -32,27 +32,26 @@ from ase import Atoms
 from ase.io import read as _ase_read
 from numpy.typing import ArrayLike
 
-from .cells import (  # noqa: F401  the stable names of this module
+from .cells import (
     MAX_LATTICE_INDEX,
     MAX_PREPARED_ATOMS,
     rectangular_supercell,
 )
-from .cells import check_finite_box as _check_finite_box  # noqa: F401
-from .cells import exact_supercell as _exact_supercell  # noqa: F401
-from .imaging import angular_spread_to_engine, focal_distribution, lens_settings  # noqa: F401
+from .cells import check_finite_box as _check_finite_box
+from .cells import exact_supercell as _exact_supercell
+from .imaging import angular_spread_to_engine, focal_distribution, lens_settings
 from .imaging import image_intensity as _image_intensity
 from .imaging import mean_over_ensemble as _mean_over_ensemble
 from .imaging import plane_wave as _plane_wave
-from .imaging import supported_lens_settings as _abtem_ctf_supported_keys  # noqa: F401
+from .imaging import supported_lens_settings as _abtem_ctf_supported_keys
 from .orientation import apply_view_rotation, apply_xyz_rotation, resolve_rotate_cell, rotation_mode_name
 from .orientation import validated_view_axes as _validated_view_axes
-from .pictures import abtem_array_to_ase_screen, poisson_noise, safe_normalize, save_gray_png  # noqa: F401
+from .pictures import abtem_array_to_ase_screen, poisson_noise, safe_normalize, save_gray_png, save_with_record
 from .pictures import add_annotations as _add_annotations
 from .pictures import center_crop as _center_crop
 from .pictures import grid_record as _grid_metadata
-from .pictures import save_with_record
 from .pictures import validate_dose as _validate_dose
-from .preparation import DEFAULT_OPTIONS, EngineOptions, _add_vibration, _count_sliced_atoms, _planes_nearest  # noqa: F401
+from .preparation import DEFAULT_OPTIONS, EngineOptions, _add_vibration, _count_sliced_atoms, _planes_nearest
 from .preparation import options_record as _options_record
 from .preparation import prepare_potential as _prepare_potential
 from .preparation import thickness_planes as _thickness_planes

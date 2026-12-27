@@ -2,8 +2,8 @@
 backward-compat shims resolve to the SAME module object as the real package
 module (so monkey-patches and attribute writes are shared)."""
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 
 def test_package_imports():
@@ -75,8 +75,9 @@ def test_gui_shim_shares_module():
 
 def test_orientation_pure_functions():
     import numpy as np
-    from abtem_ase_workbench.orientation import set_view_axes, nearest_zone_axis, zone_axis_direction
     from ase.build import bulk
+
+    from abtem_ase_workbench.orientation import nearest_zone_axis, set_view_axes, zone_axis_direction
 
     cell = bulk("Si", "diamond", a=5.43, cubic=True).cell.array
     axes = set_view_axes(zone_axis_direction((1, 1, 0), cell))
@@ -86,8 +87,9 @@ def test_orientation_pure_functions():
 
 
 def test_validators_pure_function():
-    from abtem_ase_workbench.validators import validate_run
     from ase.build import bulk
+
+    from abtem_ase_workbench.validators import validate_run
 
     atoms = bulk("Si", "diamond", a=5.43, cubic=True)
     hard, soft = validate_run(
@@ -139,6 +141,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_version_is_the_same_everywhere():
     import tomllib
+
     import abtem_ase_workbench
     from emworkbench.desktop import version
 
@@ -152,3 +155,27 @@ def test_application_icon_is_shipped():
     png = ROOT / "abtem_ase_workbench/gui_qt/resources/icon.png"
     assert png.read_bytes().startswith(b"\x89PNG")
     assert (ROOT / "packaging/windows/app.ico").read_bytes().startswith(b"\0\0\1\0")
+
+
+def test_requirements_file_repeats_the_project_file():
+    """requirements.txt is for running from a source folder; it must not drift."""
+    import tomllib
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    lines = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    wanted = {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+    assert wanted == {*project["dependencies"], *project["optional-dependencies"]["qt"]}
+
+
+def test_backend_keeps_every_name_of_version_2_1():
+    from abtem_ase_workbench import backend
+
+    names = """ABTEM_VERSION ASE_VERSION DEFAULT_OPTIONS EngineOptions HAVE_ABTEM MAX_LATTICE_INDEX MAX_PREPARED_ATOMS
+    abtem abtem_array_to_ase_screen angular_spread_to_engine apply_view_rotation apply_xyz_rotation focal_distribution
+    poisson_noise prism_is_reliable rectangular_supercell resolve_rotate_cell rotation_mode_name safe_normalize
+    save_gray_png simulate_diffraction_from_atoms simulate_tem_from_atoms simulate_tem_from_file
+    _abtem_ctf_supported_keys _add_annotations _add_vibration _at_plane _center_crop _centre_to_plane
+    _check_finite_box _count_sliced_atoms _exact_supercell _grid_metadata _image_intensity _load_abtem
+    _mean_over_ensemble _options_record _plane_wave _planes_nearest _positive_integer _prepare_potential
+    _thickness_planes _validate_dose _validated_view_axes""".split()
+    assert not [name for name in names if not hasattr(backend, name)]

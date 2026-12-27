@@ -4,8 +4,6 @@ import numpy as np
 import pytest
 from ase.build import bulk
 
-from abtem_tem_backend import resolve_rotate_cell
-
 
 def _norm(v):
     v = np.asarray(v, float)
@@ -106,6 +104,6 @@ def test_nearest_zone_axis_exact(uvw):
 
 
 def test_zero_vector_rejected():
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError, match="zero length"):
         # zero direction has no normalizable axis
         _set_view_axes(np.array([0.0, 0.0, 0.0]))

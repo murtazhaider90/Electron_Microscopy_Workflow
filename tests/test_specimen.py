@@ -4,8 +4,9 @@ import numpy as np
 import pytest
 from ase import Atoms
 from ase.build import bulk, graphene, make_supercell
-from abtem_ase_workbench.specimen import Specimen, View, build_specimen
+
 from abtem_ase_workbench.backend import apply_view_rotation
+from abtem_ase_workbench.specimen import Specimen, View, build_specimen
 
 
 @pytest.fixture
@@ -196,6 +197,7 @@ def test_failed_orientation_io_does_not_replace(tmp_path, asymmetric):
 def test_bonded_pairs_match_ase():
     from ase.build import bulk, graphene, mx2
     from ase.neighborlist import natural_cutoffs, neighbor_list
+
     from abtem_ase_workbench.specimen.model import bonded_pairs
 
     skewed = bulk("Ti")
@@ -216,6 +218,7 @@ def test_bonded_pairs_match_ase():
 
 def test_bonds_stay_fast_in_a_mostly_empty_cell():
     import time
+
     from ase.build import bulk
 
     atoms = bulk("Si", cubic=True).repeat(4)

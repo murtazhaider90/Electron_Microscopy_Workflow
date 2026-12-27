@@ -22,9 +22,9 @@ you trust.
 
 import hashlib
 import json
-from pathlib import Path
 import runpy
 import sys
+from pathlib import Path
 from typing import Any
 
 import numpy as np

@@ -1,10 +1,10 @@
 """Core contract: snapshots, requests, validation, tools and engine parity."""
 
-from dataclasses import replace
 import math
 import pickle
 import subprocess
 import sys
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -21,9 +21,9 @@ from abtem_ase_workbench.core import (
     SpecimenSnapshot,
     TemSettings,
     WorkbenchError,
+    api,
     translate_exception,
 )
-from abtem_ase_workbench.core import api
 from abtem_ase_workbench.core.specimen_tools import cut_finite_specimen, fit_tilt_safe_box, zone_axis_view
 from abtem_ase_workbench.orientation import set_view_axes, zone_axis_direction
 from abtem_ase_workbench.presets import INSTRUMENT_PRESETS
@@ -350,6 +350,7 @@ def test_vacuum_does_not_change_the_focus():
 @pytest.mark.slow
 def test_sheet_thicker_than_its_cell_is_blocked():
     from ase.build import fcc111
+
     from abtem_ase_workbench import backend
 
     slab = fcc111("Au", (1, 1, 8), vacuum=8)

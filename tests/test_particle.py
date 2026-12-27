@@ -147,7 +147,7 @@ def test_storage_does_not_change_the_image(axes):
 def test_impossible_input_is_explained(change):
     atoms = grain()
     change(atoms)
-    with pytest.raises(ValueError, match="atoms|positions"):
+    with pytest.raises(ValueError, match=r"atoms|positions"):
         as_viewed(atoms, np.eye(3))
 
 

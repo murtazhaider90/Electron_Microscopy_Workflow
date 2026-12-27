@@ -103,6 +103,7 @@ def test_engine_matches_bloch_waves(name):
     up to 0.012 there (see make_bloch_references.py).
     """
     from abtem.core.energy import energy2sigma, energy2wavelength
+
     from abtem_ase_workbench import backend
 
     case, grid = CASES[name], 256

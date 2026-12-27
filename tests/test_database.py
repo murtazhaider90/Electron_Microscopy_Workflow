@@ -1,6 +1,7 @@
 """2D-materials database parser gates (no abTEM, no pymatgen)."""
 
 import json
+
 import numpy as np
 import pytest
 

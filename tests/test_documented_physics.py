@@ -6,15 +6,14 @@ program or abTEM's own functions. The statements after them compare the formulas
 page with abTEM; those need abTEM and run with ``--run-slow``.
 """
 
+import re
 from functools import cache
 from pathlib import Path
-import re
 
 import numpy as np
 import pytest
 from ase import Atoms, units
 from ase.build import bulk, graphene
-
 from test_documented_mathematics import MARK, printed
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
@@ -43,6 +42,7 @@ def sigma(kv):
 def lobato(symbol, g):
     """f_e(g) in Å from the five published pairs of numbers."""
     import json
+
     import abtem
 
     table = Path(abtem.__file__).parent / "parametrizations/data/lobato.json"
@@ -188,7 +188,7 @@ def test_interaction_constant_is_the_relativistic_phase():
     for kv in (60, 200, 300):
         total, rest = gamma(kv) * M0 * C**2, M0 * C**2
 
-        def wave_number(volts):
+        def wave_number(volts, total=total, rest=rest):
             return np.sqrt((total + E * volts) ** 2 - rest**2) / (H * C) * 1e-10
 
         assert wave_number(0) == pytest.approx(1 / wavelength(kv), rel=1e-12)
@@ -692,7 +692,7 @@ def test_numbers_of_the_numerics_page():
         expected[f"angle_{grid}"] = largest_angle(200, 16 / grid)
         for angle in (80, 150):
             expected[f"loss_{grid}_{angle}"] = 100 * placement_loss(200, 16 / grid, angle)
-    found = dict((key, value) for value, key in re.findall(r"([\d.]+)<!--=(\w+)-->", text))
+    found = {key: value for value, key in re.findall(r"([\d.]+)<!--=(\w+)-->", text)}
     assert set(expected) - set(found) == {"loss_256_150"}
     for key, value in found.items():
         digits = len(value.partition(".")[2])

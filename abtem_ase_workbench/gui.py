@@ -47,7 +47,7 @@ from .orientation import nearest_zone_axis, plane_normal_direction, set_view_axe
 from .particle import as_viewed
 from .presets import INSTRUMENT_PRESETS, PRESET_LABELS
 from .validators import validate_run
-from .widgets import NOT_A_NUMBER, Panel, PictureArea, bind_wheel_recursive, make_scrollable_tab, number_or
+from .widgets import NOT_A_NUMBER, PictureArea, bind_wheel_recursive, make_scrollable_tab, number_or
 
 log = logging.getLogger(__name__)
 
@@ -552,7 +552,7 @@ class ABTEMSimulation:
         try:
             self.gui.new_atoms(atoms)
             self.gui.clear_history()
-        except Exception as err:  # event boundary: ASE redraws, and notifies its other windows
+        except Exception as err:  # noqa: BLE001  event boundary: ASE redraws, and notifies its other windows
             report(_("Could not load into ASE GUI"), err)
             return
         # Record provenance.
@@ -726,7 +726,7 @@ class ABTEMSimulation:
             return
         try:
             write(path, apply_view_rotation(*self._viewed_specimen()))
-        except Exception as err:  # event boundary: ASE has a writer for each format, with errors of any kind
+        except Exception as err:  # noqa: BLE001  event boundary: ASE has a writer for each format, with errors of any kind
             report(_("Export failed"), err)
             return
         self._record_output(path, "structure")
@@ -782,7 +782,7 @@ class ABTEMSimulation:
             return  # window closed -> stop the loop
         try:
             self._refresh_view_readout()
-        except Exception as err:  # timer boundary: one bad update must not end the readout
+        except Exception as err:
             if str(err) != self._last_poll_error:  # it comes back every 150 ms
                 self._last_poll_error = str(err)
                 log.exception("The view readout failed")
@@ -874,7 +874,7 @@ class ABTEMSimulation:
     def _format_matrix(a):
         lines = [_("View matrix (rows = crystal x,y,z; col 2 = beam):")]
         for r in a:
-            lines.append("  [{: .3f} {: .3f} {: .3f}]".format(r[0], r[1], r[2]))
+            lines.append(f"  [{r[0]: .3f} {r[1]: .3f} {r[2]: .3f}]")
         return "\n".join(lines)
 
     def _current_view_axes(self):
@@ -953,20 +953,20 @@ class ABTEMSimulation:
     def _on_set_plane_normal(self, hkl=None):
         """Set the view along the normal of plane (h k l) via reciprocal cell."""
         try:
-            h, k, l = (float(t) for t in hkl or (self.hkl_h.value, self.hkl_k.value, self.hkl_l.value))
+            h, k, l_ = (float(t) for t in hkl or (self.hkl_h.value, self.hkl_k.value, self.hkl_l.value))
         except NOT_A_NUMBER:
             ui.error(_("Bad plane"), _("Enter numeric h, k, l."))
             return
         cell = self._valid_cell()
         if cell is None:
             return
-        if h == 0 and k == 0 and l == 0:
+        if h == 0 and k == 0 and l_ == 0:
             ui.error(_("Bad plane"), _("(0 0 0) is not a plane."))
             return
-        self._set_view_direction(plane_normal_direction([h, k, l], cell.reciprocal().array))
-        self._note_view("plane_normal", hkl=[h, k, l])
+        self._set_view_direction(plane_normal_direction([h, k, l_], cell.reciprocal().array))
+        self._note_view("plane_normal", hkl=[h, k, l_])
         self._miller_cell = np.array(cell.array)
-        self.status.text = _("View set normal to plane ({:g} {:g} {:g}).").format(h, k, l)
+        self.status.text = _("View set normal to plane ({:g} {:g} {:g}).").format(h, k, l_)
 
     def _update_zone_readout(self, beam):
         """Refresh the 'Approx zone axis' label from the current beam dir."""
@@ -1067,7 +1067,7 @@ class ABTEMSimulation:
         if len(specimen):
             try:
                 specimen, _axes = self._viewed_specimen()
-            except Exception as err:  # event boundary: shown as the reason why nothing can run
+            except Exception as err:
                 log.info("The specimen cannot be simulated as shown", exc_info=True)
                 return [str(err)], []
         hard, soft = validate_run(
@@ -1147,7 +1147,7 @@ class ABTEMSimulation:
             if out and not want_meta:
                 save_gray_png(img, out)
                 meta["output_image"] = out
-        except Exception as err:  # event boundary: fields, specimen, engine and disk
+        except Exception as err:  # noqa: BLE001  event boundary: fields, specimen, engine and disk
             self.status.text = _("Failed.")
             report(_("TEM simulation failed"), err)
             return
@@ -1203,7 +1203,7 @@ class ABTEMSimulation:
                 log_scale=bool(self.diff_log.value),
                 extra_metadata=self._extra_metadata(),
             )
-        except Exception as err:  # event boundary: fields, specimen, engine and disk
+        except Exception as err:  # noqa: BLE001  event boundary: fields, specimen, engine and disk
             self.status.text = _("Diffraction failed.")
             report(_("Diffraction failed"), err)
             return
@@ -1290,7 +1290,7 @@ class ABTEMSimulation:
                 wave_resolution=int(self.preview_wave_res.value),
                 **lens,
             )
-        except Exception as err:  # event boundary, as in run(); a preview has no dialog
+        except Exception as err:
             log.exception("Preview failed")
             self.status.text = _("Preview failed: {}").format(err)
             return
@@ -1391,7 +1391,7 @@ class ABTEMSimulation:
                 wave_resolution=int(self.wave_res.value),
                 extra_metadata=self._extra_metadata(),
             )
-        except Exception as err:  # event boundary: fields and specimen
+        except Exception as err:  # noqa: BLE001  event boundary: fields and specimen
             report(_("Cannot run"), err)
             return
         prefix = self.bench_prefix.value.strip() or "benchmark"
@@ -1427,7 +1427,7 @@ class ABTEMSimulation:
                     specimen, output_file=os.path.join(folder, fname), **{**settings, **changes}
                 )
                 rows.append(self._bench_row(fname, meta))
-            except Exception as err:  # one failed image must not lose the others; it is listed in the index
+            except Exception as err:
                 log.exception("Sweep image %s failed", fname)
                 rows.append({"filename": fname, "error": str(err)})
                 self.status.text = _("Benchmark image {} / {} FAILED: {}").format(number, len(combinations), err)

@@ -4,11 +4,11 @@ Units are explicit in every field name.  Nothing here imports a GUI toolkit or
 abTEM, so these records can be built, stored and tested anywhere.
 """
 
-from dataclasses import asdict, dataclass, field, fields, replace
 import hashlib
 import json
 import math
 import uuid
+from dataclasses import asdict, dataclass, field, fields, replace
 
 import numpy as np
 from ase import Atoms
@@ -331,7 +331,8 @@ DEFAULT_DETECTORS = (Detector("HAADF", 80.0, 150.0), Detector("ADF", 30.0, 80.0)
 @dataclass(frozen=True)
 class ScanSettings:
     """``region_angstrom`` is (centre right, centre up, width, height), measured from
-    the middle of the specimen's outline as seen on screen, or ``None`` for one repeat of a crystal or the outline of a particle."""
+    the middle of the specimen's outline as seen on screen, or ``None`` for one repeat
+    of a crystal or the outline of a particle."""
 
     step_angstrom: float | None = None
     region_angstrom: tuple | None = None

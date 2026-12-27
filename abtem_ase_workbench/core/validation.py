@@ -252,7 +252,8 @@ def _check_probe(request, report):
         and np.min(box_extent(request.specimen)[:2]) < probe.minimum_box_angstrom
     ):
         report.warn(
-            f"The box is smaller than {probe.minimum_box_angstrom:g} Å, so the probe may overlap itself. Fit a larger box."
+            f"The box is smaller than {probe.minimum_box_angstrom:g} Å, so the probe may overlap itself. "
+            "Fit a larger box."
         )
     return True
 
@@ -422,5 +423,5 @@ def gpu_available() -> bool:
         import cupy  # pyright: ignore[reportMissingImports]
 
         return cupy.cuda.runtime.getDeviceCount() > 0
-    except Exception:  # not installed, or CuPy's own errors for a missing driver or card
+    except Exception:  # noqa: BLE001  not installed, or CuPy's own errors for a missing driver or card
         return False

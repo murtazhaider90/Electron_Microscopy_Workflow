@@ -7,7 +7,7 @@ from ase.io import read, write
 from ase.utils import rotate
 
 from abtem_ase_workbench import backend as be
-from abtem_ase_workbench.orientation import set_view_axes, zone_axis_direction, plane_normal_direction
+from abtem_ase_workbench.orientation import plane_normal_direction, set_view_axes, zone_axis_direction
 
 
 @pytest.fixture

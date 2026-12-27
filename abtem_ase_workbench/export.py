@@ -4,6 +4,8 @@ No Tk: the plugin collects the parameters. Results of the Qt window are written 
 ``application/export.py``, whose replay folder also holds the exact input.
 """
 
+from typing import Any
+
 SCRIPT_TEMPLATE = '''"""Reproduce the current Workbench TEM image with abTEM + ASE.
 Load your structure into `atoms` (e.g. ase.io.read(...)).
 """
@@ -42,7 +44,7 @@ def build_repro_script(params: dict | None) -> str:
     default to zero/sensible values so a partial dict still produces a valid
     file (the user then edits before running it).
     """
-    defaults = dict(
+    defaults: dict[str, Any] = dict(
         view_axes=None,
         treat=None,
         repeat=(1, 1, 1),
@@ -82,4 +84,4 @@ def build_repro_script(params: dict | None) -> str:
     return SCRIPT_TEMPLATE.format(**defaults)
 
 
-__all__ = ["build_repro_script", "SCRIPT_TEMPLATE"]
+__all__ = ["SCRIPT_TEMPLATE", "build_repro_script"]

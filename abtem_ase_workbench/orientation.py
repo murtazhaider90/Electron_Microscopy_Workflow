@@ -238,14 +238,14 @@ def apply_xyz_rotation(
 
 
 __all__ = [
-    "set_view_axes",
-    "zone_axis_direction",
-    "plane_normal_direction",
-    "reduced_triples",
-    "nearest_zone_axis",
-    "validated_view_axes",
-    "resolve_rotate_cell",
-    "rotation_mode_name",
     "apply_view_rotation",
     "apply_xyz_rotation",
+    "nearest_zone_axis",
+    "plane_normal_direction",
+    "reduced_triples",
+    "resolve_rotate_cell",
+    "rotation_mode_name",
+    "set_view_axes",
+    "validated_view_axes",
+    "zone_axis_direction",
 ]

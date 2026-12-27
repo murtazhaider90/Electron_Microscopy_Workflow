@@ -270,6 +270,7 @@ def test_finite_skew_box_rejected_not_tiled(pt13):
 def test_no_atom_is_lost_to_rounding():
     """abTEM 1.0.10 left out atoms at coordinates like -1e-17 Å, without a word."""
     from ase.build import bulk
+
     from abtem_ase_workbench.core.specimen_tools import zone_axis_view
 
     be._load_abtem()

@@ -4,7 +4,6 @@ finite particle must not scatter intensity to the vacuum box border)."""
 
 import numpy as np
 import pytest
-
 from conftest import SI_A
 
 
@@ -15,15 +14,16 @@ def _border_std(im, w=20):
 
 @pytest.mark.slow
 def test_image_finite_and_saved(pt13, tmp_path):
-    from abtem_tem_backend import simulate_tem_from_atoms
     from ase.utils import rotate
+
+    from abtem_tem_backend import simulate_tem_from_atoms
 
     out = str(tmp_path / "pt.png")
     img, meta = simulate_tem_from_atoms(
         pt13, output_file=out, view_axes=rotate("10x,0y,0z"), image_size=64, wave_resolution=64, sampling=0.15
     )
     assert np.isfinite(img).all()
-    assert 0.0 <= img.min() and img.max() <= 1.0
+    assert img.min() >= 0.0 and img.max() <= 1.0
     assert (tmp_path / "pt.png").exists() and (tmp_path / "pt.json").exists()
 
 
@@ -32,8 +32,9 @@ def test_anti_tiling_finite_particle(pt13, monkeypatch):
     """HARD GATE: finite Pt stays in one box with a featureless vacuum border;
     a forced skew calculation box must be rejected before Potential creation."""
     import abtem
-    from abtem_tem_backend import simulate_tem_from_atoms
     from ase.utils import rotate
+
+    from abtem_tem_backend import simulate_tem_from_atoms
 
     before = pt13.copy()
     kw = dict(view_axes=rotate("20x,15y,0z"), image_size=200, wave_resolution=200, sampling=0.12, dose=1e6)
@@ -70,11 +71,11 @@ def test_diffraction_structure_factor_si(si_thick):
     cy, cx = np.unravel_index(int(np.argmax(arr)), arr.shape)
     I0 = arr[cy, cx]
 
-    def I(h, k):
+    def intensity(h, k):
         return arr[cy + h, cx + k] / I0
 
-    forbidden = max(I(2, 0), I(0, 2), I(1, 1))
-    allowed = min(I(2, 2), I(4, 0))
+    forbidden = max(intensity(2, 0), intensity(0, 2), intensity(1, 1))
+    allowed = min(intensity(2, 2), intensity(4, 0))
     assert allowed > 1e-3, f"allowed reflection too weak: {allowed:.2e}"
     assert allowed > 50 * forbidden, f"structure-factor violation: allowed {allowed:.2e} vs forbidden {forbidden:.2e}"
 
@@ -103,7 +104,7 @@ def test_dose_poisson_sqrt_n():
 @pytest.mark.slow
 @pytest.mark.parametrize("slab", ["graphene_slab", "mos2_slab"])
 def test_2d_slab_image_and_diffraction(slab, request, tmp_path):
-    from abtem_tem_backend import simulate_tem_from_atoms, simulate_diffraction_from_atoms
+    from abtem_tem_backend import simulate_diffraction_from_atoms, simulate_tem_from_atoms
 
     atoms = request.getfixturevalue(slab)
     axes = np.eye(3)

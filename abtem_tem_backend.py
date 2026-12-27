@@ -8,6 +8,7 @@ real backend module, so both names refer to the same module object.
 """
 
 import sys as _sys
+
 from abtem_ase_workbench import backend as _backend
 
 _sys.modules[__name__] = _backend

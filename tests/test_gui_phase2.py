@@ -17,13 +17,8 @@ EXPECTED_TABS = [
 
 
 @pytest.fixture
-def tool(si_bulk):
-    try:
-        from ase.gui.gui import GUI
-
-        gui = GUI(images=[si_bulk])
-    except Exception as e:
-        pytest.skip(f"no display: {e}")
+def tool(si_bulk, ase_window):
+    gui = ase_window(si_bulk)
     import ase.gui.ui as ui
 
     ui.error = lambda *a, **k: None
