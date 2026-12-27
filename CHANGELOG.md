@@ -13,6 +13,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   `projection="infinite_exact"`.
 - **Scans stand half a step further to the right and up.** Version 2.1 drew every scan half a step off.
 - Detector rings that a grid cannot hold completely give a warning. They could lose up to 43 % of the signal.
+- Slices thicker than 1 Å give a warning. If they do not fit the layers of a crystal, dark-field signals can be
+  wrong by 16 % and more.
 - Partly occupied sites can be filled at random and averaged.
 - Averages over random copies report their statistical error.
 

@@ -63,21 +63,21 @@ def test_ring_positions_and_their_limited_power_to_identify_the_element(rings):
 @pytest.mark.slow
 def test_silicon_image(silicon):
     numbers, drawn = silicon
-    assert numbers["ncc"] == pytest.approx(0.779, abs=0.01)
+    assert numbers["ncc"] == pytest.approx(0.781, abs=0.005)
     assert numbers["ncc_corrected_for_noise"] == pytest.approx(0.95, abs=0.015)
     assert numbers["ncc_half_cell_right"] < -0.4
     assert numbers["cell_ncc"] > 0.975
     measured = compare.extrema("silicon", drawn["cell"], drawn["size"])["dumbbell_angstrom"]
     simulated = compare.extrema("silicon", drawn["cell_model"], drawn["size"])["dumbbell_angstrom"]
-    assert (measured, simulated) == pytest.approx((1.28, 1.40), abs=0.02)
+    assert (measured, simulated) == pytest.approx((1.30, 1.32), abs=0.02)
 
 
 @pytest.mark.slow
 def test_titanate_image_and_its_known_disagreement():
     numbers, drawn = compare.lattice_image("strontium_titanate")
-    assert numbers["ncc"] == pytest.approx(0.503, abs=0.01)
+    assert numbers["ncc"] == pytest.approx(0.504, abs=0.01)
     assert numbers["ncc_half_cell_right"] < 0 and numbers["ncc_half_cell_both"] < numbers["ncc"] - 0.1
     assert numbers["cell_ncc"] > 0.94
     ratio = compare.extrema("strontium_titanate", drawn["cell"], drawn["size"])["titanium_over_strontium"]
     model = compare.extrema("strontium_titanate", drawn["cell_model"], drawn["size"])["titanium_over_strontium"]
-    assert (ratio, model) == pytest.approx((0.77, 0.45), abs=0.03)
+    assert (ratio, model) == pytest.approx((0.76, 0.47), abs=0.03)

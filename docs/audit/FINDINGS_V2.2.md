@@ -21,7 +21,8 @@ Security findings S1 to S10 are in the [threat model](../THREAT_MODEL.md#finding
 | F8 | Signs and factors of aberrations in other notations were left to the user | Medium | Risk | `core/aberrations.py` | Conversions for Krivanek and Uhlemann–Haider | `test_aberration_notation.py` |
 | F9 | The formula for the loss between grid points was wrong in the documentation | Low | Defect | `NUMERICS.md` | Corrected | `test_atom_placement.py` |
 | F10 | No complete measured image had been compared | Medium | Risk | – | Three public data sets, with disagreements reported | [Validation](../validation/README.md), `test_experimental_validation.py` |
-| F11 | During this work: the first validation run used the setting of F1, so equal silicon atoms differed | Medium | Defect, never released | `docs/validation/simulate.py` | Repeated with exact placement; both results are reported | [Validation](../validation/README.md#a-correction-made-on-the-way) |
+| F11 | During this work: the first validation runs used the setting of F1 and, for silicon, slices that did not fit the layers (F12), so equal silicon atoms differed | Medium | Defect, never released | `docs/validation/simulate.py` | Repeated; first and last results are reported | [Validation](../validation/README.md#a-correction-made-on-the-way) |
+| F12 | Slices about as thick as the layers of atoms displace the layers without a message: 16 % to a factor of two in a narrow dark-field ring of silicon. Only with slices above the usual 1 Å | High | Defect (engine divides into whole slices) | `core/validation.py` | Warning above 1 Å, was 2 Å | `test_slices_that_do_not_fit_the_layers_displace_them_and_are_warned_about` |
 
 Open, and not defects of this program: the average potential of silicon and MgO, whole against cut atoms for
 heavy elements, the brightness of titanium in the strontium titanate image. See

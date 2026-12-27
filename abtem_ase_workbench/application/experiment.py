@@ -45,22 +45,22 @@ class ExperimentImage:
     array: np.ndarray
     path: str = ""
     pixel_nm: float | None = None
-    calibration_source: str = "unknown"  # entered | from file | unknown
+    calibration_source: str = "unknown"  # entered | from file | fitted (to a simulation) | unknown
     notes: tuple = ()
 
     def __post_init__(self):
-        if self.calibration_source not in ("entered", "from file", "unknown"):
+        if self.calibration_source not in ("entered", "from file", "fitted", "unknown"):
             raise ValueError("Unknown calibration source.")
         if self.array.flags.writeable:
             object.__setattr__(self, "array", _read_only(np.array(self.array, copy=True)))
 
-    def with_calibration(self, pixel_nm):
-        """Copy with a typed-in pixel size; ``None`` or 0 means unknown."""
+    def with_calibration(self, pixel_nm, source="entered"):
+        """Copy with another pixel size; ``None`` or 0 means unknown."""
         if not pixel_nm:
             return replace(self, pixel_nm=None, calibration_source="unknown")
         if not (math.isfinite(pixel_nm) and pixel_nm > 0):
             raise WorkbenchError("bad_calibration", "The pixel size must be greater than zero.")
-        return replace(self, pixel_nm=float(pixel_nm), calibration_source="entered")
+        return replace(self, pixel_nm=float(pixel_nm), calibration_source=source)
 
 
 def _tiff_pixel_nm(image):

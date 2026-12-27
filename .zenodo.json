@@ -1,0 +1,12 @@
+{
+  "title": "Electron Microscopy Workbench",
+  "description": "Desktop application and Python package that simulate transmission electron microscope images and diffraction patterns of an atomic model at the angle seen on screen, and compare them with measurements. Structures are handled by ASE and electron scattering by abTEM.",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [{"name": "Electron Microscopy Workbench contributors"}],
+  "keywords": ["transmission electron microscopy", "STEM", "electron diffraction", "multislice", "image simulation", "ASE", "abTEM"],
+  "related_identifiers": [
+    {"identifier": "10.12688/openreseurope.13015.2", "relation": "requires", "scheme": "doi"},
+    {"identifier": "10.1088/1361-648X/aa680e", "relation": "requires", "scheme": "doi"}
+  ]
+}

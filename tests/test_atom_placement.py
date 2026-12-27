@@ -225,3 +225,37 @@ def test_exact_placement_does_not_lift_the_limit_of_the_grid():
     )
     with pytest.raises(WorkbenchError, match="only holds angles"):
         run_simulation(request)
+
+
+def test_slices_that_do_not_fit_the_layers_displace_them_and_are_warned_about():
+    """Silicon along [110] has 26 layers here, 1.9201 Å apart. "1.92 Å" makes 27 steps for them.
+
+    Slices that fit and slices of half the distance agree (0.4 %; 6 % with abTEM 1.0.10).
+    The uneven ones do not, and abTEM 1.1 then also
+    makes the two halves of the cell differ, which are the same crystal 1.92 Å apart along the beam.
+    """
+    a, c = 5.431, 5.431 / np.sqrt(2)
+    places = [(1 / 8, 0, 1 / 4), (3 / 8, 0, 3 / 4), (5 / 8, 1 / 2, 3 / 4), (7 / 8, 1 / 2, 1 / 4)]
+    cell = Atoms("Si4", scaled_positions=places, cell=[a, c, c], pbc=True).repeat((1, 1, 13))
+    base = SimulationRequest(
+        SpecimenSnapshot.from_atoms(cell),
+        np.eye(3),
+        mode="stem",
+        numerics=NumericalSettings(192, projection="infinite_exact"),
+        probe=ProbeSettings(20, minimum_box_angstrom=7.5),
+        scan=ScanSettings(c / 4, None, (Detector("ring", 70, 110),)),  # 6 x 4 points
+    )
+
+    def scan(slices):
+        request = base.with_changes(numerics=NumericalSettings(192, slices, projection="infinite_exact"))
+        return run_simulation(request).channels[0].array.astype(float), validate_request(request).warnings
+
+    def change(image, other):
+        return np.sqrt(np.mean((image - other) ** 2)) / other.mean()
+
+    fitting, _ = scan(c / 2 * (1 + 1e-9))
+    thin, quiet = scan(0.96)
+    uneven, warned = scan(1.92)
+    half = np.roll(fitting, (fitting.shape[0] // 2, fitting.shape[1] // 2), (0, 1))
+    assert change(half, fitting) < 0.03 and change(thin, fitting) < 0.1 and change(uneven, fitting) > 0.15
+    assert [w for w in warned if "layers" in w] and not [w for w in quiet if "layers" in w]

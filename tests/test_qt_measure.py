@@ -148,3 +148,15 @@ def test_figure_for_print_and_hyperspy_file(qtbot, tmp_path, mode, shown_channel
         stored = []
         file.visititems(lambda name, item: stored.append(item[()]) if name.endswith("/data") else None)
     np.testing.assert_allclose(stored[0], values)
+
+
+def test_fitted_pixel_size_says_so_and_can_be_undone(case):
+    measure = case.measurements
+    case.set_experiment(case.experiment.with_calibration(0.0202))
+    measure.model.setCurrentText("Shift, turn and pixel size")
+    measure.align_button.click()
+    assert case.experiment.pixel_nm == pytest.approx(0.02, rel=2e-3) and case.pixel_field.value() < 0.0201
+    assert "fitted to the simulated crystal" in case.file_label.text()
+    assert case.record()["experiment"]["calibration_source"] == "fitted"
+    case.actions["undo"].trigger()
+    assert case.experiment.pixel_nm == 0.0202 and case.pixel_field.value() == pytest.approx(0.0202)

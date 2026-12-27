@@ -416,7 +416,7 @@ class CompareView(QMainWindow):
             self._history.append((self.alignment, self.experiment))
             self.alignment = alignment
             if pixel_nm:
-                self.experiment = self.experiment.with_calibration(pixel_nm)
+                self.experiment = self.experiment.with_calibration(pixel_nm, "fitted")
         self._show_alignment()
         self._refresh()
 
@@ -610,6 +610,7 @@ class CompareView(QMainWindow):
             source = {
                 "entered": "entered by you, not verified",
                 "from file": "from file, not verified",
+                "fitted": "fitted to the simulated crystal",
                 "unknown": "unknown",
             }.get(image.calibration_source, image.calibration_source)
             size = f"{image.pixel_nm:.4g} {unit}, {source}" if image.pixel_nm else "unknown"

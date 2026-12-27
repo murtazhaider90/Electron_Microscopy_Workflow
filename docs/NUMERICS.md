@@ -160,6 +160,11 @@ with exact placement.
   points it is slightly worse. The probable reason: abTEM corrects for the sharing by up to 2 % even for atoms on
   grid points, and here that offsets part of the error of the coarse grid.
 - Slices of 1 Å are enough for both. With 2 Å, gold is 5 % off in the dark field.
+- **Do not use slices about as thick as the layers of atoms.** abTEM divides the box into equal steps and rounds
+  their number up. Silicon along [110] has 26 layers in 49.924 Å, 1.9202 Å apart. "1.92 Å" gives 27 steps, and the
+  layers are displaced along the beam by up to one of them. Between 70 and 110 mrad the scan then changes by 16 % with
+  abTEM 1.1, and more than doubles with 1.0.10. Exactly one step for each layer and steps of 0.96 Å agree
+  within 0.4 % (6 % with 1.0.10). The window warns above 1 Å *(*`test_slices_that_do_not_fit_the_layers…`*)*.
 - PRISM with interpolation 1 equals the exact scan within 10⁻⁵ for both crystals (256 points, ring 80 to 110 mrad).
 
 `python tests/convergence_materials.py` repeats this section.

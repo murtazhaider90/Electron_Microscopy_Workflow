@@ -90,7 +90,7 @@ def rings(name):
             rotation(point),
             mode="diffraction",
             microscope=MicroscopeSettings(voltage_kv=200),
-            numerics=NumericalSettings(320),
+            numerics=NumericalSettings(320, projection="infinite_exact"),
             diffraction=DiffractionSettings(max_angle_mrad=42, block_direct_beam=False),
             thermal=thermal,
         )
@@ -139,7 +139,7 @@ def titanate_cell():
     )
 
 
-def scan(cell, depth, voltage, semiangle, slices, vibration, copies=5):
+def scan(cell, depth, voltage, semiangle, slices, vibration, copies=20):
     layers = max(1, round(depth / cell.cell[2, 2]))
     specimen = cell.repeat((1, 1, layers))
     result = run_simulation(
@@ -159,7 +159,14 @@ def scan(cell, depth, voltage, semiangle, slices, vibration, copies=5):
 
 CASES = {
     # cell, kV, slices [Å], vibration, [(thickness [Å], probe semi-angle [mrad]), ...]
-    "silicon": (silicon_cell, 200, 1.92, rms(0.488), [(50, 20), (100, 20), (50, 15), (50, 25), (200, 20)]),
+    # One slice for each layer of atoms. 1.92 Å would give 27 steps for 26 layers.
+    "silicon": (
+        silicon_cell,
+        200,
+        5.4310 / math.sqrt(8) * (1 + 1e-9),
+        rms(0.488),
+        [(50, 20), (100, 20), (50, 15), (50, 25), (200, 20)],
+    ),
     "strontium_titanate": (
         titanate_cell,
         200,

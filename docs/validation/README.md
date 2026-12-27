@@ -7,8 +7,8 @@ separate question, answered in [Verification](../VERIFICATION.md).
 | Case | Result | What it supports |
 | --- | --- | --- |
 | [Gold rings](#gold-nanoparticles-ring-pattern) | Eight rings within 0.5 % of the expected radii. Ring intensities 18 % off | The pattern is face-centred cubic. Intensities are **not** good enough to tell gold from aluminium |
-| [Silicon [110]](#silicon-110-haadf) | Correlation 0.78 of at most 0.82 with this noise. Averaged cell: 0.98 | Column positions and shape. Atom pairs measured 9 % closer than simulated |
-| [Strontium titanate [001]](#strontium-titanate-001-haadf) | Correlation 0.50 in a noisy image. Averaged cell: 0.95 | Positions and the order of brightness. **Titanium columns are much brighter than simulated** |
+| [Silicon [110]](#silicon-110-haadf) | Correlation 0.78 of at most 0.82 with this noise. Averaged cell: 0.98 | Column positions and shape. Atom pairs 1.30 Å apart, simulated 1.32 Å |
+| [Strontium titanate [001]](#strontium-titanate-001-haadf) | Correlation 0.50 in a noisy image. Averaged cell: 0.96 | Positions and the order of brightness. **Titanium columns are much brighter than simulated** |
 
 Repeat it with `python docs/validation/compare.py`. The simulations come from
 [`simulate.py`](simulate.py), sources and licences are in [`data/README.md`](data/README.md), and
@@ -25,8 +25,22 @@ thickness, tilt and detector angles are not known. That is the main limit of thi
 | Varied, all results reported | Aluminium instead of gold | 50, 100, 200 Å; 15, 20, 25 mrad; inner angle 50, 70, 90 mrad | 50, 100 Å; inner angle 50, 70, 90 mrad |
 | Fitted | Centre, pixel size, smooth background, one scale, one width | Lattice vectors, position, gain, offset, blur | The same |
 
-Ranges were chosen before the first comparison, and no setting of the simulation was changed after it. The
-outer detector angle was taken as 160 mrad. Specimen preparation is not documented for any of the files.
+Ranges were chosen before the first comparison.
+
+### A correction made on the way
+
+The first simulations used abTEM's own placement of atoms, which shares each atom between grid points
+([Numerics](../NUMERICS.md#atoms-between-grid-points)). Equal silicon atoms then came out unequal. That was seen in
+the *simulation* alone, and all simulations were repeated with exact placement. Nothing else was changed.
+
+| | First, atoms shared | Now, exact places | Measured |
+| --- | --- | --- | --- |
+| Silicon: distance of a pair | 1.40 Å | 1.32 Å | 1.30 Å |
+| Silicon: dip between the atoms | 0.42 | 0.32 | 0.38 |
+| Silicon: correlation, whole image | 0.779 | 0.781 | – |
+| Titanate: titanium over strontium | 0.45 | 0.47 | 0.76 |
+@@GOLD@@
+The outer detector angle was taken as 160 mrad. Specimen preparation is not documented for any of the files.
 
 ## Gold nanoparticles, ring pattern
 
@@ -54,11 +68,11 @@ outer detector angle was taken as 160 mrad. Specimen preparation is not document
 - **Whole image.** Correlation 0.78 over 147 456 pixels. Two scans of the same area agree with each other by
   0.67, so even a perfect model could only reach √0.67 = 0.82. Corrected for noise: 0.95.
 - **Wrong position.** Shifted by half a cell, the correlation is −0.47.
-- **Averaged cell** (50 cells). Correlation 0.98. The rest is 3.4 times the noise, so the difference is real. The
-  measured pair is 1.28 Å apart, against 1.40 Å in the simulation after the same blur and 1.36 Å in the
-  crystal. The dip between the atoms is 0.37 deep, against 0.42.
-- **What it cannot decide.** Thickness and detector angle change the correlation by less than 0.001 for the
-  best candidates. The blur (0.3 Å) stands for source size, vibration of the microscope and focus together.
+- **Averaged cell** (50 cells). Correlation 0.98. The rest is 3.1 times the noise, so a real difference remains. The
+  measured pair is 1.30 Å apart, against 1.32 Å in the simulation after the same blur and 1.36 Å in the
+  crystal. The dip between the atoms is 0.38 deep, against 0.32.
+- **What it cannot decide.** Between 50 and 100 Å, with any of the probe angles and detectors, the correlation stays
+  between 0.778 and 0.781. Only 200 Å fits worse (0.746). The blur (0.3 Å) stands for source size, vibration of the microscope and focus together.
 - **Calibration.** The lattice gives 0.0837 and 0.0847 Å per pixel, the file 0.0867 Å.
 
 ## Strontium titanate [001], HAADF
@@ -67,8 +81,8 @@ outer detector angle was taken as 160 mrad. Specimen preparation is not document
 
 - **Whole image.** Correlation 0.50. There is only one scan, so the limit set by noise is unknown. Half a cell to
   the side it is −0.23, and with strontium and titanium exchanged 0.37.
-- **Averaged cell** (133 cells). Correlation 0.95; the rest is 2.9 times the noise.
-- **Disagreement.** Above the background, titanium columns have 0.77 of the signal of strontium, but only 0.45 in
+- **Averaged cell** (133 cells). Correlation 0.96; the rest is 2.9 times the noise.
+- **Disagreement.** Above the background, titanium columns have 0.76 of the signal of strontium, but only 0.47 in
   the best simulation. Changing thickness or inner angle within the ranges above does not remove it. Possible reasons are
   a smaller inner angle than assumed, tilt, a surface layer or a thicker specimen. The file does not allow a
   decision, so none is claimed. That the crystal is strontium titanate was also taken from its lattice and
@@ -80,6 +94,8 @@ outer detector angle was taken as 160 mrad. Specimen preparation is not document
   thereby removed from the comparison, not tested.
 - Distortion that changes within the image stays: 4 × 4 parts move by 0.04 Å (silicon) and 0.08 Å (titanate)
   against the model, root mean square.
-- Vibration was averaged over five copies. That error is small against the noise of the images.
+- Vibration was averaged over 20 copies. Equal columns of silicon still differ by a few per cent by chance, so
+  differences of that size between measurement and simulation mean nothing. A first run with five copies gave
+  up to 10 %.
 - Gain and offset of the detector are unknown and fitted. **Absolute intensity is therefore not tested here.**
   [Published detector signals](../VERIFICATION.md#dark-field-signals) test it for atoms and thin sheets.

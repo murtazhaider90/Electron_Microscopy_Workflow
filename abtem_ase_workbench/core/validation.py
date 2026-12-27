@@ -182,8 +182,11 @@ def _check_slices_and_potential(numerics, report):
         report.error(
             "bad_slices", "Slice thickness must be between 0.1 and 10 Å.", "Use 1 Å unless you test convergence."
         )
-    elif slices > 2:
-        report.warn("Slices above 2 Å are thicker than most atomic layers and make the result less accurate.")
+    elif slices > 1:
+        report.warn(
+            "Slices above 1 Å can hold the atomic layers unevenly, which moves them along the beam and can change "
+            "dark-field signals by a quarter. Use 1 Å or less."
+        )
     if numerics.parametrization not in PARAMETRIZATIONS or numerics.projection not in PROJECTIONS:
         report.error("bad_potential", "Unknown potential model.", "Choose one from the list.")
     if numerics.projection == "finite" and _within(slices, 0.26, 10):
