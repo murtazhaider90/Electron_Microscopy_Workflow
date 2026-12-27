@@ -1,29 +1,27 @@
-"""Pre-run validation for simulation requests.
+"""Checks before a run in the ASE window's plugin.
 
-Returns (hard_errors, soft_warnings) lists of readable strings so the GUI can
-display them as a modal error or a confirm dialog, respectively. No Tk and no
-abTEM import at module load time — the caller passes a ``have_abtem`` flag.
+The Qt window and scripts use ``core.validation``, which checks a complete request.
+The plugin has no request: its fields allow separate image and wave grids, a
+sampling, and a sweep. So only these advisory checks are made here, and the limits
+of physics and geometry are left to the backend, which both share.
 """
 
-from typing import List, Tuple
-
 import numpy as np
-
-Lists = Tuple[List[str], List[str]]
+from ase import Atoms
 
 
 def validate_run(
-    atoms,
+    atoms: Atoms | None,
     *,
     kind: str = "image",
     have_abtem: bool = True,
-    rotate_cell_effective,
+    rotate_cell_effective: bool | None,
     image_size: int = 512,
     wave_resolution: int = 512,
     sampling: float = 0.05,
     sweep_total: int = 0,
-) -> Lists:
-    """Collect readable error/warning strings for the current request.
+) -> tuple[list[str], list[str]]:
+    """``(errors, warnings)`` as sentences: errors stop the run, warnings ask first.
 
     Parameters
     ----------
@@ -35,8 +33,8 @@ def validate_run(
     image_size, wave_resolution, sampling : current grid/sampling settings.
     sweep_total : for ``kind="sweep"``, the number of combinations.
     """
-    hard: List[str] = []
-    soft: List[str] = []
+    hard: list[str] = []
+    soft: list[str] = []
 
     if not have_abtem:
         hard.append("abTEM is not installed (pip install abtem).")
@@ -45,11 +43,7 @@ def validate_run(
         hard.append("No structure is loaded.")
         return hard, soft
 
-    try:
-        vol = float(abs(np.linalg.det(np.asarray(atoms.cell.array, float))))
-    except Exception:
-        vol = 0.0
-    if vol < 1e-9:
+    if abs(np.linalg.det(atoms.cell.array)) < 1e-9:
         hard.append("The cell has zero volume — abTEM needs a valid box.")
 
     is_periodic = bool(np.any(atoms.pbc))
@@ -59,31 +53,23 @@ def validate_run(
             "this can tile copies. Consider Auto or Finite particle."
         )
 
-    if atoms.pbc.tolist() == [True, True, False]:
-        try:
-            if float(atoms.cell.lengths()[2]) < 2.0:
-                soft.append("2D slab has little/no vacuum along z.")
-        except Exception:
-            pass
+    if atoms.pbc.tolist() == [True, True, False] and atoms.cell.lengths()[2] < 2.0:
+        soft.append("2D slab has little/no vacuum along z.")
 
-    try:
-        isz = int(image_size)
-        wres = int(wave_resolution)
-        if kind != "preview" and (isz > 2048 or wres > 2048):
-            soft.append("Large grid ({}×{} / {} gpts) — this may be slow and memory-heavy.".format(isz, isz, wres))
-        s = float(sampling)
-        if s > 0.3:
-            soft.append("Sampling {:.3g} Å/pixel is coarse — high angles may alias.".format(s))
-        elif s < 0.01:
-            soft.append("Sampling {:.3g} Å/pixel is very fine — slow.".format(s))
-    except Exception:
-        pass
+    if kind != "preview" and max(image_size, wave_resolution) > 2048:
+        soft.append(
+            f"Large grid ({image_size}×{image_size} / {wave_resolution} gpts) — this may be slow and memory-heavy."
+        )
+    if sampling > 0.3:
+        soft.append(f"Sampling {sampling:.3g} Å/pixel is coarse — high angles may alias.")
+    elif sampling < 0.01:
+        soft.append(f"Sampling {sampling:.3g} Å/pixel is very fine — slow.")
 
     if kind == "diffraction" and not is_periodic:
         soft.append("Diffraction of a non-periodic structure gives a diffuse pattern rather than sharp spots.")
 
     if kind == "sweep" and sweep_total > 200:
-        soft.append("Sweep will produce {} images — this may take a long time.".format(sweep_total))
+        soft.append(f"Sweep will produce {sweep_total} images — this may take a long time.")
 
     return hard, soft
 

@@ -59,3 +59,33 @@ def test_search_filter(tmp_path):
 def test_unsupported_format_raises():
     with pytest.raises(db.PymatgenRequired):
         db.structure_dict_to_atoms({"not": "a structure"})
+
+
+def test_shared_sites_keep_the_main_element_and_their_occupancy():
+    """Up to 2.1 the first element of a shared site was used, without a word."""
+    from abtem_ase_workbench.core.specimen_tools import occupancy_problem
+
+    sites = [dict(site) for site in _REC["structure"]["sites"]]
+    assert occupancy_problem(db.structure_dict_to_atoms(_REC["structure"])) is None
+    sites[0]["species"] = [{"element": "Mo", "occu": 0.3}, {"element": "W", "occu": 0.7}]
+    atoms = db.structure_dict_to_atoms({**_REC["structure"], "sites": sites})
+    assert atoms.get_chemical_symbols() == ["W", "S", "S"]
+    assert atoms.info["occupancy"]["0"] == {"Mo": 0.3, "W": 0.7}
+    assert "Mo/W" in occupancy_problem(atoms)
+
+
+def test_cartesian_sites():
+    cell = np.array(_REC["structure"]["lattice"]["matrix"])
+    sites = [{"species": s["species"], "xyz": (np.array(s["abc"]) @ cell).tolist()} for s in _REC["structure"]["sites"]]
+    direct = db.structure_dict_to_atoms(_REC["structure"])
+    assert np.allclose(db.structure_dict_to_atoms({**_REC["structure"], "sites": sites}).positions, direct.positions)
+
+
+def test_unreadable_files_and_lines_are_logged(tmp_path, caplog):
+    (tmp_path / "good.xyz").write_text("1\n\nPt 0 0 0\n")
+    (tmp_path / "bad.cif").write_text("not a crystal")
+    assert [entry.id for entry in db.load_c2db_folder(str(tmp_path))] == ["good.xyz"]
+    assert "bad.cif" in caplog.text
+    (tmp_path / "db.jsonl").write_text(json.dumps(_REC) + "\n{broken\n", encoding="utf-8")
+    assert len(db.load_2dmatpedia(str(tmp_path / "db.jsonl"))) == 1
+    assert "1 lines are not JSON" in caplog.text

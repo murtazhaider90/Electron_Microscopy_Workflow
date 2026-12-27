@@ -7,15 +7,17 @@ Does NOT edit your ASE installation. For a permanent menu-item install, use
 """
 
 import sys
+from typing import Any
 
 
-def register_tool():
+def register_tool() -> None:
     """Attach the tool launcher + menu item to the ``GUI`` class in place."""
-    import ase.gui.gui as guimod
+    import ase.gui.gui
     import ase.gui.ui as ui
     from ase.gui.i18n import _
 
-    if getattr(guimod.GUI, "_abtem_registered", False):
+    window: Any = ase.gui.gui.GUI  # it gets two attributes that ASE does not declare
+    if getattr(window, "_abtem_registered", False):
         return
 
     def abtem_tem_window(self, key=None):
@@ -23,9 +25,9 @@ def register_tool():
 
         return ABTEMSimulation(self)
 
-    guimod.GUI.abtem_tem_window = abtem_tem_window
+    window.abtem_tem_window = abtem_tem_window
 
-    _orig_get_menu_data = guimod.GUI.get_menu_data
+    _orig_get_menu_data = window.get_menu_data
     tools_title = _("_Tools")
     item_label = _("Electron Microscopy Workbench")
 
@@ -40,32 +42,17 @@ def register_tool():
             data.insert(-1, (_("Microscopy"), [item]))
         return data
 
-    guimod.GUI.get_menu_data = get_menu_data
-    guimod.GUI._abtem_registered = True
+    window.get_menu_data = get_menu_data
+    window._abtem_registered = True
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int | None:
     """Entry point for the ``abtem-ase-gui`` console command."""
     argv = list(sys.argv[1:] if argv is None else argv)
     register_tool()
-    try:
-        from ase.cli.main import main as ase_main
+    from ase.cli.main import main as ase_main
 
-        return ase_main(args=["gui"] + argv)
-    except SystemExit:
-        raise
-    except Exception:
-        # Minimal fallback launcher.
-        from ase.atoms import Atoms
-        from ase.gui.gui import GUI
-        from ase.gui.images import Images
-
-        images = Images()
-        if argv:
-            images.read(argv)
-        else:
-            images.initialize([Atoms()])
-        GUI(images).run()
+    return ase_main(args=["gui", *argv])
 
 
 if __name__ == "__main__":

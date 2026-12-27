@@ -17,21 +17,21 @@ fall back to pymatgen, and if pymatgen is missing we raise ``PymatgenRequired``
 with a clear message instead of crashing.
 """
 
+import glob
+import importlib.util
+import json
+import logging
 import os
 import re
-import glob
-import json
+from typing import Any
 
+import numpy as np
 from ase import Atoms
 from ase.io import read as ase_read
 
-try:
-    from pymatgen.core import Structure as _PmgStructure
-    from pymatgen.io.ase import AseAtomsAdaptor as _AseAdaptor
+HAVE_PYMATGEN = importlib.util.find_spec("pymatgen") is not None  # imported on use: it is slow to load
 
-    HAVE_PYMATGEN = True
-except Exception:
-    HAVE_PYMATGEN = False
+log = logging.getLogger(__name__)
 
 
 class PymatgenRequired(Exception):
@@ -42,8 +42,16 @@ class Entry:
     """A single searchable database record."""
 
     def __init__(
-        self, id=None, formula=None, name=None, metadata=None, atoms=None, raw_structure=None, source=None, path=None
-    ):
+        self,
+        id: Any = None,
+        formula: str | None = None,
+        name: str | None = None,
+        metadata: dict | None = None,
+        atoms: Atoms | None = None,
+        raw_structure: dict | None = None,
+        source: str | None = None,
+        path: str | None = None,
+    ) -> None:
         self.id = id
         self.formula = formula
         self.name = name
@@ -53,17 +61,18 @@ class Entry:
         self._atoms = atoms
         self._raw_structure = raw_structure
 
-    def to_atoms(self):
+    def to_atoms(self) -> Atoms:
         """Return an ASE ``Atoms`` for this entry (built on demand)."""
         if self._atoms is not None:
             return self._atoms
         if self.path is not None:
-            return ase_read(self.path)
+            return load_local_file(self.path)
         if self._raw_structure is not None:
             return structure_dict_to_atoms(self._raw_structure)
         raise ValueError("entry has no structure data")
 
-    def search_text(self):
+    def search_text(self) -> str:
+        """Lower-case text that a search looks in."""
         return " ".join(str(x) for x in (self.id, self.formula, self.name, self.source) if x is not None).lower()
 
 
@@ -79,69 +88,75 @@ def _clean_element(sym):
         raise ValueError("missing element")
     m = _ELEMENT_RE.match(str(sym))
     if not m:
-        raise ValueError("unrecognised element %r" % (sym,))
+        raise ValueError(f"unrecognised element {sym!r}")
     return m.group(0)
 
 
-def _site_element(site):
-    sp = site.get("species")
-    if isinstance(sp, list) and sp:
-        first = sp[0]
-        el = first.get("element") or first.get("specie") or first.get("label") or first.get("symbol")
-        return _clean_element(el)
-    if isinstance(sp, str):
-        return _clean_element(sp)
-    return _clean_element(site.get("label") or site.get("element"))
+def _site_species(site):
+    """``{element: occupancy}`` of one site, in the order of the file."""
+    species = site.get("species")
+    if not (isinstance(species, list) and species):
+        return {_clean_element(species if isinstance(species, str) else site.get("label") or site.get("element")): 1.0}
+    out = {}
+    for item in species:
+        name = item.get("element") or item.get("specie") or item.get("label") or item.get("symbol")
+        element = _clean_element(name)
+        out[element] = out.get(element, 0.0) + float(item.get("occu", 1.0))
+    return out
 
 
-def structure_dict_to_atoms(s):
+def _parse_structure(s):
+    species = [_site_species(site) for site in s["sites"]]
+    symbols = [max(site, key=lambda element: site[element]) for site in species]  # the main element
+    fractional = all(site.get("abc") is not None for site in s["sites"])
+    positions = [site["abc" if fractional else "xyz"] for site in s["sites"]]
+    where = {"scaled_positions" if fractional else "positions": positions}
+    atoms = Atoms(symbols=symbols, cell=s["lattice"]["matrix"], pbc=True, **where)
+    if any(len(site) > 1 or min(site.values()) < 1 - 1e-3 for site in species):
+        # Recorded as ASE does for CIF files, so that the windows can warn about it.
+        atoms.info["occupancy"] = {str(number): site for number, site in enumerate(species)}
+        atoms.set_array("spacegroup_kinds", np.arange(len(atoms)))
+    return atoms
+
+
+def structure_dict_to_atoms(s: dict) -> Atoms:
     """Convert a pymatgen-style structure dict to ASE ``Atoms``.
 
     Tries a direct manual parse first (no pymatgen needed); falls back to
-    pymatgen if available; otherwise raises ``PymatgenRequired``.
+    pymatgen if available; otherwise raises ``PymatgenRequired``. A site shared by
+    several elements becomes a full atom of the main one, with the occupancies in
+    ``atoms.info["occupancy"]``.
     """
     try:
-        lattice = s["lattice"]["matrix"]
-        sites = s["sites"]
-        symbols, scaled, cart = [], [], []
-        use_frac = True
-        for site in sites:
-            symbols.append(_site_element(site))
-            if "abc" in site and site["abc"] is not None:
-                scaled.append(site["abc"])
-            elif "xyz" in site and site["xyz"] is not None:
-                use_frac = False
-                cart.append(site["xyz"])
-            else:
-                raise KeyError("site has neither abc nor xyz")
-        if use_frac:
-            return Atoms(symbols=symbols, scaled_positions=scaled, cell=lattice, pbc=True)
-        return Atoms(symbols=symbols, positions=cart, cell=lattice, pbc=True)
-    except Exception as manual_err:
+        return _parse_structure(s)
+    except (AttributeError, KeyError, TypeError, ValueError) as manual_err:
         if HAVE_PYMATGEN:
+            from pymatgen.core import Structure  # pyright: ignore[reportMissingImports]
+            from pymatgen.io.ase import AseAtomsAdaptor  # pyright: ignore[reportMissingImports]
+
             try:
-                return _AseAdaptor.get_atoms(_PmgStructure.from_dict(s))
-            except Exception as pmg_err:
-                raise ValueError("could not parse structure: %s" % (pmg_err,))
+                return AseAtomsAdaptor.get_atoms(Structure.from_dict(s))
+            except Exception as pmg_err:  # pymatgen's parsers raise many kinds; the cause is kept
+                raise ValueError(f"could not parse structure: {pmg_err}") from pmg_err
         raise PymatgenRequired(
             "This database format requires pymatgen. Install with "
-            "`pip install pymatgen`.  (manual parse failed: %s)" % (manual_err,)
-        )
+            f"`pip install pymatgen`.  (manual parse failed: {manual_err})"
+        ) from manual_err
 
 
 # ---------------------------------------------------------------------------
 # loaders
 # ---------------------------------------------------------------------------
-def load_local_file(path):
-    """Read a single local structure file into ASE ``Atoms``."""
-    return ase_read(path)
+def load_local_file(path: str) -> Atoms:
+    """Read a single local structure file into ASE ``Atoms``: the last one, if it holds several."""
+    atoms: Any = ase_read(path)
+    return atoms
 
 
 def _read_json_or_jsonl(path):
     """Return a list of dict records from a JSON or JSON-lines file."""
-    with open(path, "r") as fh:
+    with open(path, encoding="utf-8") as fh:
         text = fh.read()
-    text_stripped = text.lstrip()
     # Try a single JSON document first.
     try:
         obj = json.loads(text)
@@ -158,7 +173,7 @@ def _read_json_or_jsonl(path):
     except json.JSONDecodeError:
         pass
     # Fall back to JSON-lines.
-    records = []
+    records, skipped = [], 0
     for line in text.splitlines():
         line = line.strip().rstrip(",")
         if not line or line in "[]":
@@ -166,7 +181,9 @@ def _read_json_or_jsonl(path):
         try:
             records.append(json.loads(line))
         except json.JSONDecodeError:
-            continue
+            skipped += 1
+    if skipped:
+        log.warning("%s: %d lines are not JSON and were skipped", os.path.basename(path), skipped)
     return records
 
 
@@ -194,7 +211,7 @@ def _first(d, *keys):
     return None
 
 
-def load_2dmatpedia(path):
+def load_2dmatpedia(path: str) -> list[Entry]:
     """Parse a 2DMatPedia-style JSON/JSONL file into ``Entry`` objects."""
     docs = _read_json_or_jsonl(path)
     entries = []
@@ -215,7 +232,7 @@ def load_2dmatpedia(path):
 _STRUCT_EXTS = ("*.cif", "*.xyz", "*.extxyz", "*.json", "*.traj", "*.vasp", "POSCAR*", "CONTCAR*", "*.gen", "*.pdb")
 
 
-def load_c2db_folder(path):
+def load_c2db_folder(path: str) -> list[Entry]:
     """Index a folder of downloaded structure files (C2DB-style)."""
     files = []
     for pattern in _STRUCT_EXTS:
@@ -223,12 +240,9 @@ def load_c2db_folder(path):
     entries = []
     for f in sorted(set(files)):
         try:
-            atoms = ase_read(f)
-        except Exception:
-            continue
-        if isinstance(atoms, list):
-            atoms = atoms[-1] if atoms else None
-        if atoms is None:
+            atoms = load_local_file(f)
+        except Exception as exc:  # ASE has a parser for each format, with errors of any kind
+            log.warning("%s was skipped: %s: %s", f, type(exc).__name__, exc)
             continue
         entries.append(
             Entry(
@@ -243,7 +257,7 @@ def load_c2db_folder(path):
     return entries
 
 
-def filter_entries(entries, term):
+def filter_entries(entries: list[Entry], term: str | None) -> list[Entry]:
     """Case-insensitive substring filter across id/formula/name/source."""
     term = (term or "").strip().lower()
     if not term:

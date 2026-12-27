@@ -1,7 +1,7 @@
-"""Reproducibility helpers: a standalone Python script that reproduces the
-current simulation configuration, and other export-only utilities.
+"""Text of a Python script that repeats a TEM image of the ASE window's plugin.
 
-No Tk — the GUI collects the parameters and calls these.
+No Tk: the plugin collects the parameters. Results of the Qt window are written by
+``application/export.py``, whose replay folder also holds the exact input.
 """
 
 SCRIPT_TEMPLATE = '''"""Reproduce the current Workbench TEM image with abTEM + ASE.
@@ -33,7 +33,7 @@ img, meta = simulate_tem_from_atoms(
 '''
 
 
-def build_repro_script(params):
+def build_repro_script(params: dict | None) -> str:
     """Return a standalone Python script string for the given ``params`` dict.
 
     Expected keys match the GUI field names: view_axes, rot, rc, volt, defocus, sampling,
