@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 
-from .runtime import APP_ID, APP_NAME, configure_runtime, use_software_opengl
+from .runtime import APP_ID, APP_NAME, allow_script_folder, configure_runtime, use_software_opengl
 
 SMOKE_TIMEOUT_SECONDS = 600
 
@@ -89,6 +89,13 @@ def script_mode(script, files, folder, log_file):
     from abtem_ase_workbench.core.errors import WorkbenchError
     from abtem_ase_workbench.scripting import main as run
 
+    allow_script_folder()
+    if log_file:  # started by the window: stop when it is gone, together with what the script started
+        from abtem_ase_workbench.application.processes import OwnGroup, end_with_parent
+
+        group = OwnGroup()
+        end_with_parent()
+
     folder = folder or Path.cwd() / f"{Path(script).stem}-results"
     if folder.exists() and any(folder.iterdir()):
         print(f"The folder {folder} already contains files. Choose another one with --output.", file=sys.stderr)
@@ -103,6 +110,9 @@ def script_mode(script, files, folder, log_file):
     except Exception:
         traceback.print_exc()
         return 1
+    finally:
+        if log_file:
+            group.release()
 
 
 def create_application():

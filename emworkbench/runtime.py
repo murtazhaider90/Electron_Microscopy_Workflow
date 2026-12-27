@@ -5,13 +5,19 @@ import logging
 from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
+import shutil
 import sys
+import tempfile
+import time
 
 from platformdirs import PlatformDirs
 
 APP_NAME = "Electron Microscopy Workbench"
 APP_ID = "ElectronMicroscopyWorkbench"
 KEEP_PROCESS_LOGS = 20
+TEMPORARY_PREFIXES = ("emw-script-", "emw-ase-", "emw-smoke-")
+KEEP_TEMPORARY_DAYS = 7  # an ASE window or a script may still use a younger folder
+SAFE_PATH = "emw"  # any text switches PYTHONSAFEPATH on; this one says who did it
 _crash_stream = None
 
 
@@ -45,6 +51,44 @@ def _remove_old_logs(folder):
             pass  # still open in another process
 
 
+def remove_old_temporary_folders(folder=None):
+    """Delete what a crashed window left behind. Only folders of this user, never through a link."""
+    oldest = time.time() - KEEP_TEMPORARY_DAYS * 86400
+    for prefix in TEMPORARY_PREFIXES:
+        for path in Path(folder or tempfile.gettempdir()).glob(prefix + "*"):
+            try:
+                status = path.lstat()
+                own = not hasattr(os, "getuid") or status.st_uid == os.getuid()
+                if own and status.st_mtime < oldest and path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path, ignore_errors=True)
+            except OSError:
+                pass
+
+
+def protect_module_search():
+    """Keep the working directory out of the places from which helpers load code.
+
+    ``python -m`` and the simulation worker would otherwise import, say, a ``numpy.py`` that
+    lies in the folder in which the program was started. A frozen copy ignores these variables.
+    """
+    if os.environ.setdefault("PYTHONSAFEPATH", SAFE_PATH) == SAFE_PATH:
+        root = Path(__file__).resolve().parents[1]
+        if (root / "pyproject.toml").is_file():  # run from a source folder, perhaps not installed
+            known = os.environ.get("PYTHONPATH", "").split(os.pathsep)
+            if str(root) not in known:
+                os.environ["PYTHONPATH"] = os.pathsep.join([str(root), *filter(None, known)])
+    if sys.platform == "win32" and not getattr(sys, "frozen", False):
+        import ctypes
+
+        ctypes.windll.kernel32.SetDllDirectoryW("")  # the same for DLLs; PyInstaller sets its own folder
+
+
+def allow_script_folder():
+    """A person's own script gets Python's ordinary rules, also in processes that it starts."""
+    if os.environ.get("PYTHONSAFEPATH") == SAFE_PATH:
+        del os.environ["PYTHONSAFEPATH"]
+
+
 def configure_runtime():
     """Prepare logs and caches. Call before anything imports Numba or abTEM."""
     global _crash_stream
@@ -53,7 +97,9 @@ def configure_runtime():
     # processes inherit this through the environment. A frozen application
     # ignores it: Numba then always uses its own folder in the user's cache.
     os.environ.setdefault("NUMBA_CACHE_DIR", str(paths["cache"] / "numba"))
+    protect_module_search()
     _remove_old_logs(paths["logs"])
+    remove_old_temporary_folders()
     # Separate processes must not rotate the same file concurrently.
     handler = RotatingFileHandler(
         paths["logs"] / f"workbench-{os.getpid()}.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8"

@@ -20,6 +20,7 @@ import traceback
 import uuid
 
 from ..core.errors import WorkbenchError, translate_exception
+from .processes import OwnGroup, end_with_parent, kill_group
 
 log = logging.getLogger(__name__)
 TERMINAL = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
@@ -63,6 +64,9 @@ def _quiet_engine():
 
 def _worker_main(connection, runner):
     """Worker entry point. Must never import a GUI toolkit."""
+    # If the window dies, nobody would stop a calculation that takes hours.
+    group = OwnGroup()  # noqa: F841  (its handle must live as long as the process)
+    end_with_parent()
     # A windowed Windows build has no console, so these are None and any
     # library that prints would fail in the middle of a calculation.
     for name in ("stdout", "stderr"):
@@ -89,6 +93,8 @@ def _worker_main(connection, runner):
         try:
             result = runner(request, lambda stage: connection.send(("stage", job_id, stage)))
             connection.send(("done", job_id, result))
+        except BrokenPipeError:
+            return  # the window is gone
         except Exception as exc:
             connection.send(("failed", job_id, translate_exception(exc), traceback.format_exc()))
 
@@ -253,12 +259,11 @@ class JobService:
         if connection is not None:
             connection.close()
         if process is not None:
-            if process.is_alive():
-                process.terminate()
-                process.join(2)
-                if process.is_alive():
-                    process.kill()
-            process.join(2)
+            # An idle or running worker holds nothing that needs an orderly end. Its group is
+            # ended even if the worker itself is dead, because what it started may not be.
+            if not kill_group(process.pid) and process.is_alive():
+                process.kill()
+            process.join(5)
             process.close()
 
     def _drain(self):
