@@ -7,7 +7,7 @@ MAJOR.MINOR.PATCH.
 
 | Part | Promise |
 | --- | --- |
-| Project files `.emw` and requests `.emwrun` | Every later version opens them. The schema number is 2; versions 1 and 2 are read. A file from a newer version is refused with a message, never read in part |
+| Project files `.emw` and requests `.emwrun` | Every later version opens them. Projects have schema 2; 1 and 2 are read. Requests that use random fillings or exact placement have schema 3, which version 2.1 refuses with a message; all others stay at 2. A file from a newer version is refused with a message, never read in part |
 | Python names marked *Stable* in [the interface page](API.md) | Not removed or changed in meaning within a major version. New arguments get defaults that keep the old behaviour |
 | Names marked *Version 1*, `abtem_tem`, `abtem_tem_backend`, `abtem_2d_database`, `run_gui` | Kept through version 2, without new features |
 | Options of `emw`, and the commands `abtem-ase-gui`, `abtem-specimen` | As for stable names |

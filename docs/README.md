@@ -8,6 +8,8 @@
 | [Limitations](LIMITATIONS.md) | What is left out, refused or not validated |
 | [Reproducibility](REPRODUCIBILITY.md) | Repeating a result, and what to publish with it |
 | [Science notes](SCIENCE_NOTES.md) | Conventions, units, limits and the correction made in 2.0 |
+| [Validation with real images](validation/README.md) | Silicon, strontium titanate and gold rings against simulations |
+| [Validation protocol](validation/PROTOCOL.md) | Measurements that would close the open questions |
 | [Verification](VERIFICATION.md) | How angles and physics were checked against other software and experiment |
 | [Windows distribution](WINDOWS_DISTRIBUTION.md) | Building and checking the installer |
 | [Testing](../TESTING.md) | Automated tests and what they guard |
@@ -32,6 +34,7 @@ What is available, and what was found:
 | [abTEM capabilities](capabilities/ABTEM_CAPABILITIES.md) | The same for abTEM |
 | [ASE audit](audit/ASE_LAYER_AUDIT.md) | How the specimen side was checked |
 | [abTEM audit](audit/ABTEM_LAYER_AUDIT.md) | How the simulation side was checked |
+| [Findings, 2.2](audit/FINDINGS_V2.2.md) | The audit of the whole repository: defects, risks, what was done |
 | [Corrections](audit/CORRECTIONS.md) | Every integration error found, and which images it affects |
 
 Design and earlier evidence, for maintainers:
@@ -39,6 +42,10 @@ Design and earlier evidence, for maintainers:
 | Document | Contents |
 | --- | --- |
 | [Architecture](ARCHITECTURE.md) | The parts, how a run passes through them, adding a mode |
+| [Python interface](API.md), [compatibility](COMPATIBILITY.md) | Names that scripts may rely on, and what is promised |
+| [Decision records](adr/README.md) | Why the program is built as it is |
+| [Threat model](THREAT_MODEL.md) | Protection against harmful files and packages |
+| [Interface design](UI_DESIGN.md), [review](UI_REVIEW.md) | Rules, and before and after |
 | [Specimen view](specimen-view.md) | Choice of 3D renderer and the editing model |
 | [Scientific validation](SCIENTIFIC_VALIDATION.md) | Independent audit of October 2026 |
 | [Scientific resolution](SCIENTIFIC_RESOLUTION.md) | How its findings were resolved |

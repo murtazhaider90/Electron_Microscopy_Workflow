@@ -71,7 +71,7 @@ def without_tests(name):
     return not {"test", "tests"} & set(name.split("."))
 
 
-for package in ("ase", "abtem", "dask", "distributed", "zarr", "numba", "llvmlite", "pyfftw"):
+for package in ("ase", "abtem", "dask", "distributed", "zarr", "numba", "llvmlite", "pyfftw", "rsciio", "h5py"):
     data, binary, hidden = collect_all(
         package, filter_submodules=without_tests, exclude_datas=["**/test/**", "**/tests/**"]
     )
@@ -80,7 +80,7 @@ for package in ("ase", "abtem", "dask", "distributed", "zarr", "numba", "llvmlit
     hiddenimports += hidden
 # Package metadata supplies the version numbers recorded in every result, and
 # the licence texts of everything in the bundle.
-for distribution in ("abtem-ase-tem-tool", "PySide6", "vispy"):
+for distribution in ("abtem-ase-tem-tool", "PySide6", "vispy", "rosettasciio", "h5py"):
     datas += copy_metadata(distribution, recursive=True)
 # The workbench itself: lazily imported modules, icon and other resources.
 hiddenimports += collect_submodules("abtem_ase_workbench")
@@ -105,6 +105,7 @@ hiddenimports += sorted(
     and name not in {"antigravity", "this", "idlelib", "turtledemo", "ensurepip", "lib2to3", "venv"}
 )
 # The legacy ASE plugin (--ase-workbench) needs Tk. Pillow loads its part by name.
+hiddenimports += ["matplotlib.backends.backend_pdf", "matplotlib.backends.backend_svg"]  # figures for print
 hiddenimports += ["tkinter", "tkinter.ttk", "matplotlib.backends.backend_tkagg", "PIL.ImageTk", "PIL._tkinter_finder"]
 
 a = Analysis(
@@ -114,7 +115,7 @@ a = Analysis(
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
-    hooksconfig={"matplotlib": {"backends": ["TkAgg", "Agg"]}},
+    hooksconfig={"matplotlib": {"backends": ["TkAgg", "Agg", "Pdf", "Svg"]}},
     runtime_hooks=[],
     # One Qt binding only, and none of the parts of Qt we never use.
     excludes=[

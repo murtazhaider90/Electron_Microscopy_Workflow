@@ -169,7 +169,11 @@ def pinned_versions():
 def direct_dependencies():
     """Names of what the application itself requires, from pyproject.toml, without build and test tools."""
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    wanted = [*project["dependencies"], *project["optional-dependencies"]["qt"]]
+    wanted = [
+        *project["dependencies"],
+        *project["optional-dependencies"]["qt"],
+        *project["optional-dependencies"]["microscopy"],
+    ]
     return [re.match(r"[A-Za-z0-9._-]+", entry)[0] for entry in wanted]
 
 

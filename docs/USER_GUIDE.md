@@ -72,6 +72,9 @@ the line below the picture shows position, distance, angle or dihedral. A file w
 slider and a play button. Everything can be undone with
 Ctrl+Z.
 
+LAMMPS data files number their atom types and often name no elements. The window says so. Choose the element
+of each type with **Edit → Elements of atom types…** before you simulate.
+
 ## Turn it to the angle you want
 
 **The view you see is the orientation that is simulated.** The beam is
@@ -148,6 +151,10 @@ For CBED, the same button places the still probe.
 
 **Vibrating copies** averages over randomly displaced atoms. Set it to 8 for a look, 30 or more for numbers, and give the
 amplitude in Å: one number, or one for each element, such as `Si 0.076, O 0.1`.
+
+**Fillings of shared sites** appears if the structure file says that a site holds one element or another, or is
+sometimes empty. The sites are then filled at random, this many times, and the results averaged. Repeat a
+small cell first. While it is **Off**, each site holds its main element.
 
 **Thickness series step** keeps the result every so many Å on the way through the specimen. Choose
 the thickness above the picture afterwards.
@@ -226,21 +233,32 @@ list as they finish.
 ## Compare with your own image
 
 1. Select a result and choose **Results → Compare with experiment…**.
-2. Choose **Open image…** and pick a TIFF, PNG or JPEG. Export DM3, DM4, MRC and
-   similar files to TIFF first.
-3. Enter the pixel size, or check the one read from a TIFF file. Without it, the two images cannot share a scale, and the
-   comparison says **Uncalibrated**.
-4. For diffraction, enter the pixel where the central beam lies.
-5. Move and turn your image until features match. Use **Mirror left-right** only if
-   you know that your camera mirrors images, because it reverses handedness.
+2. Choose **Open image…**. TIFF, PNG and JPEG always work. DM3, DM4, MRC, EMD, SER and HyperSpy files work
+   in the Windows program, and elsewhere after `pip install ".[microscopy]"`. If a file holds several
+   images, choose one under **Image of the file**.
+3. Check the **pixel size**. Without it the two images cannot share a scale, and the comparison says
+   **Uncalibrated**. For diffraction, also enter the pixel where the central beam lies.
+4. If the simulation is one repeat of a crystal, set **Crystal cells across** and **up** to cover more of your
+   image.
+5. Bring matching features close to each other with **Move** and **Turn**, then press
+   **Align automatically**. It can find the shift alone, the turn as well, or also the pixel size with
+   your crystal as the ruler. **Undo alignment** takes it back.
+6. Look at the result. A crystal looks the same after one lattice step, so the wrong atoms can lie on each
+   other. Use **Mirror left-right** only if you know that your camera mirrors images, because it reverses
+   handedness.
 
-**Side by side** shows both, **Overlay** blends them, and **Blink** shows one at a
-time, with **Switch image** to change over. **Line profile** plots
-both along one line. **Save comparison…** writes a figure and a record of every
-setting.
+**Side by side** shows both, **Overlay** blends them, and **Blink** shows one at a time, with
+**Switch image** to change over. **Line profile** plots both along one line.
 
-A good match supports your model but does not prove it. No similarity score is
-given, because the simulated values are not detector counts.
+**Agreement in numbers** gives the correlation, the part of the contrast that is left over, and the R factor.
+They use the unscaled values, not the picture on screen. **Show the difference** draws your image minus
+the simulation, and for patterns **Show the mean over rings** plots both against the distance from the
+beam. [What the numbers mean](EXPERIMENTALISTS.md#comparing-with-numbers).
+
+**Save comparison…** writes a figure and a record of every setting and number. **Export numbers…** writes both
+images on one grid, and their difference, as a NumPy file.
+
+A good match supports your model but does not prove it. Try the next most likely structure as well.
 
 ## Save and export
 
@@ -253,8 +271,10 @@ workbench.
 | Item | Use it for |
 | --- | --- |
 | Figure (PNG) | Slides and papers. Contrast, colours and scale bar as displayed, with axes and colour bar if you wish |
+| Figure for print (PDF) | Journals: sharp text, scale bar and a scale of values, in the width you choose. Every setting is stored inside |
 | Result image and settings (PNG + JSON) | Keeping the unaltered image with its full record |
 | Numbers for analysis (NPZ + 32-bit TIFF) | Unscaled values with units, for Python, ImageJ or DigitalMicrograph |
+| Shown picture for HyperSpy (HSPY) | Unscaled values with calibrated axes |
 | Oriented specimen (extended XYZ) | Using the turned atoms in another program. The beam runs along z |
 | Replay folder | Repeating the run with a Python script |
 

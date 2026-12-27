@@ -51,7 +51,7 @@ The limits are not sharp. They say from where on you should check, and why.
 | Approximation | Class | Test it by |
 | --- | --- | --- |
 | Finite grid | Numerics | Raising **Quality** |
-| Atoms shared between grid points: up to 20 % and more at high angles, not falling steadily with the grid | Upstream | `projection="infinite_exact"` [removes it](NUMERICS.md#atoms-between-grid-points) |
+| Atoms shared between grid points: up to 20 % and more at high angles, not falling steadily with the grid | Upstream | **Atom placement: Exact places** [removes it](NUMERICS.md#atoms-between-grid-points). It is the start value of the window, but not of scripts |
 | Rings within one probe semi-angle of the grid's limit are too weak | Numerics | Following the warning: more grid points |
 | Slices of 1 Å, atoms wholly in one slice | Numerics, Model | **Calculation details**: thinner slices, or atoms cut by slices |
 | One table of scattering factors | Model | Another **Atom model** |
@@ -75,7 +75,7 @@ The limits are not sharp. They say from where on you should check, and why.
 | Item | Class | What happens |
 | --- | --- | --- |
 | Partly occupied sites | Application | Random arrangements if you set their number; otherwise full atoms of the main element, with a warning |
-| Type numbers in LAMMPS files without masses | Upstream: the file does not name elements | A notice. `specimen_tools.assign_elements_by_type` sets one element for each type |
+| Type numbers in LAMMPS files without masses | Upstream: the file does not name elements | A notice. **Edit → Elements of atom types** sets one element for each type |
 | Constraints when an oriented specimen is exported | Application | They are turned exactly. `FixCartesian` becomes a plane or a line. Left out, with a warning: `FixSymmetry`, parametric relations, `FixScaled` on an oblique box of a particle, classes of your own. The plugin for ASE's window exports no constraints at all |
 | The same, in the file | Upstream | Extended XYZ stores `FixAtoms` and `FixCartesian` only and drops others **without a message**. Use `.traj` or `.json` |
 | Forces under `FixScaled` when the cell is not along x, y and z | Upstream | ASE 3.29 and 3.30 remove a wrong component. It affects relaxations, not images |
@@ -97,8 +97,11 @@ The limits are not sharp. They say from where on you should check, and why.
 
 ## What has not been validated
 
-- **No complete experimental image or CBED pattern has been compared with a simulation.** The
-  published numbers used are spot intensities, tilt angles, potentials and detector signals.
+- **Two scans and one ring pattern have been compared completely**, all from public files whose thickness,
+  tilt and detector angles are not recorded. Column positions agree. In strontium titanate, titanium is much brighter
+  than simulated, and the reason is not known. [Results](validation/README.md).
+- **No HRTEM image and no convergent-beam pattern** from a microscope has been compared.
+- **Absolute dark-field signal** was compared for atoms and thin sheets only, not for crystals.
 - Thick or heavy specimens were compared with other software only, and gold agrees least.
 - Source size, dose and noise in scans are checked against their formulas, not against a
   microscope.

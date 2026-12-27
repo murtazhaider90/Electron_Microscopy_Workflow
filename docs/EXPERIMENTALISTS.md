@@ -42,7 +42,7 @@ Collect these for your micrograph. A simulation cannot make up for a wrong one.
    **Simulate → Parameter sweep…**.
 4. **Check the numerics.** Repeat one image at the next higher quality. If the features
    you interpret change, use the higher quality.
-5. **Open your image** with **Compare with experiment…** and enter its pixel size.
+5. **Open your image** with **Compare with experiment…**, check its pixel size, and align it.
 6. **Try to prove yourself wrong.** Simulate the next most likely structure, a tilt a
    few degrees away and another thickness. If they match as well, the image does not
    decide between them.
@@ -55,7 +55,8 @@ Compare patterns and positions, not contrast values.
 ## Comparing with numbers
 
 This tutorial compares a measured atomic-resolution scan with a simulation, step by step. It uses a real
-image of silicon along [110] that is stored with the documentation, so you can repeat it. The functions
+image of silicon along [110] that is stored with the documentation, so you can repeat it. The comparison
+[window](USER_GUIDE.md#compare-with-your-own-image) does steps 1 to 4 without programming. The functions
 belong to `abtem_ase_workbench.application` and can be used in [scripts](SCRIPTING.md).
 
 **1. Open the measurement.** Values and data type stay as they are in the file.
@@ -143,13 +144,14 @@ python -m abtem_ase_workbench.application.batch setup.emwrun particles/*.xyz --o
 - [ ] Defocus of the probe, from the middle of the specimen. Positive focuses it deeper
 - [ ] Vibration on, for any detector that starts above about 50 mrad
 - [ ] Source size. Without it, atoms look sharper than in any real image
-- [ ] A finer grid, if the window warns that atoms fall between grid points
+- [ ] **Atom placement** set to *Exact places*, as in every new session. *Shared on the grid* can make equal
+      atoms look unequal
 
 To scan one feature, select its atoms and press **Centre on selected atoms**.
 
 ## Allowing for vibration
 
-Set **Vibrating copies** under **Advanced settings** to 8 for a look and 30 or
+Set **Vibrating copies** under **Vibration and thickness** to 8 for a look and 30 or
 more for numbers, and the amplitude for each
 element. From a temperature factor B in Å², the amplitude is √(B / 79). Results get smoother
 with more copies.

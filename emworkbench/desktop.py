@@ -221,6 +221,23 @@ def signal_blocks(array, blocks=8):
     return [[float(np.mean(part)) for part in np.array_split(row, blocks, 1)] for row in np.array_split(array, blocks)]
 
 
+def _check_file_packages(result, folder):
+    """Reading microscope files and writing figures load packages by name, which a bundle can miss."""
+    import numpy as np
+
+    from abtem_ase_workbench.application.figures import picture_for, save_figure, save_numbers
+    from abtem_ase_workbench.application.measured import SimulatedData, load_measured
+
+    data = SimulatedData.from_result(result, "Intensity")
+    # Rows in a file for HyperSpy and back: HDF5, RosettaSciIO and the calibration.
+    read = load_measured(save_numbers(data, folder / "numbers.hspy"))
+    if not np.array_equal(read.array, data.array) or not np.allclose(read.calibration.pixel, data.calibration.pixel):
+        raise RuntimeError("a HyperSpy file did not round-trip")
+    if save_figure(picture_for(data), folder / "figure.pdf").read_bytes()[:5] != b"%PDF-":
+        raise RuntimeError("the figure for print is not a PDF file")
+    return ["hspy", "pdf"]
+
+
 def _run_smoke(paths, report):
     import numpy as np
     from ase.io import write
@@ -303,6 +320,7 @@ def _run_smoke(paths, report):
                 "abtem": results["tem"].metadata.get("abtem_version"),
             }
 
+            report["file_packages"] = _check_file_packages(results["diffraction"], folder)
             project = save_project(ProjectState(tem, list(results.values())), folder / "smoke.emw")
             loaded = load_project(project)
             if not (

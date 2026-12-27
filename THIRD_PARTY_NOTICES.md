@@ -15,6 +15,8 @@ The version is the one in Windows releases (`packaging/windows/constraints.txt`)
 | platformdirs | 4.15.1 | MIT |
 | PySide6 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only |
 | vispy | 0.17.0 | BSD-3-Clause |
+| rosettasciio | 0.16.0 | GPL-3.0-or-later |
+| h5py | 3.16.0 | BSD-3-Clause |
 
 A Windows release contains these packages and everything that they need. Its folder has
 `THIRD_PARTY_NOTICES.txt` with the licence texts of every bundled package, and a CycloneDX list of
