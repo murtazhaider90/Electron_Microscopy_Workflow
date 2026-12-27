@@ -1,5 +1,7 @@
 include *.md *.cff requirements.txt install.py gui.py.patch windows_app.py build_windows_exe.bat ElectronMicroscopyWorkbench.spec
 graft docs
+# Measured images under the GPL stay in the repository only; see docs/validation/data/README.md
+prune docs/validation/data/openncem
 graft examples
 graft packaging
 graft tests

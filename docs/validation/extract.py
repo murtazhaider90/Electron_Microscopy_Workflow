@@ -31,13 +31,19 @@ def about(data):
 def main(folder):
     gold = load_measured(folder / GOLD)
     blocks = gold.array.reshape(512, 4, 512, 4).sum(axis=(1, 3), dtype=np.int64)
-    np.savez_compressed(DATA / "gold_rings_measured.npz", counts=blocks.astype(np.int32), record=json.dumps(about(gold)))
+    np.savez_compressed(
+        DATA / "gold_rings_measured.npz", counts=blocks.astype(np.int32), record=json.dumps(about(gold))
+    )
     frames = [load_measured(folder / SILICON, frame=i) for i in (0, 1)]
     crops = np.stack([f.array[:CROP, :CROP] for f in frames])
-    np.savez_compressed(DATA / "openncem" / "silicon_110_measured.npz", frames=crops, record=json.dumps(about(frames[0])))
+    np.savez_compressed(
+        DATA / "openncem" / "silicon_110_measured.npz", frames=crops, record=json.dumps(about(frames[0]))
+    )
     titanate = load_measured(folder / TITANATE)
     crop = titanate.array[None, :CROP, :CROP]
-    np.savez_compressed(DATA / "openncem" / "titanate_001_measured.npz", frames=crop, record=json.dumps(about(titanate)))
+    np.savez_compressed(
+        DATA / "openncem" / "titanate_001_measured.npz", frames=crop, record=json.dumps(about(titanate))
+    )
 
 
 if __name__ == "__main__":

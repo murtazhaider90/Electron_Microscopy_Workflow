@@ -522,3 +522,92 @@ def average_cell(image: np.ndarray, origin, a, b, shape: tuple[int, int]) -> Ave
         spread = np.bincount(index, (values - mean[index]) ** 2, size) / (count - 1)
         error = np.sqrt(spread / count)
     return AverageCell(mean.reshape(shape), error.reshape(shape), count.reshape(shape))
+
+
+def draw_periodic(cell: np.ndarray, matrix: np.ndarray, shape: tuple[int, int], blur_px=(0.0, 0.0)) -> np.ndarray:
+    """Repeat a periodic picture without limit and draw it in another frame.
+
+    ``matrix`` takes ``(column, row, 1)`` of the cell to the new frame. ``blur_px`` is a Gaussian standard
+    deviation (rows, columns) in pixels of the cell, for example for the size of the electron source.
+    """
+    cell = np.asarray(cell, float)
+    if max(blur_px) > 0:
+        cell = ndimage.gaussian_filter(cell, blur_px, mode="wrap")
+    rows, columns = np.indices(shape, dtype=float)
+    where = np.linalg.inv(matrix) @ np.stack([columns.ravel(), rows.ravel(), np.ones(rows.size)])
+    return ndimage.map_coordinates(cell, where[1::-1], order=3, mode="grid-wrap").reshape(shape)
+
+
+@dataclass(frozen=True, eq=False)
+class PeriodicMatch:
+    """``model`` is the simulation drawn in the measured frame, in its own unscaled values.
+
+    ``matrix`` takes pixels of the simulated cell to measured pixels. ``fit`` is the last registration:
+    its uncertainties are those of the final small correction, and its model must not be read as the total.
+    ``pixel_angstrom`` is the (width, height) that the measured pixel gets from the simulated lattice.
+    """
+
+    matrix: np.ndarray
+    model: np.ndarray
+    fit: Registration
+    rotation_deg: float
+    pixel_angstrom: tuple[float, float]
+    shear: float
+
+
+def register_periodic(
+    cell: np.ndarray,
+    cell_pixel_angstrom: tuple[float, float],
+    measured: np.ndarray,
+    measured_pixel_angstrom: tuple[float, float],
+    rotation_deg: float = 0.0,
+    blur_angstrom: float = 0.0,
+    model: str = "affine",
+) -> PeriodicMatch:
+    """Lay a periodic simulation over a measured lattice image.
+
+    ``rotation_deg`` is how far the measured lattice is turned counter-clockwise against the simulation.
+    It must be right to about 3°, and the pixel sizes to about 5 %. The fit starts with a few cells in the
+    middle and grows to the whole image, so that a wrong pixel size cannot jump to a neighbouring row of
+    atoms. The position is found only up to a lattice vector.
+    """
+    cell, measured = np.asarray(cell, float), np.asarray(measured, float)
+    scale = np.diag([c / m for c, m in zip(cell_pixel_angstrom, measured_pixel_angstrom)])
+    matrix = np.eye(3)
+    matrix[:2, :2] = matrix_from(rotation_deg=rotation_deg)[:2, :2] @ scale
+    middle = (np.array(measured.shape[::-1]) - 1) / 2
+    inside = (np.array(cell.shape[::-1]) - 1) / 2
+    matrix[:2, 2] = middle - matrix[:2, :2] @ inside
+    blur = (blur_angstrom / cell_pixel_angstrom[1], blur_angstrom / cell_pixel_angstrom[0])
+    period = float(max(np.linalg.norm(matrix[:2, 0]) * cell.shape[1], np.linalg.norm(matrix[:2, 1]) * cell.shape[0]))
+    side, first = max(3.5 * period, 32.0), True
+    while True:
+        part = tuple(
+            slice(max(0, int(m - side / 2)), min(n, math.ceil(m + side / 2) + 1))
+            for m, n in zip(middle[::-1], measured.shape)
+        )
+        corner = matrix_from(part[1].start, part[0].start)
+        local = np.linalg.inv(corner) @ matrix
+        piece = measured[part]
+        if first:
+            drawn = draw_periodic(cell, local, piece.shape, blur)
+            shift = find_shift(
+                drawn, np.where(np.isfinite(piece), piece, np.nanmean(piece)), "cross", largest_px=period
+            )
+            local, first = matrix_from(shift.right_px, shift.down_px) @ local, False
+        fit = register(draw_periodic(cell, local, piece.shape, blur), piece, model, find_start=False)
+        matrix = corner @ fit.matrix @ local
+        if piece.shape == measured.shape:
+            break
+        side *= 1.6
+    per_angstrom = matrix[:2, :2] @ np.diag([1 / v for v in cell_pixel_angstrom])
+    about = describe_matrix(np.block([[per_angstrom, np.zeros((2, 1))], [np.zeros((1, 2)), np.ones((1, 1))]]))
+    lengths = np.linalg.norm(per_angstrom, axis=0)
+    return PeriodicMatch(
+        matrix,
+        draw_periodic(cell, matrix, measured.shape, blur),
+        fit,
+        about["rotation_deg"],
+        (float(1 / lengths[0]), float(1 / lengths[1])),
+        about["shear"],
+    )

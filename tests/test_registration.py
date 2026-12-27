@@ -12,11 +12,13 @@ from abtem_ase_workbench.application.registration import (
     calibrate_reciprocal,
     correlation,
     describe_matrix,
+    draw_periodic,
     find_shift,
     matrix_from,
     matrix_from_lattices,
     measure_lattice,
     register,
+    register_periodic,
     resample,
     resample_measured,
 )
@@ -210,3 +212,28 @@ def test_average_cell_of_an_asymmetric_lattice():
     assert np.abs(found.mean - np.roll(truth, 1, axis=1)).max() > 0.3  # one bin off is clearly wrong
     assert found.count.sum() == noisy.size
     assert np.all(found.error > 0) and found.error.max() < 0.05
+
+
+def test_periodic_simulation_is_laid_over_a_distorted_lattice_image():
+    """Pixel size 3 % wrong, angle 2° wrong, sheared, noisy, unknown position."""
+    y, x = np.indices((16, 20), dtype=float)
+    cell = np.exp(-((x - 6) ** 2 + (y - 9) ** 2) / 8) + 0.5 * np.exp(-((x - 14) ** 2 + (y - 5) ** 2) / 6)
+    truth = matrix_from(3.7, -2.9, 12.0) @ np.array([[1.6 * 1.03, 0.03, 0], [0, 1.6, 0], [0, 0, 1]])
+    clean = draw_periodic(cell, truth, (260, 300))
+    image = 40 * clean + 100 + np.random.default_rng(4).normal(0, 12, clean.shape)
+    found = register_periodic(cell, (0.2, 0.2), image, (0.125, 0.125), rotation_deg=10)
+    assert np.allclose(found.matrix[:2, :2], truth[:2, :2], atol=0.002)
+    # The position may differ by whole cells.
+    left = np.linalg.inv(found.matrix) @ truth @ [0, 0, 1]
+    assert np.abs(left[:2] / [20, 16] - np.round(left[:2] / [20, 16])).max() < 0.01
+    assert correlation(found.model, clean) > 0.999
+    assert found.rotation_deg == pytest.approx(12, abs=0.6)
+    # Half a cell away the atoms of the two kinds are exchanged, which must fit clearly worse.
+    wrong = draw_periodic(cell, found.matrix @ matrix_from(8, -4), image.shape)
+    assert correlation(wrong, image) < correlation(found.model, image) - 0.2
+
+
+def test_drawing_a_periodic_cell():
+    cell = np.arange(12.0).reshape(3, 4)
+    assert draw_periodic(cell, np.eye(3), (6, 8)) == pytest.approx(np.tile(cell, (2, 2)))
+    assert draw_periodic(cell, matrix_from(1, 0), (3, 4)) == pytest.approx(np.roll(cell, 1, axis=1))

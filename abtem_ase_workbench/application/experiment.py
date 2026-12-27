@@ -6,8 +6,8 @@ at pixel centres. Physical axes point right and up, so a positive rotation is
 counter-clockwise on screen.
 
 "Simulation units" are Å for TEM images and 1/Å for diffraction patterns.
-This module makes pictures easier to compare by eye. It deliberately offers no
-similarity score: the simulated values are normalised, not detector counts.
+This module makes pictures easier to compare by eye, with normalised values. For numbers use
+:mod:`.measured` (raw data and their history), :mod:`.registration` and :mod:`.analysis`.
 """
 
 from dataclasses import asdict, dataclass, replace

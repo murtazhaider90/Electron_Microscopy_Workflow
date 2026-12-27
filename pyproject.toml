@@ -37,6 +37,8 @@ dependencies = [
 [project.optional-dependencies]
 qt = ["PySide6>=6.8", "vispy>=0.15"]
 pymatgen = ["pymatgen"]
+# Opens DM3, DM4, MRC, EMD, SER and HyperSpy files. RosettaSciIO is GPL-3.0, like abTEM.
+microscopy = ["rosettasciio>=0.9", "h5py"]
 dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.6"]
 windows-build = ["PyInstaller>=6.22,<7", "pyinstaller-hooks-contrib>=2026.11"]
 
