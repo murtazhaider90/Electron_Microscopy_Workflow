@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from ase import Atoms
 from ase.build import bulk
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -22,7 +23,13 @@ from hypothesis.extra import numpy as hnp
 from abtem_ase_workbench.application import project_store as store
 from abtem_ase_workbench.application.experiment import load_comparison_record
 from abtem_ase_workbench.application.structure_files import FORMATS, read_structures
-from abtem_ase_workbench.core import SimulationRequest, SimulationResult, SpecimenSnapshot, WorkbenchError
+from abtem_ase_workbench.core import (
+    SimulationRequest,
+    SimulationResult,
+    SpecimenSnapshot,
+    ThermalSettings,
+    WorkbenchError,
+)
 
 HERE = Path(__file__).parent
 OLD = HERE / "reference_data" / "projects"
@@ -472,3 +479,15 @@ def test_sound_structures_with_several_frames_still_open(tmp_path, name):
 def test_deeply_nested_comparison_is_refused(tmp_path):
     (tmp_path / "c.json").write_text("[" * 200_000)
     assert refusal(tmp_path / "c.json", load_comparison_record).code == "bad_file"
+
+
+def test_vibration_for_each_element_is_read_back_and_checked(tmp_path):
+    """A table of amplitudes is a valid setting; a table with text in it is not."""
+    atoms = Atoms("CuAu", [(1, 1, 1), (3, 3, 3)], cell=[6, 6, 6])
+    request = SimulationRequest(
+        SpecimenSnapshot.from_atoms(atoms), np.eye(3), thermal=ThermalSettings(8, {"Cu": 0.08, "Au": 0.09})
+    )
+    path = store.save_request(request, tmp_path / "a.emwrun")
+    assert store.load_request(path).thermal == request.thermal
+    assert store._matches({"Cu": 0.1}, float | dict[str, float])
+    assert not store._matches({"Cu": "0.1"}, float | dict[str, float])

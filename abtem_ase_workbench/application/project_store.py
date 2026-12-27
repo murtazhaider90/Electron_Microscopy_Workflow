@@ -497,9 +497,14 @@ def _matches(value, kind):
         return any(_matches(value, option) for option in typing.get_args(kind))
     if kind in (int, float):
         return isinstance(value, (int, float)) and not isinstance(value, bool)
-    if kind is tuple:
+    if kind is tuple or typing.get_origin(kind) is tuple:
         return isinstance(value, list)
-    return value is None if kind is types.NoneType else isinstance(value, kind)
+    if kind is types.NoneType:
+        return value is None
+    if typing.get_origin(kind) is dict:
+        name, content = typing.get_args(kind)
+        return isinstance(value, dict) and all(_matches(k, name) and _matches(v, content) for k, v in value.items())
+    return isinstance(value, typing.get_origin(kind) or kind)
 
 
 def _check_settings(kind, data, where):

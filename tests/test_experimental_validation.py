@@ -54,7 +54,7 @@ def test_ring_positions_and_their_limited_power_to_identify_the_element(rings):
     deviations = [abs(v) for v in rings["position_deviation"].values()]
     assert max(deviations) < 0.006
     gold, aluminium = rings["diffsims_gold"]["r_factor"], rings["diffsims_aluminium"]["r_factor"]
-    assert rings["candidates"]["gold"]["r_factor"] == pytest.approx(0.183, abs=0.01)
+    assert rings["candidates"]["gold"]["r_factor"] == pytest.approx(0.198, abs=0.01)
     assert rings["diffsims_gold"]["r_factor_against_this_program"] < 0.06
     # Stated in the text: intensities do not tell the two metals apart. If they ever do, the text is wrong.
     assert abs(gold - aluminium) < 0.03
@@ -63,13 +63,13 @@ def test_ring_positions_and_their_limited_power_to_identify_the_element(rings):
 @pytest.mark.slow
 def test_silicon_image(silicon):
     numbers, drawn = silicon
-    assert numbers["ncc"] == pytest.approx(0.781, abs=0.005)
+    assert numbers["ncc"] == pytest.approx(0.782, abs=0.005)
     assert numbers["ncc_corrected_for_noise"] == pytest.approx(0.95, abs=0.015)
     assert numbers["ncc_half_cell_right"] < -0.4
     assert numbers["cell_ncc"] > 0.975
     measured = compare.extrema("silicon", drawn["cell"], drawn["size"])["dumbbell_angstrom"]
     simulated = compare.extrema("silicon", drawn["cell_model"], drawn["size"])["dumbbell_angstrom"]
-    assert (measured, simulated) == pytest.approx((1.30, 1.32), abs=0.02)
+    assert (measured, simulated) == pytest.approx((1.28, 1.36), abs=0.02)
 
 
 @pytest.mark.slow
@@ -80,4 +80,4 @@ def test_titanate_image_and_its_known_disagreement():
     assert numbers["cell_ncc"] > 0.94
     ratio = compare.extrema("strontium_titanate", drawn["cell"], drawn["size"])["titanium_over_strontium"]
     model = compare.extrema("strontium_titanate", drawn["cell_model"], drawn["size"])["titanium_over_strontium"]
-    assert (ratio, model) == pytest.approx((0.76, 0.47), abs=0.03)
+    assert (ratio, model) == pytest.approx((0.77, 0.47), abs=0.03)

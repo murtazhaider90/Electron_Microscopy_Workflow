@@ -6,8 +6,8 @@ separate question, answered in [Verification](../VERIFICATION.md).
 
 | Case | Result | What it supports |
 | --- | --- | --- |
-| [Gold rings](#gold-nanoparticles-ring-pattern) | Eight rings within 0.5 % of the expected radii. Ring intensities 18 % off | The pattern is face-centred cubic. Intensities are **not** good enough to tell gold from aluminium |
-| [Silicon [110]](#silicon-110-haadf) | Correlation 0.78 of at most 0.82 with this noise. Averaged cell: 0.98 | Column positions and shape. Atom pairs 1.30 Å apart, simulated 1.32 Å |
+| [Gold rings](#gold-nanoparticles-ring-pattern) | Seven rings within 0.5 % of the expected radii. Ring intensities 20 % off | The pattern is face-centred cubic. Intensities are **not** good enough to tell gold from aluminium |
+| [Silicon [110]](#silicon-110-haadf) | Correlation 0.78 of at most 0.82 with this noise. Averaged cell: 0.98 | Column positions and shape. Atom pairs 1.28 Å apart, simulated 1.36 Å |
 | [Strontium titanate [001]](#strontium-titanate-001-haadf) | Correlation 0.50 in a noisy image. Averaged cell: 0.96 | Positions and the order of brightness. **Titanium columns are much brighter than simulated** |
 
 Repeat it with `python docs/validation/compare.py`. The simulations come from
@@ -27,20 +27,29 @@ thickness, tilt and detector angles are not known. That is the main limit of thi
 
 Ranges were chosen before the first comparison.
 
+The outer detector angle was taken as 160 mrad. Specimen preparation is not documented for any of the files.
+
 ### A correction made on the way
 
-The first simulations used abTEM's own placement of atoms, which shares each atom between grid points
-([Numerics](../NUMERICS.md#atoms-between-grid-points)). Equal silicon atoms then came out unequal. That was seen in
-the *simulation* alone, and all simulations were repeated with exact placement. Nothing else was changed.
+In the first simulations, equal silicon atoms came out unequal. That was visible without any measurement and had three
+causes, which were removed one after the other:
 
-| | First, atoms shared | Now, exact places | Measured |
+1. abTEM's own placement shares each atom between grid points ([Numerics](../NUMERICS.md#atoms-between-grid-points)).
+   All three cases were repeated with exact placement.
+2. For silicon, slices of 1.92 Å did not fit the layers of atoms
+   ([Numerics](../NUMERICS.md#two-crystals-light-and-heavy)).
+3. Five copies of the vibrating crystals were too few. Now there are 20.
+
+| | First | Now | Measured |
 | --- | --- | --- | --- |
-| Silicon: distance of a pair | 1.40 Å | 1.32 Å | 1.30 Å |
-| Silicon: dip between the atoms | 0.42 | 0.32 | 0.38 |
-| Silicon: correlation, whole image | 0.779 | 0.781 | – |
-| Titanate: titanium over strontium | 0.45 | 0.47 | 0.76 |
-@@GOLD@@
-The outer detector angle was taken as 160 mrad. Specimen preparation is not documented for any of the files.
+| Silicon: distance of a pair | 1.40 Å | 1.36 Å | 1.28 Å |
+| Silicon: dip between the atoms | 0.42 | 0.33 | 0.38 |
+| Silicon: correlation, whole image | 0.779 | 0.782 | – |
+| Titanate: titanium over strontium | 0.45 | 0.47 | 0.77 |
+| Gold rings: R factor | 0.18 | 0.20 | – |
+
+With five copies and the first two causes removed, the distance came out as 1.32 Å. That better match was chance. The gold
+rings now fit the measurement slightly worse, and diffsims slightly better.
 
 ## Gold nanoparticles, ring pattern
 
@@ -51,13 +60,13 @@ The outer detector angle was taken as 160 mrad. Specimen preparation is not docu
 - **Positions.** After fitting one pixel size, the seven clear rings lie within 0.5 % of the radii of a
   face-centred lattice. The fitted pixel is 8.7 % larger than the one in the file, so the camera length in the
   file is not calibrated. Because the pixel is fitted, the lattice constant itself is not tested.
-- **Intensities.** R = 0.18 over eight rings. The simulation has too little in 111 (−15 %) and 222, and too much
+- **Intensities.** R = 0.20 over eight rings. The simulation has too little in 111 (−17 %) and 222 (−41 %), and too much
   in 331 and 400. Rings 311 and 222, and 331 and 420, overlap, and the background had to be fitted under them, so
   the small rings are uncertain by more than the difference between two halves of the pattern suggests.
-- **Independent software.** diffsims, which calculates single scattering only, gives R = 0.18 as well. The
+- **Independent software.** diffsims, which calculates single scattering only, gives R = 0.18. The
   two calculations agree within 5 %, as they should for grains this small.
 - **Test of the test.** Aluminium has the same lattice type. Its intensities fit slightly *better*
-  (R = 0.17). So this pattern cannot confirm the element, and an R of 0.18 must not be read as proof of a
+  (R = 0.17). So this pattern cannot confirm the element, and an R of 0.2 must not be read as proof of a
   model. Preferred orientation, larger grains and the background are possible reasons for the misfit. They
   were not examined.
 
@@ -66,13 +75,13 @@ The outer detector angle was taken as 160 mrad. Specimen preparation is not docu
 ![Measured, simulated and difference images of silicon atom pairs, the averaged unit cell, and a line through the brightest pair.](silicon.png)
 
 - **Whole image.** Correlation 0.78 over 147 456 pixels. Two scans of the same area agree with each other by
-  0.67, so even a perfect model could only reach √0.67 = 0.82. Corrected for noise: 0.95.
+  0.67, so even a perfect model could only reach √0.67 = 0.82. Corrected for noise: 0.96.
 - **Wrong position.** Shifted by half a cell, the correlation is −0.47.
-- **Averaged cell** (50 cells). Correlation 0.98. The rest is 3.1 times the noise, so a real difference remains. The
-  measured pair is 1.30 Å apart, against 1.32 Å in the simulation after the same blur and 1.36 Å in the
-  crystal. The dip between the atoms is 0.38 deep, against 0.32.
+- **Averaged cell** (50 cells). Correlation 0.98. The rest is 3.0 times the noise, so a real difference remains. The
+  measured pair is 1.28 Å apart, against 1.36 Å in the simulation and in the crystal. The difference is one
+  pixel of the measurement; its reason is not known. The dip between the atoms is 0.38 deep, against 0.33.
 - **What it cannot decide.** Between 50 and 100 Å, with any of the probe angles and detectors, the correlation stays
-  between 0.778 and 0.781. Only 200 Å fits worse (0.746). The blur (0.3 Å) stands for source size, vibration of the microscope and focus together.
+  between 0.779 and 0.782. Only 200 Å fits worse (0.744). The blur (0.3 Å) stands for source size, vibration of the microscope and focus together.
 - **Calibration.** The lattice gives 0.0837 and 0.0847 Å per pixel, the file 0.0867 Å.
 
 ## Strontium titanate [001], HAADF
@@ -80,9 +89,9 @@ The outer detector angle was taken as 160 mrad. Specimen preparation is not docu
 ![Measured, simulated and difference images of strontium titanate, the averaged unit cell, and a line through strontium.](strontium_titanate.png)
 
 - **Whole image.** Correlation 0.50. There is only one scan, so the limit set by noise is unknown. Half a cell to
-  the side it is −0.23, and with strontium and titanium exchanged 0.37.
+  the side it is −0.23, and with strontium and titanium exchanged 0.38.
 - **Averaged cell** (133 cells). Correlation 0.96; the rest is 2.9 times the noise.
-- **Disagreement.** Above the background, titanium columns have 0.76 of the signal of strontium, but only 0.47 in
+- **Disagreement.** Above the background, titanium columns have 0.77 of the signal of strontium, but only 0.47 in
   the best simulation. Changing thickness or inner angle within the ranges above does not remove it. Possible reasons are
   a smaller inner angle than assumed, tilt, a surface layer or a thicker specimen. The file does not allow a
   decision, so none is claimed. That the crystal is strontium titanate was also taken from its lattice and

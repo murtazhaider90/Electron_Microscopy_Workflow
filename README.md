@@ -114,7 +114,7 @@ support, and how to compare them with your own.
 | Published tilt data for two-layer graphene | Spots vanish and peak within 1° of the published angles |
 | Measured spot intensities of graphene | Within about 15 %, mostly because bonding is not modelled |
 | Two atomic-resolution scans, silicon and strontium titanate | Atom columns in the right places. Titanium is much brighter than simulated |
-| Ring pattern of gold nanoparticles | Radii within 0.5 % after calibration, intensities 18 % off |
+| Ring pattern of gold nanoparticles | Radii within 0.5 % after calibration, intensities 20 % off |
 | An HRTEM image, a convergent-beam pattern | Not done yet |
 
 Details, sources and the comparisons that did **not** agree are in
