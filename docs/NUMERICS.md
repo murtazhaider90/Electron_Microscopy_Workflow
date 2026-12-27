@@ -157,8 +157,8 @@ with exact placement.
 - **Silicon with 512 points and default placement is 23 % wrong in the dark field.** Its atoms fall between
   grid points there. Exact placement gives 1 %.
 - In gold all atoms fall on grid points for all three grids, so exact placement cannot help. At 384 and 512
-  points it is slightly worse: abTEM's own correction for the sharing makes atoms on grid points up to 2 % too
-  strong, which here happens to offset part of the error of the coarse grid.
+  points it is slightly worse. The probable reason: abTEM corrects for the sharing by up to 2 % even for atoms on
+  grid points, and here that offsets part of the error of the coarse grid.
 - Slices of 1 Å are enough for both. With 2 Å, gold is 5 % off in the dark field.
 - PRISM with interpolation 1 equals the exact scan within 10⁻⁵ for both crystals (256 points, ring 80 to 110 mrad).
 

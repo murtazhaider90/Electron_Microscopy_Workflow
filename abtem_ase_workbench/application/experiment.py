@@ -449,7 +449,7 @@ def load_comparison_record(path):
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         valid = data["format"] == "emw-comparison" and data["schema"] <= COMPARISON_SCHEMA
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
         raise WorkbenchError(
             "bad_file", f"“{Path(path).name}” could not be opened.", "Choose a comparison saved by this program."
         ) from exc

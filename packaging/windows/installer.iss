@@ -31,6 +31,11 @@ CloseApplications=yes
 RestartApplications=no
 SetupLogging=yes
 SetupIconFile=app.ico
+#ifdef Sign
+; Only with a certificate from the owner: packaging/windows/sign.py defines the tool "emw".
+SignTool=emw
+SignedUninstaller=yes
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked

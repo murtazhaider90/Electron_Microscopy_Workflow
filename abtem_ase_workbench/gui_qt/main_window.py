@@ -352,7 +352,7 @@ class MainWindow(QMainWindow):
             return False
         try:
             if path.suffix.lower() == ".emw":
-                self._load_state(load_project(path))
+                self._load_state(load_project(path, lazy=True))  # raw 4D data stays in the file
                 self.project_path = path
             else:
                 # May be cancelled in the frame selector; only then is nothing loaded.

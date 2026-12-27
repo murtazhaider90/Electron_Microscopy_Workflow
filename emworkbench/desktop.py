@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 
-from .runtime import APP_ID, APP_NAME, configure_runtime, use_software_opengl
+from .runtime import APP_ID, APP_NAME, allow_script_folder, configure_runtime, use_software_opengl
 
 SMOKE_TIMEOUT_SECONDS = 600
 
@@ -89,6 +89,13 @@ def script_mode(script, files, folder, log_file):
     from abtem_ase_workbench.core.errors import WorkbenchError
     from abtem_ase_workbench.scripting import main as run
 
+    allow_script_folder()
+    if log_file:  # started by the window: stop when it is gone, together with what the script started
+        from abtem_ase_workbench.application.processes import OwnGroup, end_with_parent
+
+        group = OwnGroup()
+        end_with_parent()
+
     folder = folder or Path.cwd() / f"{Path(script).stem}-results"
     if folder.exists() and any(folder.iterdir()):
         print(f"The folder {folder} already contains files. Choose another one with --output.", file=sys.stderr)
@@ -103,6 +110,9 @@ def script_mode(script, files, folder, log_file):
     except Exception:
         traceback.print_exc()
         return 1
+    finally:
+        if log_file:
+            group.release()
 
 
 def create_application():
@@ -201,6 +211,13 @@ workbench.add(workbench.simulate())
 """
 
 
+def signal_blocks(array, blocks=8):
+    """Mean of raw values over 8×8 blocks: small enough for a report, and any wrong pattern changes it."""
+    import numpy as np
+
+    return [[float(np.mean(part)) for part in np.array_split(row, blocks, 1)] for row in np.array_split(array, blocks)]
+
+
 def _run_smoke(paths, report):
     import numpy as np
     from PySide6.QtCore import QSettings
@@ -269,6 +286,11 @@ def _run_smoke(paths, report):
             patterns = load_project(folder / "script" / "result-0001.emw").results
             if not 0.5 < patterns[0].named("Pattern").array.sum() <= 1.0001:
                 raise RuntimeError("the CBED pattern does not hold the beam")
+            report["signals"] = {  # compared with stored values by packaging/windows/build.py
+                "tem": signal_blocks(results["tem"].named("No noise").array),
+                "diffraction": signal_blocks(results["diffraction"].named("Intensity").array),
+                "cbed from a script": signal_blocks(patterns[0].named("Pattern").array),
+            }
             report["script"] = [result.request.mode for result in patterns]
             report["image_shape"] = list(results["tem"].image.shape)
             report["diffraction_shape"] = list(results["diffraction"].image.shape)
