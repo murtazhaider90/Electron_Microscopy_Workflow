@@ -236,7 +236,7 @@ def test_raw_data_stays_in_the_file_until_it_is_used(tmp_path, large):
         np.testing.assert_array_equal(np.load(io.BytesIO(archive.read("results/0-raw0.npy"))), large)
 
 
-@pytest.mark.parametrize("system", ["linux", "win32"])
+@pytest.mark.parametrize("system", ["win32"] if sys.platform == "win32" else ["linux", "win32"])
 def test_saving_over_the_open_project_keeps_the_raw_data(tmp_path, large, monkeypatch, system):
     """On Windows an open file cannot be replaced, so its handle has to be closed first."""
     path = project(tmp_path, {"data_4d": large, "wave": large[0] * 1j})
@@ -328,7 +328,7 @@ def test_opening_raw_data_needs_little_memory(tmp_path):
     name=st.text(max_size=20).filter(lambda t: t.isprintable()),
 )
 def test_any_raw_array_round_trips(data, name):
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         loaded = store.load_project(project(Path(folder), {name: data})).results[0].arrays[name]
     assert loaded.dtype == data.dtype and loaded.tobytes() == data.tobytes() and loaded.shape == data.shape
 
@@ -352,7 +352,7 @@ def test_any_json_in_a_manifest_is_opened_or_refused(value, place, key):
         else:
             content.append(value)
 
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         path = rewrite(project(Path(folder)), manifest(change))
         try:
             state = store.load_project(path)
@@ -364,7 +364,7 @@ def test_any_json_in_a_manifest_is_opened_or_refused(value, place, key):
 @settings(max_examples=100, deadline=None)
 @given(data=st.binary(max_size=300), ending=st.sampled_from(["a.emw", "a.xyz", "a.cif", "POSCAR", "a.json", "a.traj"]))
 def test_any_bytes_are_refused_or_read(data, ending):
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         path = Path(folder) / ending
         path.write_bytes(data)
         try:
@@ -434,6 +434,15 @@ def test_structures_that_declare_more_than_they_hold(tmp_path, name, monkeypatch
     (tmp_path / name).write_bytes(BOMBS[name])
     error = refusal(tmp_path / name, read_structures)
     assert error.code == "open_failed" and "Reason: " in error.action
+
+
+def test_reader_that_waits_for_a_closing_line_is_stopped(tmp_path):
+    """ASE's reader of GAMESS punch files looks for $END for ever if the file is cut short."""
+    from abtem_ase_workbench.application.structure_files import _read
+
+    (tmp_path / "cut.dat").write_text(" $DATA\ntitle\nC1\nSi 14.0 0.0 0.0 0.0\n $END\n $GRAD\nE= -1.0 GMAX= 0\n")
+    with pytest.raises(ValueError, match="ends too early"):
+        _read(str(tmp_path / "cut.dat"), "gamess-us-punch")
 
 
 def test_compressed_structure_is_measured_first(tmp_path, monkeypatch):

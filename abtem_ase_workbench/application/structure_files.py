@@ -6,6 +6,7 @@ a file can be wrong. ASE's readers run in this process and none of the listed
 ones executes code from the file (docs/THREAT_MODEL.md says how that was checked).
 """
 
+import io
 from itertools import islice
 import json
 import math
@@ -13,7 +14,7 @@ import os
 import re
 
 from ase.io import read
-from ase.io.formats import UnknownFileTypeError, filetype, get_compression, open_with_compression
+from ase.io.formats import UnknownFileTypeError, filetype, get_compression, ioformats, open_with_compression
 import numpy as np
 
 from ..core.errors import WorkbenchError
@@ -40,6 +41,32 @@ FORMATS = frozenset(
 
 class _Implausible(ValueError):
     """The file declares more than it holds."""
+
+
+class _GuardedText(io.TextIOWrapper):
+    """Text that raises when a reader keeps asking after the end.
+
+    Several of ASE's readers wait for a closing line, or count to a declared number, and
+    would go on for ever with a file that is cut short.
+    """
+
+    PATIENCE = 10_000
+    empty = 0
+
+    def readline(self, size=-1, /):
+        line = super().readline(size)
+        self.empty = 0 if line else self.empty + 1
+        if self.empty > self.PATIENCE:
+            raise _Implausible("it ends too early")
+        return line
+
+
+def _read(path, kind):
+    form = ioformats[kind]
+    if not form.acceptsfd or form.isbinary:
+        return read(path, index=":", format=kind)
+    with _GuardedText(open_with_compression(path, "rb"), encoding=form.encoding) as stream:
+        return read(stream, index=":", format=kind)
 
 
 def _content_size(path):
@@ -117,7 +144,7 @@ def read_structures(path):
             _check_poscar(path, size)
         elif kind == "json":
             _check_json(path)
-        frames = read(path, index=":", format=kind)
+        frames = _read(path, kind)
     except WorkbenchError:
         raise
     except (UnknownFileTypeError, UnicodeDecodeError):

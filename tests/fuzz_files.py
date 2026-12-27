@@ -15,6 +15,7 @@ import io
 import json
 from pathlib import Path
 import random
+import shutil
 import sys
 import tempfile
 import time
@@ -230,7 +231,7 @@ def run(targets, cases, seed, minutes=0, keep=None):
 
     warnings.simplefilter("ignore")
     failures, counts, until = [], {}, time.monotonic() + 60 * minutes
-    with tempfile.TemporaryDirectory(prefix="emw-fuzz-") as directory:
+    with tempfile.TemporaryDirectory(prefix="emw-fuzz-", ignore_cleanup_errors=True) as directory:
         folder = Path(directory)
         # After a time-out, progress.txt in this folder names the case, and the folder stays.
         print(f"Working in {folder}", file=sys.stderr, flush=True)
@@ -250,10 +251,11 @@ def run(targets, cases, seed, minutes=0, keep=None):
                                 data = damage(data, rng)
                             except Exception:  # damaged beyond further archive-level changes
                                 data = damage_bytes(data, rng)
-                    path = folder / f"case{sound[name].suffix}"
+                    # A folder for each case: on Windows a reader may still hold the previous file.
+                    path = folder / f"{name}-{number}" / f"case{sound[name].suffix}"
                     if name == "poscar":
-                        path = folder / "case" / "POSCAR"
-                        path.parent.mkdir(exist_ok=True)
+                        path = path.with_name("POSCAR")
+                    path.parent.mkdir()
                     path.write_bytes(data)
                     began, outcome = time.monotonic(), "opened"
                     faulthandler.dump_traceback_later(SECONDS, exit=True)
@@ -271,6 +273,7 @@ def run(targets, cases, seed, minutes=0, keep=None):
                             Path(keep).mkdir(parents=True, exist_ok=True)
                             (Path(keep) / f"{name}-{number}{path.suffix}").write_bytes(data)
                     faulthandler.cancel_dump_traceback_later()
+                    shutil.rmtree(path.parent, ignore_errors=True)
                     counts.setdefault(name, {}).setdefault(outcome, 0)
                     counts[name][outcome] += 1
                     counts[name]["slowest"] = max(counts[name].get("slowest", 0), round(time.monotonic() - began, 2))
