@@ -139,7 +139,7 @@ pattern = run_simulation(request.with_changes(mode="diffraction"))
 
 print(image.image.shape, image.pixel_size, image.unit)
 print(pattern.image.shape, pattern.pixel_size, pattern.unit)
-save_result(image, "silicon_110.png")  # also writes silicon_110.json
+save_result(image, "silicon_110.png")       # also writes silicon_110.json
 save_result(pattern, "silicon_110_diffraction.png")
 ```
 
