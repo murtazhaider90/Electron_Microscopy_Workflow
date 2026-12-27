@@ -213,7 +213,7 @@ def test_prism_without_interpolation_equals_multislice():
         return
     exact, fast = (run_simulation(request(mode="stem", scan=scan_settings(prism_interpolation=p))) for p in (0, 1))
     for a, b in zip(exact.channels, fast.channels):
-        same(b.array, a.array, 0.01)
+        same(b.array, a.array)  # 32-bit rounding; 1 % was allowed until 2.1, and 1e-6 was found
 
 
 def test_cbed_equals_native_abtem():
