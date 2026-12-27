@@ -69,7 +69,7 @@ def candidates_from(results: Iterable[SimulationResult], channel: str = "No nois
             out.append(
                 Candidate(
                     np.asarray(item.array),
-                    tuple(float(v) for v in item.spacing),
+                    (float(item.spacing[0]), float(item.spacing[1])),
                     float(result.request.microscope.defocus_angstrom),
                     depth,
                     result.request.request_id,

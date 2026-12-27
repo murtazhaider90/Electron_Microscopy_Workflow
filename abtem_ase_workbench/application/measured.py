@@ -178,7 +178,7 @@ class ProcessedData:
         self, name: str, array: np.ndarray, calibration: Calibration | None = None, **parameters: Any
     ) -> ProcessedData:
         """The result of one step, with the step added to the history."""
-        step = ProcessingStep(name, _jsonable(parameters))
+        step = ProcessingStep(name, {k: _jsonable(v) for k, v in parameters.items()})
         return ProcessedData(array, calibration or self.calibration, self.source, (*self.steps, step))
 
     def crop(self, row: int, column: int, rows: int, columns: int) -> ProcessedData:
@@ -195,7 +195,8 @@ class ProcessedData:
         if min(rows, columns) < 2:
             raise WorkbenchError("bad_binning", "Binning by this factor leaves no image.")
         blocks = self.array[: rows * factor, : columns * factor].reshape(rows, factor, columns, factor)
-        pixel = tuple(v * factor for v in self.calibration.pixel)
+        width, height = self.calibration.pixel
+        pixel = (width * factor, height * factor)
         return self.apply("bin", blocks.mean(axis=(1, 3)), replace(self.calibration, pixel=pixel), factor=factor)
 
     def history(self) -> str:
@@ -236,7 +237,7 @@ class SimulatedData:
                 "no_raw_data", "This result was made by version 2.0, which kept no raw data.", "Run it again."
             )
         item = result.named(channel) if channel else result.channels[0]
-        calibration = Calibration(tuple(float(v) for v in item.spacing), item.unit, "from file")
+        calibration = Calibration((float(item.spacing[0]), float(item.spacing[1])), item.unit, "from file")
         return cls(item.array, calibration, item.quantity, item.name, result_record(result))
 
     def record(self) -> dict[str, Any]:

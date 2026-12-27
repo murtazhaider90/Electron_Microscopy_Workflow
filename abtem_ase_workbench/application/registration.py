@@ -15,7 +15,8 @@ import math
 from typing import Any
 
 import numpy as np
-from scipy import fft, ndimage, optimize
+from numpy import fft
+from scipy import ndimage, optimize
 
 from ..core.errors import WorkbenchError
 from .measured import Calibration, ProcessedData
@@ -145,7 +146,7 @@ def find_shift(
         norm = float(np.count_nonzero(product))
     else:
         norm = math.sqrt(float(np.sum(np.abs(a) ** 2)) * float(np.sum(np.abs(b) ** 2)))
-    surface = fft.ifft2(product).real * product.size / norm
+    surface = np.real(fft.ifft2(product)) * product.size / norm
     rows, columns = (np.round(fft.fftfreq(n) * n) for n in surface.shape)
     if largest_px is not None:
         surface = np.where(np.hypot(rows[:, None], columns[None]) <= largest_px, surface, -np.inf)
@@ -159,7 +160,7 @@ def find_shift(
         step = np.arange(-math.ceil(0.75 * upsampling), math.ceil(0.75 * upsampling) + 1) / upsampling
         frequencies = [fft.fftfreq(n) for n in surface.shape]
         left = np.exp(2j * np.pi * np.outer(down + step, frequencies[0]))
-        fine = (left @ product @ np.exp(2j * np.pi * np.outer(frequencies[1], right + step))).real / norm
+        fine = np.real(left @ product @ np.exp(2j * np.pi * np.outer(frequencies[1], right + step))) / norm
         i, j = np.unravel_index(int(np.argmax(fine)), fine.shape)
         down, right, peak = down + step[i], right + step[j], float(fine[i, j])
     return Shift(float(right), float(down), peak, second)
@@ -234,8 +235,9 @@ def register(
         # Only starts that keep a fair overlap can be compared with each other.
         scores = []
         for option in options:
-            drawn = resample(measured, option, shape)
-            scores.append(correlation(reference, drawn) if np.isfinite(drawn).mean() > 0.2 else -1.0)
+            trial_picture = resample(measured, option, shape)
+            covered = np.isfinite(trial_picture).mean() > 0.2
+            scores.append(correlation(reference, trial_picture) if covered else -1.0)
         matrix = options[int(np.argmax(scores))]
 
     about = np.array([(shape[1] - 1) / 2, (shape[0] - 1) / 2])
@@ -294,11 +296,13 @@ def register(
 
     # Levenberg-Marquardt. Every parameter is in pixels, so one absolute step suits all derivatives.
     p, damping, converged = np.zeros(MODELS[model]), 1e-3, False
+    normal = np.eye(len(p))
     left, step = residual(p), 0.02
     for _ in range(max_iterations):
         slopes = [(residual(p + d) - residual(p - d)) / (2 * step) for d in np.eye(len(p)) * step]
         jacobian = np.stack(slopes, axis=1)
         normal, downhill = jacobian.T @ jacobian, jacobian.T @ left
+        move = np.zeros(len(p))
         while damping < 1e8:
             move = -np.linalg.lstsq(normal + damping * np.diag(np.diag(normal)), downhill, rcond=None)[0]
             trial = residual(p + move)

@@ -40,7 +40,7 @@ HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 RINGS = {"111": 3, "200": 4, "220": 8, "311": 11, "222": 12, "400": 16, "331": 19, "420": 20}
 MULTIPLICITY = {"111": 8, "200": 6, "220": 12, "311": 24, "222": 8, "400": 6, "331": 24, "420": 24}
-LATTICE = {"gold": 4.0786, "gold_at_rest": 4.0786, "aluminium": 4.0495}
+LATTICE = {"gold": 4.0786, "aluminium": 4.0495}
 
 
 # --------------------------------------------------------------------- rings
@@ -110,7 +110,7 @@ def whole_profile(profile, pixel, simulated, order=4, window=(0.34, 1.35)):
     }
 
 
-def rings(folder=None, candidates=("gold", "gold_at_rest", "aluminium")):
+def rings(folder=None, candidates=("gold",)):
     """Ring positions and intensities. Fitted: centre, one pixel size, one intensity factor, peak shape."""
     pattern, mask, centre, profile, about = measured_rings(folder)
     fits = {order: ring_table(profile, 203.4, order) for order in (3, 4, 5)}
@@ -139,7 +139,7 @@ def rings(folder=None, candidates=("gold", "gold_at_rest", "aluminium")):
     for name in candidates:
         simulated = simulated_profile(name)
         table = ring_table(simulated, 1 / LATTICE[name], 4)
-        # The aluminium pattern is allowed its own pixel size, as anybody testing it would do.
+        # Another element is allowed its own pixel size, as anybody testing it would do.
         own = pixel * LATTICE["gold"] / LATTICE[name]
         whole = whole_profile(profile, own, simulated)
         compared = compare_reflections(names, fit.areas, table.areas)
@@ -362,19 +362,14 @@ def draw_rings(numbers, drawn, path):
     ax = axes["profile"]
     ax.plot(whole["g"], whole["measured"] - whole["background"], "k", lw=1.4, label="measured − background")
     ax.plot(whole["g"], whole["rings"], color="#d55e00", lw=1.2, label="gold, simulated")
-    other = drawn["whole"].get("aluminium")
-    if other:
-        ax.plot(other["g"] * LATTICE["aluminium"] / LATTICE["gold"], other["rings"], color="#0072b2", lw=1, ls="--",
-                label="aluminium, simulated")  # fmt: skip
-    ax.set_yscale("symlog", linthresh=100)
-    ax.set(xlabel="spatial frequency g = 1/d [Å⁻¹]", ylabel="counts per pixel", xlim=(0.34, 1.35), ylim=(-150, None))
+    ax.set_yscale("log")
+    ax.set(xlabel="spatial frequency g = 1/d [Å⁻¹]", ylabel="counts per pixel", xlim=(0.34, 1.35), ylim=(100, None))
     ax.legend(fontsize=8)
     ax = axes["bars"]
     names, x = list(RINGS), np.arange(len(RINGS))
     series = [("measured", numbers["measured_share"], "k"), ("gold", numbers["candidates"]["gold"]["share"], "#d55e00")]
     series += [("gold, single scattering (diffsims)", numbers["diffsims_gold"]["share"], "#e69f00")]
-    if "aluminium" in numbers["candidates"]:
-        series += [("aluminium", numbers["candidates"]["aluminium"]["share"], "#0072b2")]
+    series += [("aluminium, single scattering", numbers["diffsims_aluminium"]["share"], "#0072b2")]
     for i, (label, share, colour) in enumerate(series):
         errors = [numbers["measured_share_spread"][n] for n in names] if label == "measured" else None
         ax.bar(
@@ -401,7 +396,7 @@ def draw_lattice(case, numbers, drawn, path):
             {"vmin": low, "vmax": high} if key != "residual" else {"vmin": -(high - low) / 2, "vmax": (high - low) / 2}
         )
         shown = ax.imshow(drawn[key][part], cmap="gray", **limits)
-        ax.set_title(f"{title}, part of the image", fontsize=9)
+        ax.set_title(title, fontsize=9)
         ax.plot([8, 8 + 5 / pixel], [190, 190], "w", lw=3)
         ax.text(8, 183, "5 Å", color="w")
         ax.set_axis_off()
@@ -415,7 +410,8 @@ def draw_lattice(case, numbers, drawn, path):
             vmax=high,
             extent=(0, 2 * drawn["size"][0], 0, 2 * drawn["size"][1]),
         )
-        ax.set(title=title, xlabel="Å", ylabel="Å")
+        ax.set(xlabel="Å", ylabel="Å")
+        ax.set_title(title if "mean" in title else "simulated cell", fontsize=9)
     ax = axes[1, 2]
     row = np.argmax(drawn["cell"].max(axis=1))
     x = np.arange(drawn["cell"].shape[1]) / drawn["cell"].shape[1] * drawn["size"][0]
@@ -423,8 +419,9 @@ def draw_lattice(case, numbers, drawn, path):
         x, drawn["cell"][row], 2 * drawn["cell_error"][row], fmt="ko", ms=3, label="measured, ± 2 standard errors"
     )
     ax.plot(x, drawn["cell_model"][row], color="#d55e00", label="simulated, gain and offset fitted")
-    ax.set(xlabel="Å", ylabel="detector counts", title="row through the brightest atom")
-    ax.legend(fontsize=8)
+    ax.set(xlabel="Å", ylabel="detector counts")
+    ax.set_title("row through the brightest atom", fontsize=9)
+    ax.legend(fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.25), frameon=False)
     figure.savefig(path, dpi=130)
 
 

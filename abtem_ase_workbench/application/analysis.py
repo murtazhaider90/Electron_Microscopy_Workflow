@@ -40,7 +40,7 @@ def background(image: np.ndarray, method: str, *, value=0.0, percentile=1.0, ord
         terms = [np.outer(y**i, x**j) for i in range(order + 1) for j in range(order + 1 - i)]
         design = np.stack([t[valid] for t in terms], axis=1)
         weights = np.linalg.lstsq(design, image[valid], rcond=None)[0]
-        return sum(w * t for w, t in zip(weights, terms))
+        return np.tensordot(weights, np.stack(terms), axes=1)
     if method == "gaussian":
         if not sigma_px or sigma_px <= 0:
             raise ValueError("sigma_px must be greater than zero")
@@ -273,7 +273,7 @@ def find_ring_centre(pattern, guess, radii_px: tuple[float, float], mask=None, l
 def beam_stop_mask(pattern, threshold: float, grow_px: int = 3) -> np.ndarray:
     """True for usable pixels: everything except connected regions below ``threshold``, grown by ``grow_px``."""
     dark = ndimage.binary_opening(np.asarray(pattern, float) < threshold, iterations=2)
-    return ~ndimage.binary_dilation(dark, iterations=grow_px) if grow_px else ~dark
+    return np.logical_not(ndimage.binary_dilation(dark, iterations=grow_px) if grow_px else dark)
 
 
 @dataclass(frozen=True, eq=False)
@@ -396,8 +396,9 @@ def measure_spots(pattern, positions, radius_px: float, saturation: float | None
     pattern = np.asarray(pattern, float)
     spots = []
     y, x = np.indices(pattern.shape, dtype=float)
-    for column, row in positions:
-        for _ in range(3):
+    for start in positions:
+        column, row, moves = float(start[0]), float(start[1]), 0
+        while True:
             distance = np.hypot(x - column, y - row)
             inside = (distance <= radius_px) & np.isfinite(pattern)
             ring = (distance > 1.5 * radius_px) & (distance <= 2.5 * radius_px) & np.isfinite(pattern)
@@ -405,9 +406,10 @@ def measure_spots(pattern, positions, radius_px: float, saturation: float | None
                 raise WorkbenchError("spot_outside", "A diffraction spot lies outside the image.")
             level = float(np.median(pattern[ring]))
             above = np.maximum(pattern[inside] - level, 0)
-            if above.sum() <= 0:
+            if moves == 3 or above.sum() <= 0:
                 break
             column, row = float(above @ x[inside] / above.sum()), float(above @ y[inside] / above.sum())
+            moves += 1
         n, m = np.count_nonzero(inside), np.count_nonzero(ring)
         noise = float(np.std(pattern[ring]))
         spots.append(

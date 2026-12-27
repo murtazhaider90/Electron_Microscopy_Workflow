@@ -57,7 +57,7 @@ def read_specimen(path: str | Path) -> SpecimenSnapshot:
 
     path = Path(path)
     try:
-        atoms = ase.io.read(path)
+        atoms = ase.io.read(path, index=-1)  # the last frame of a trajectory, as in the window
     except FileNotFoundError as exc:
         raise WorkbenchError("missing_file", f"“{path.name}” does not exist.") from exc
     except Exception as exc:  # ASE has a parser for every format, with errors of every kind
@@ -75,12 +75,12 @@ def plan_batch(
     """Every specimen with every combination of the settings in ``vary`` ({name in SWEEP_FIELDS: values})."""
     items = []
     for path in [Path(p) for p in specimens] or [None]:
+        name = path.stem if path else (base.label or "run")
         try:
             request = base if path is None else base.with_changes(specimen=read_specimen(path), label=path.stem)
         except WorkbenchError as problem:
-            items.append(BatchItem(path.stem, None, problem))
+            items.append(BatchItem(name, None, problem))
             continue
-        name = path.stem if path else (base.label or "run")
         runs = SweepPlan(request, vary).requests() if vary else [request]
         items += [BatchItem(f"{name}: {r.label}" if vary else name, r) for r in runs]
     return items
@@ -120,7 +120,7 @@ def run_batch(
 
 def _run_one(service: JobService, item: BatchItem, stem: Path, raw: bool) -> BatchRow:
     if item.request is None:
-        problem = item.problem
+        problem = item.problem or WorkbenchError("bad_input", "This input could not be prepared.")
         return BatchRow(item.name, "failed", problem.code, str(problem), 0.0, (), None)
     job_id = service.submit(item.request)
     try:
@@ -175,7 +175,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     from .project_store import load_request
 
     parser = argparse.ArgumentParser(
-        prog="python -m abtem_ase_workbench.application.batch", description=__doc__.split("\n")[0]
+        prog="python -m abtem_ase_workbench.application.batch", description="Many simulations from one saved request."
     )
     parser.add_argument("request", type=Path, help="settings and view, a .emwrun file")
     parser.add_argument("specimens", type=Path, nargs="*", help="structure files; without any, the stored specimen")

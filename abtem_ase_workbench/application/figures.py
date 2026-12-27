@@ -79,7 +79,12 @@ def save_figure(picture: DisplayPicture, path: str | Path, style: FigureStyle = 
     height_mm = image_height + 2 * pad + title
     if not 1 <= image_height <= 2000:
         raise WorkbenchError("bad_figure", "This picture is too long and narrow for a figure.")
-    settings = {"pdf.fonttype": 42, "svg.fonttype": "none", "font.size": style.font_size_pt, "svg.hashsalt": "emw"}
+    settings: dict[Any, Any] = {
+        "pdf.fonttype": 42,
+        "svg.fonttype": "none",
+        "font.size": style.font_size_pt,
+        "svg.hashsalt": "emw",
+    }
     record = _provenance(picture, figure=vars(style) | {"height_mm": height_mm})
     text = json.dumps(record, ensure_ascii=False, allow_nan=False)
     with matplotlib.rc_context(settings):

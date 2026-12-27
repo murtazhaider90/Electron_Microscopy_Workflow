@@ -52,6 +52,82 @@ comes from [the blur of the camera](https://doi.org/10.1103/PhysRevLett.102.2208
 which is not simulated here. Vibration, contamination and drift reduce it further.
 Compare patterns and positions, not contrast values.
 
+## Comparing with numbers
+
+This tutorial compares a measured atomic-resolution scan with a simulation, step by step. It uses a real
+image of silicon along [110] that is stored with the documentation, so you can repeat it. The functions
+belong to `abtem_ase_workbench.application` and can be used in [scripts](SCRIPTING.md).
+
+**1. Open the measurement.** Values and data type stay as they are in the file.
+
+```python
+from abtem_ase_workbench.application.measured import load_measured
+
+image = load_measured("scan.dm4")  # also DM3, MRC, EMD, SER, TIFF, NPY, PNG
+print(image.calibration, image.microscope, image.notes)
+```
+
+DM3, DM4, MRC, EMD and SER need two more packages: `pip install "abtem-ase-tem-tool[microscopy]"`.
+A missing pixel size or voltage is reported as unknown, never guessed.
+
+**2. Take the raw simulation**, not the picture:
+`simulation = SimulatedData.from_result(result, "HAADF")`.
+
+**3. Align and compare.** `raw` is the measurement from step 1.
+
+<!-- tested: silicon -->
+```python
+from abtem_ase_workbench.application.analysis import compare_images
+from abtem_ase_workbench.application.registration import register_periodic
+
+match = register_periodic(
+    simulation.array,
+    simulation.calibration.pixel,
+    raw.array,
+    raw.calibration.pixel,
+    rotation_deg=-3,
+    blur_angstrom=0.4,
+)
+print("Pixel size from the lattice:", match.pixel_angstrom, "in the file:", raw.calibration.pixel)
+
+numbers = compare_images(raw.array, match.model, scaling="scale and offset")
+print("Correlation", numbers.ncc, " unexplained contrast", numbers.r_contrast)
+```
+
+`rotation_deg` is how far your lattice is turned against the simulation, counter-clockwise, to about 3°.
+The fit then finds position, pixel size, rotation and scan distortion. For particles, use `register`.
+
+**4. Judge the number.** A correlation is limited by noise. If you have two scans of the same area,
+`register(first, second, "affine").ncc` shows how well the measurement agrees with itself. A perfect model
+reaches the square root of that value, not 1.
+
+**5. Test wrong answers.** Repeat step 3 with another thickness, tilt or structure. For TEM images,
+`tableau_requests` and `rank_candidates` in `application.tableau` do this for thickness and defocus and say
+how many combinations match equally well.
+
+**6. Save.** `save_numbers` writes unscaled values, `save_figure` a figure in millimetres with scale bar
+and colour bar. Both store every step and setting.
+
+What the numbers mean:
+
+| Number | Good for | Blind to |
+| --- | --- | --- |
+| `ncc`, correlation | Is the pattern right? | Brightness and contrast |
+| `r_contrast`, 0 is perfect and 1 is no better than a flat image | How much of the contrast is explained? | Absolute signal, if the scale was fitted |
+| `r_factor` | Diffraction, or background removed | Looks good for any image with a bright background |
+| `residual` | Where does it fail? | – |
+
+Name the `scaling` that you used when you report a number. With `scale and offset`, contrast is fitted and
+therefore not tested.
+
+**Many structures or settings.** One saved request can be run over a folder:
+
+```text
+python -m abtem_ase_workbench.application.batch setup.emwrun particles/*.xyz --output results
+```
+
+[Validation](validation/README.md) shows complete examples with their results.
+
 ## Tilting: particle, sheet or crystal
 
 - **Particles** can be simulated at any angle.

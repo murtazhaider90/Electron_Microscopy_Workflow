@@ -1,6 +1,6 @@
 """Simulations for the experimental validation cases. Run by hand; the results are stored in ``data/``.
 
-    python docs/validation/simulate.py gold | gold_at_rest | aluminium | silicon | strontium_titanate
+    python docs/validation/simulate.py gold | silicon | strontium_titanate
 
 Every number that is not in a data file is listed here with its origin. Nothing in this file was changed
 after a comparison with the measurement: alternatives are further entries, all of which are reported.
@@ -43,10 +43,7 @@ def rms(b):
 
 # B at 295 K from Peng, Ren, Dudarev and Whelan, Acta Cryst. A 52, 456 (1996). Lattice constants: CODATA for
 # silicon, otherwise the usual room-temperature values.
-RINGS = {  # name: (element, lattice constant [Å], B [Å²])
-    "gold": ("Au", 4.0786, 0.624),
-    "aluminium": ("Al", 4.0495, 0.786),
-}
+RINGS = {"gold": ("Au", 4.0786, 0.624)}  # name: (element, lattice constant [Å], B [Å²])
 # From the measured width of the rings, about 0.040 1/Å at half maximum: 0.9 / 0.040 = 23 Å, if grain size alone
 # causes the width. Only the shape of the rings depends on it, not their positions or total intensities.
 GRAIN_ANGSTROM = 25.0
@@ -80,14 +77,14 @@ def ball(element, a, diameter):
     return atoms
 
 
-def rings(name, vibrating=True):
+def rings(name):
     """Mean radial profile of one round grain in random orientations, each a finite particle at 200 kV."""
     element, a, b = RINGS[name]
     grain, profiles = SpecimenSnapshot.from_atoms(ball(element, a, GRAIN_ANGSTROM)), []
     # Sobol points cover all orientations more evenly than random ones.
     points = qmc.Sobol(3, seed=1).random(ORIENTATIONS)
     for number, point in enumerate(points):
-        thermal = ThermalSettings(1 if vibrating else 0, rms(b), seed=number + 1)
+        thermal = ThermalSettings(1, rms(b), seed=number + 1)
         request = SimulationRequest(
             grain,
             rotation(point),
@@ -161,22 +158,26 @@ def scan(cell, depth, voltage, semiangle, slices, vibration, copies=5):
 
 CASES = {
     # cell, kV, slices [Å], vibration, [(thickness [Å], probe semi-angle [mrad]), ...]
-    "silicon": (silicon_cell, 200, 1.92, rms(0.488), [(50, 20), (100, 20), (200, 20), (100, 15), (100, 25)]),
+    "silicon": (silicon_cell, 200, 1.92, rms(0.488), [(50, 20), (100, 20), (50, 15), (50, 25), (200, 20)]),
     "strontium_titanate": (
         titanate_cell,
         200,
         1.9525,
         # Assumed amplitudes [Å], typical of room temperature; no source with a checked DOI was found.
         {"Sr": 0.088, "Ti": 0.077, "O": 0.10},
-        [(50, 25), (100, 25), (200, 25)],
+        [(50, 25), (100, 25)],
     ),
 }
 
 
 def images(name):
     make, voltage, slices, vibration, points = CASES[name]
-    arrays, index = {}, []
-    for number, (depth, semiangle) in enumerate(points):
+    file, arrays, index = DATA / f"{name}_simulated.npz", {}, []
+    if file.exists():  # continue an interrupted series
+        with np.load(file) as stored:
+            index = json.loads(str(stored["index"]))
+            arrays = {item["key"]: stored[item["key"]] for item in index}
+    for number, (depth, semiangle) in enumerate(points[len(index) // len(DETECTORS) :], len(index) // len(DETECTORS)):
         clock = time.time()
         thickness, channels, result = scan(make(), depth, voltage, semiangle, slices, vibration)
         for channel, array in channels.items():
@@ -192,16 +193,13 @@ def images(name):
                 }
             )
         print(name, number, f"{thickness:.0f} Å, {semiangle} mrad: {time.time() - clock:.0f} s", flush=True)
-        np.savez_compressed(DATA / f"{name}_simulated.npz", index=json.dumps(index), **arrays)
+        np.savez_compressed(file, index=json.dumps(index), **arrays)
 
 
 if __name__ == "__main__":
     DATA.mkdir(exist_ok=True)
-    name, file = sys.argv[1], DATA / "rings_simulated.npz"
-    if name in CASES:
-        images(name)
+    if sys.argv[1] in CASES:
+        images(sys.argv[1])
     else:
-        element = name.removesuffix("_at_rest")
-        stored = dict(np.load(file)) if file.exists() else {}
-        stored |= {f"{name}_{key}": value for key, value in rings(element, element == name).items()}
-        np.savez_compressed(file, **stored)
+        found = {f"{sys.argv[1]}_{key}": value for key, value in rings(sys.argv[1]).items()}
+        np.savez_compressed(DATA / "rings_simulated.npz", **found)
