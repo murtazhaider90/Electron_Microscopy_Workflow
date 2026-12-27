@@ -54,7 +54,7 @@ from .icons import set_icon
 from .image_canvas import ImageCanvas
 from .messages import MessageArea
 from .profile_plot import ProfilePlot
-from .widgets import GAP, ElidedLabel
+from .widgets import GAP, ElidedLabel, name_buttons
 
 VIEWS = (
     ("side", "Side by side", "Both images beside each other"),
@@ -155,7 +155,7 @@ class CompareView(QMainWindow):
         add("reset", "Reset alignment", "reset_view", self._reset, "Remove every shift, turn and mirror")
         group = QActionGroup(self)
         for (key, text, tip), icon in zip(VIEWS, ("view_both", "overlay", "blink")):
-            group.addAction(add(key, text, icon, lambda on: on and self._view_chosen(), tip, True))
+            group.addAction(add(key, text, icon, lambda on, k=key: on and self._view_chosen(k), tip, True))
         blocked = self.actions["side"].blockSignals(True)
         self.actions["side"].setChecked(True)
         self.actions["side"].blockSignals(blocked)
@@ -252,9 +252,7 @@ class CompareView(QMainWindow):
         ):
             bar.addSeparator() if key is None else bar.addAction(self.actions[key])
         bar.addWidget(HelpButton("compare"))
-        for action in bar.actions():
-            if action.text():
-                bar.widgetForAction(action).setAccessibleName(action.text().replace("…", ""))
+        name_buttons(bar)
         self.toolbar = bar
 
     def add_section(self, key, title, content, expanded=False):
@@ -417,8 +415,7 @@ class CompareView(QMainWindow):
         self.actions[view].setChecked(True)
 
     @guarded
-    def _view_chosen(self):
-        chosen = next(key for key, *_ in VIEWS if self.actions[key].isChecked())
+    def _view_chosen(self, chosen):
         if chosen != self._view:
             self._view, self._showing_experiment = chosen, False
             self._refresh()

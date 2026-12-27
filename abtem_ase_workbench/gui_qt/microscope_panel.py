@@ -53,7 +53,18 @@ from .setting_fields import (
     WHOLE_NUMBERS,
     setting_value,
 )
-from .widgets import GAP, IntField, NumberField, Section, form_grid, labelled_row, push_button, role_label, show_row
+from .widgets import (
+    GAP,
+    GROUP,
+    IntField,
+    NumberField,
+    Section,
+    form_grid,
+    labelled_row,
+    push_button,
+    role_label,
+    show_row,
+)
 
 TEM = frozenset({"tem"})
 DIFFRACTION = frozenset({"diffraction"})
@@ -109,6 +120,11 @@ class MicroscopePanel(QWidget):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(8)
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        for combo, texts in (
+            (self.mode, [text for _, text in MODES]),
+            (self.preset, [text for _, text in preset_choices()]),
+        ):
+            combo.setMinimumWidth(max(combo.fontMetrics().horizontalAdvance(text) for text in texts) + 26)
         self._fill_presets()
         self._show_microscope()
         self._show_extra()
@@ -161,6 +177,19 @@ class MicroscopePanel(QWidget):
         grid.addWidget(widget, row, 0, 1, 2)
         self.rows[name] = (section, grid, row, modes)
 
+    def _add_choice_row(self, section, name, label, combo, key, *extra):
+        """A list with long names: it gets all the width beside its short label."""
+        holder = QWidget()
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(GROUP)
+        row.addWidget(FieldLabel(label, combo, key))
+        row.addWidget(combo, 1)
+        for widget in extra:
+            row.addWidget(widget)
+        attach_help(combo, key)
+        self._add_wide(section, name, holder, ALL_MODES)
+
     def _add_field(self, section, name, modes):
         label, key, unit, factor, low, high, decimals, step = MICROSCOPE_FIELDS[name]
         field = NumberField(0, low, high, decimals, step, unit)
@@ -191,7 +220,7 @@ class MicroscopePanel(QWidget):
         for key, label in MODES:
             self.mode.addItem(label, key)
         self.mode.currentIndexChanged.connect(self._changed)
-        self._add("simulation", "mode", "Type", self.mode, "mode", ALL_MODES)
+        self._add_choice_row("simulation", "mode", "Type", self.mode, "mode")
         self.mode.setAccessibleName("Simulation type")
         self._add_extra("simulation", "probe.semiangle_mrad")
         self.detectors_button = QPushButton("Edit…")
@@ -222,18 +251,8 @@ class MicroscopePanel(QWidget):
         self.save_preset.setToolTip("Save these values as your own microscope")
         self.save_preset.clicked.connect(self._save_preset)
         self.save_preset.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        holder = QWidget()
-        row = QHBoxLayout(holder)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(2)
-        row.addWidget(self.preset, 1)
-        row.addWidget(self.save_preset)
-        holder.setFocusProxy(self.preset)
-        row.insertWidget(0, FieldLabel("Preset", self.preset, "preset"))
-        row.setSpacing(GAP)
-        self._add_wide("microscope", "preset", holder, ALL_MODES)
+        self._add_choice_row("microscope", "preset", "Preset", self.preset, "preset", self.save_preset)
         self.preset.setAccessibleName("Microscope preset")
-        attach_help(self.preset, "preset")
         self._add_field("microscope", "voltage_kv", ALL_MODES)
         self._add_field("microscope", "defocus_angstrom", LENS)
         self.modified = role_label()

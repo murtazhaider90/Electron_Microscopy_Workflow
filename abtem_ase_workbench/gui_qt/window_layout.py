@@ -110,9 +110,9 @@ class Workspace(QObject):
     def fit_panes(self):
         before = (self.stack.isHidden(), self.results.isHidden())
         self._show()
-        if (self.stack.isHidden(), self.results.isHidden()) != before and self.shown() == "both":
-            half = self.splitter.width() // 2
-            self.splitter.setSizes([half, half])
+        if (self.stack.isHidden(), self.results.isHidden()) != before:
+            half = max(self.splitter.width() // 2, 1)
+            self.splitter.setSizes([half, half])  # a picture that was hidden comes back with no width
 
     def _show(self):
         shown = self.shown()
@@ -149,7 +149,7 @@ class Workspace(QObject):
             window.addToolBar(Qt.ToolBarArea.TopToolBarArea, bar)
             bar.show()
         unit = window.fontMetrics().averageCharWidth()
-        window.resizeDocks([docks["simulation"], docks["results"]], [38 * unit, 32 * unit], Qt.Orientation.Horizontal)
+        window.resizeDocks([docks["simulation"], docks["results"]], [40 * unit, 32 * unit], Qt.Orientation.Horizontal)
         display = docks["display"].sizeHint().height()
         spare = max(200, window.height() - display - 160)
         window.resizeDocks(

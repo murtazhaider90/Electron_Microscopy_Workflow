@@ -148,6 +148,7 @@ class AberrationsDialog(FormDialog):
 
     def __init__(self, aberrations, parent=None):
         super().__init__("Higher aberrations", parent)
+        self.setMinimumWidth(76 * self.fontMetrics().averageCharWidth())
         self.aberrations = dict(aberrations)
         self.body.addWidget(
             role_label("Names follow abTEM: Cnm has order n and m-fold symmetry. Leave at zero if unknown.")

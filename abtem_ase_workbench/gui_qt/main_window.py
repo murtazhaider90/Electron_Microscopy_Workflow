@@ -167,7 +167,7 @@ class MainWindow(QMainWindow):
 
     def _remember(self, path):
         """Folder and list of recent files, newest first."""
-        self._remember(path)
+        self.settings.setValue("folder", str(path.parent))
         recent = [str(path), *(p for p in self.recent_files() if p != str(path))][:RECENT]
         self.settings.setValue("recent", json.dumps(recent))
         self._show_recent()
@@ -249,7 +249,7 @@ class MainWindow(QMainWindow):
             )
             return False
         self.project_path = path
-        self.settings.setValue("folder", str(path.parent))
+        self._remember(path)
         self._set_dirty(False)
         self.say(f"Saved {path.name}")
         return True

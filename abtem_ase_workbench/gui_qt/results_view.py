@@ -36,7 +36,7 @@ from .result_text import (
     standard_quantity,
 )
 from .results_panels import DetailsPanel, DisplayPanel, ResultsExplorer, RunTree
-from .widgets import GAP, GROUP, ElidedLabel, role_label
+from .widgets import GAP, GROUP, ElidedLabel, name_buttons, role_label
 
 EMPTY = "No results yet. Open a specimen, turn it to the view you want, then press Simulate."
 
@@ -164,6 +164,7 @@ class ResultsView(QWidget):
             "color_bar",
         ):
             self.toolbar.addSeparator() if key is None else self.toolbar.addAction(self.actions[key])
+        name_buttons(self.toolbar)
         self.toolbar.addWidget(HelpButton("measure"))
         flow.addWidget(self.toolbar)
         self.channel_row = QWidget()

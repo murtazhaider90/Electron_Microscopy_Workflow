@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QSizePolicy, QToolBar, QWidget
 from .examples import EXAMPLES
 from .icons import set_icon
 from .theme import THEMES
+from .widgets import name_buttons
 
 
 def add_shortcuts_to_tips(window):
@@ -162,11 +163,7 @@ class Menus:
         for key in ("specimen", "both", "image"):
             bar.addAction(w.workspace.actions[key])
         bar.widgetForAction(self.simulate).setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        for action in bar.actions():
-            button = bar.widgetForAction(action)
-            if action.text():
-                button.setAccessibleName(action.text().replace("…", ""))
-                button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        name_buttons(bar)
         return bar
 
     def _view(self, menu, specimen, image):

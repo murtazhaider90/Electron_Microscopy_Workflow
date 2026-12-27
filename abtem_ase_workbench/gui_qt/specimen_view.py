@@ -30,7 +30,7 @@ from .specimen_actions import MODE_HINTS, QUICK_ZONES, enabled_actions, make_act
 from .specimen_dialogs import miller, plural
 from .specimen_files import OPEN_FILTER, SAVE_FILTERS, VIEW_KEY, prepared, read_structures, save_atoms
 from .theme import COLORS
-from .widgets import GAP, ElidedLabel, NumberField
+from .widgets import GAP, ElidedLabel, NumberField, name_buttons
 
 
 class SpecimenView(QWidget):
@@ -105,10 +105,7 @@ class SpecimenView(QWidget):
             self.orientation_bar.addAction(self.actions[zone_key(uvw)])
         self.toolbar.addWidget(HelpButton("orientation"))
         for bar in (self.toolbar, self.orientation_bar):
-            for action in bar.actions():
-                button = bar.widgetForAction(action)
-                if action.text():
-                    button.setAccessibleName(action.text().replace("…", ""))
+            name_buttons(bar)
         layout.addWidget(top)
         self.zone_label = FieldLabel("", key="nearest_zone")
         self.zone_label.setObjectName("heading")

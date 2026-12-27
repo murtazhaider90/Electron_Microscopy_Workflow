@@ -19,7 +19,7 @@ from ..application.experiment import compress_brightness
 from .display_controls import BrightnessControls, ContrastControls
 from .image_render import COLORMAPS, thumbnail
 from .result_text import MODE_LABELS, header_text, picture_names, varied_text
-from .widgets import GAP, GROUP, form_grid, labelled_row
+from .widgets import GAP, GROUP, form_grid, labelled_row, name_buttons
 
 THUMBNAIL = 24
 
@@ -124,6 +124,7 @@ class ResultsExplorer(QWidget):
         for action in actions:
             self.toolbar.addAction(action)
             self.tree.addAction(action)
+        name_buttons(self.toolbar)
         layout.addWidget(self.toolbar)
         layout.addWidget(self.tree, 1)
 

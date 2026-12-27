@@ -6,7 +6,7 @@ edge of a dialog.
 
 import re
 
-from PySide6.QtCore import QLocale, QSize, Qt, Signal
+from PySide6.QtCore import QLocale, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter, QValidator
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
@@ -53,7 +53,7 @@ class NumberField(QDoubleSpinBox):
 
     def _room(self, base):
         """Wide enough for ordinary values, not for the widest that the range allows."""
-        room = self.fontMetrics().horizontalAdvance("0" * 7 + self.suffix()) + 30
+        room = self.fontMetrics().horizontalAdvance("0" * max(7, self.decimals() + 3) + self.suffix()) + 30
         return QSize(min(room, base.width()) if base.width() else room, base.height())
 
     def sizeHint(self):
@@ -220,6 +220,15 @@ class Section(QWidget):
         self.button.setChecked(bool(expanded))
 
 
+def name_buttons(toolbar):
+    """Give each icon of a toolbar the name of its command, for screen readers, and a place in the tab order."""
+    for action in toolbar.actions():
+        if action.text():
+            button = toolbar.widgetForAction(action)
+            button.setAccessibleName(action.text().replace("…", ""))
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+
+
 def push_button(text, slot, tip="", name=None):
     out = QPushButton(text)
     out.setAutoDefault(False)
@@ -269,8 +278,11 @@ class FormDialog(QDialog):
             self.help_pane = HelpPane(self)
             self.help_pane.setFixedHeight(round(4.2 * self.fontMetrics().lineSpacing()) + GROUP)
             self.layout().insertWidget(1, self.help_pane)
+        for widget in self.findChildren(QWidget):
+            widget.ensurePolished()  # sizes are only right once the style sheet is applied
         self._grow()
         super().showEvent(event)
+        QTimer.singleShot(0, self, self._grow)  # wrapped text knows its height only now
 
     def apply(self):
         """Perform the action. Runs before the dialog closes."""
@@ -291,6 +303,7 @@ class FormDialog(QDialog):
     def _grow(self):
         """At least as large as the contents need, wrapped text included."""
         layout = self.layout()
+        layout.invalidate()
         layout.activate()
         size = self.size().expandedTo(self.sizeHint())
         if layout.hasHeightForWidth():

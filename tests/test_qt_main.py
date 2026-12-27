@@ -62,8 +62,9 @@ def finish(window, qtbot):
     qtbot.waitUntil(lambda: not window.jobs_adapter.busy, timeout=30000)
 
 
-def message_boxes(window):
-    return [b for b in window.findChildren(QMessageBox) if b.isVisible()]
+def errors(window):
+    """What the message area says went wrong."""
+    return [m for m in window.message_area.messages() if m.level == "error" and m.isVisible()]
 
 
 def test_starts_with_guidance_and_nothing_to_run(make_window):
@@ -78,7 +79,7 @@ def test_examples_are_ready_to_simulate(make_window, index):
     window = make_window()
     window.welcome.example_buttons[index].click()
     assert window.centre.currentWidget() is window.view
-    assert window.simulate_button.isEnabled(), window.notice.text()
+    assert window.simulate_button.isEnabled(), [m.text() for m in window.message_area.messages()]
     assert not window._report.warnings
 
 
@@ -125,11 +126,11 @@ def test_window_stays_responsive_and_cancel_works(window, qtbot):
 def test_failure_offers_the_fix_and_hides_details(window, qtbot):
     window.jobs_adapter.submit(request(label="fail"))
     finish(window, qtbot)
-    (box,) = message_boxes(window)
+    (box,) = errors(window)
     assert "private detail" not in box.text() + box.informativeText()
     box.close()
-    window._explain(WorkbenchError("orientation_not_periodic", "s", "a"))
-    labels = [b.text().replace("&", "") for b in message_boxes(window)[-1].buttons()]
+    window.runs.explain(WorkbenchError("orientation_not_periodic", "s", "a"))
+    labels = [b.text().replace("&", "") for b in errors(window)[-1].buttons()]
     assert any("finite" in text.lower() for text in labels), labels
 
 
@@ -237,7 +238,7 @@ def test_unreadable_file_keeps_the_current_specimen(window, tmp_path):
     bad.write_text("this is not a structure")
     assert not window.open_document(bad)
     assert len(window.view.model) == 4
-    (box,) = message_boxes(window)
+    (box,) = errors(window)
     assert "Traceback" not in box.text() + box.informativeText()
 
 
@@ -284,18 +285,18 @@ def test_sweep_dialog_builds_exact_values(qtbot, tmp_path):
 def test_layout_and_theme_are_remembered(make_window):
     first = make_window()
     first.set_theme("dark")
-    first.panel.advanced.button.setChecked(True)
+    first.panel.sections["lens"].set_expanded(True)
     first._dirty = False
     first.close()
     second = make_window()
     assert second.settings.value("theme") == "dark"
-    assert second.panel.advanced.button.isChecked()
+    assert second.panel.sections["lens"].expanded
 
 
 def test_every_input_has_a_name(window):
     from PySide6.QtWidgets import QAbstractSpinBox, QComboBox
 
-    window.panel.advanced.button.setChecked(True)
+    window.panel.set_expanded_sections(list(window.panel.sections))
     unnamed = [w for kind in (QAbstractSpinBox, QComboBox) for w in window.findChildren(kind) if not w.accessibleName()]
     assert not unnamed, [w.objectName() or type(w).__name__ for w in unnamed]
 
@@ -320,7 +321,7 @@ def test_real_engine_end_to_end(make_window, qtbot, tmp_path):
     window.view.set_specimen(bulk("Si", cubic=True), "Si", TILT)
     window.simulate()
     qtbot.waitUntil(lambda: not window.jobs_adapter.busy, timeout=120000)
-    (box,) = message_boxes(window)
+    (box,) = errors(window)
     assert "cannot be simulated exactly" in box.text()
 
 
@@ -414,26 +415,31 @@ def test_results_can_be_removed(window, qtbot):
         finish(window, qtbot)
     kept = [window.results.results[0], window.results.results[2]]
     window.results.history.setCurrentRow(1)
-    window.results.remove_button.click()
+    window.results.actions["remove"].trigger()
     assert window.results.results == kept and window.results.current is kept[1]
-    window.results.remove_button.click()
-    window.results.remove_button.click()
-    assert window.results.current is None and not window.export_action.isEnabled()
+    window.results.actions["remove"].trigger()
+    window.results.actions["remove"].trigger()
+    assert window.results.current is None and not window.results.actions["export"].isEnabled()
 
 
 @pytest.mark.parametrize("size", [(900, 600), (1024, 700)])
-def test_small_windows_show_one_complete_pane(window, qtbot, size):
+def test_small_windows_show_one_complete_picture(window, qtbot, size):
     window.resize(*size)
-    qtbot.waitUntil(lambda: window.pane_button.isVisible())
+    workspace = window.workspace
+    qtbot.waitUntil(lambda: workspace.narrow)
+    assert window.view.isVisible() and not window.results.isVisible()
     window.simulate()
     finish(window, qtbot)
-    qtbot.waitUntil(
-        lambda: window.results.width() >= window.results.minimumSizeHint().width() and window.results.width() >= 430
-    )
-    window.pane_button.click()
-    qtbot.waitUntil(lambda: window.view.width() > 400)
-    window.resize(1400, 900)
-    qtbot.waitUntil(lambda: not window.pane_button.isVisible() and window.results.width() > 400)
+    qtbot.waitUntil(lambda: window.results.isVisible() and not window.view.isVisible())
+    needed = max(window.results.minimumSizeHint().width(), 330)
+    qtbot.waitUntil(lambda: window.results.width() >= needed)
+    assert not workspace.actions["both"].isEnabled() and workspace.actions["image"].isChecked()
+    workspace.actions["specimen"].trigger()
+    qtbot.waitUntil(lambda: window.view.isVisible() and not window.results.isVisible() and window.view.width() > 330)
+    workspace.actions["both"].setEnabled(True)
+    workspace.arrange("both")
+    window.resize(1500, 900)
+    qtbot.waitUntil(lambda: window.view.isVisible() and window.results.isVisible() and window.results.width() > 400)
 
 
 def test_diffraction_sweep_offers_no_lens_settings(qtbot):
@@ -452,6 +458,6 @@ def test_particle_from_a_periodic_file_can_be_tilted_freely(make_window, tmp_pat
     window = make_window()
     assert window.open_document(tmp_path / "particle.cif")
     assert not window.view.snapshot().to_atoms().pbc.any()
-    assert "single particle" in window.view.notice_label.text()
+    assert "single particle" in window.view.notice_text
     window.view.model.orient(TILT)
     assert window.simulate_button.isEnabled()

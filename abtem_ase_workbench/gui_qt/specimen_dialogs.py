@@ -3,7 +3,7 @@
 from .atom_dialogs import AddAtomDialog, AtomsDialog, AtomTable, RotateAtomsDialog, SelectElementDialog
 from .build_dialog import BuildDialog, ParticlePage
 from .cell_dialogs import CellDialog, CutDialog, FitBoxDialog, RepeatDialog, SupercellDialog, VacuumDialog
-from .dialog_parts import cell_text, constraint_notice, miller, plural
+from .dialog_parts import SpecimenDialog, cell_text, constraint_notice, miller, plural
 from .import_dialogs import DatabaseDialog, DatabaseLoader, FrameDialog
 from .orientation_dialogs import DirectionDialog, MatrixDialog
 
@@ -24,6 +24,7 @@ __all__ = [
     "RepeatDialog",
     "RotateAtomsDialog",
     "SelectElementDialog",
+    "SpecimenDialog",
     "SupercellDialog",
     "VacuumDialog",
     "cell_text",

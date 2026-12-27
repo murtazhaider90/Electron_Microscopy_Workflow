@@ -76,8 +76,6 @@ class MatrixDialog(SpecimenDialog):
         self.fields = []
         for column, name in enumerate(("Screen right", "Screen up", "Beam")):
             row = [ExactField.create(axes[i, column], low=-1, high=1, decimals=10, step=0.01) for i in range(3)]
-            for field in row:
-                field.setMinimumWidth(128)
             self.fields.append(row)
             add_group(self.grid, name, row, "xyz", "matrix" if column == 0 else None)
 
