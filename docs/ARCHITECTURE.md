@@ -6,34 +6,64 @@ before version 2.0 are kept in [history](history/).
 
 ## The parts
 
+An arrow means "imports". Everything points down, and `tests/test_architecture.py` keeps it so.
+
 ```mermaid
 flowchart TD
-    Qt[gui_qt: the window] --> App[application: jobs, sweeps, projects, export]
-    Tk[gui.py: plugin for ASE's own window] --> Backend
-    Script[scripting: the user's Python files] --> Core
+    Start[emworkbench: start-up, command line] --> Qt[gui_qt: the window]
+    Start --> Launcher[launcher: ASE's own window]
+    Launcher --> Tk[gui, gui_database, widgets: the plugin]
+    Start --> Script[scripting: the user's Python files]
+    Qt --> App[application: jobs, sweeps, projects, export]
     Qt --> Specimen[specimen: editing model and 3D view]
-    App --> Core[core: requests, results, checks, engine modes]
-    Core --> Backend[backend.py: orientation, exact cells, TEM, diffraction]
-    Specimen --> ASE
-    Backend --> ASE[ASE]
-    Backend --> abTEM[abTEM]
+    Script --> App
+    Tk --> Particle[particle, validators, export, database_2d]
+    App --> Core
+    Specimen --> Core
+    Particle --> Core[core: requests, results, checks, engine modes]
+    Core --> Backend[backend: TEM and diffraction, stable names]
+    Backend --> Parts[orientation, cells, preparation, imaging, pictures]
+    Parts --> ASE
+    Parts --> abTEM
     Core --> abTEM
 ```
 
 | Part | Decides | Must not |
 | --- | --- | --- |
 | `core/models.py` | What a request and a result contain, with units in every name | Import a window toolkit or abTEM |
-| `core/api.py` | Which requests are allowed, and which engine function runs them | Contain physics |
+| `core/validation.py` | Which requests are allowed, one function for each topic | Calculate, or change a request |
+| `core/api.py` | Which engine function runs a request, and what comes back | Contain physics |
 | `core/engine.py` | STEM, CBED, 4D-STEM, exit waves: box, units, limits, channels | Reimplement what abTEM does |
 | `core/specimen_tools.py` | Zone-axis views, finite cuts, boxes, occupancy | |
-| `backend.py` | Rotation, exact supercells, potential, TEM and diffraction | Change the caller's atoms |
+| `orientation.py` | View matrices, crystal directions, turning a copy of the atoms | Change the caller's atoms |
+| `cells.py` | Exact rectangular boxes for crystals and sheets, checks for particles | Strain or approximate |
+| `preparation.py` | abTEM's potential, and the comparison of its geometry with ours | |
+| `imaging.py` | Plane wave, lens, focus spread | |
+| `pictures.py` | Noise, display scaling, array order, records, PNG files | Change physics |
+| `backend.py` | The TEM and diffraction functions, loading abTEM, the old names | |
 | `application/` | Queue, cancelling, sweeps, project files, export | Import a window toolkit |
 | `scripting.py` | The names a script finds, and how its results come back | Run anything unasked |
 | `specimen/`, `gui_qt/` | What the person sees and edits | Calculate physics |
-| `gui.py`, `launcher.py` | The plugin for ASE's own window | |
+| `gui.py`, `gui_database.py`, `widgets.py`, `launcher.py` | The plugin for ASE's own window | |
+| `particle.py`, `validators.py`, `export.py`, `database_2d.py` | What only that plugin needs, without Tk | |
 | `emworkbench/` | Start-up, command line, logs, installation check | |
 
-`core` and `application` work without Qt, VisPy or Tk. A test checks it.
+`core`, `application` and `scripting` work without Qt, VisPy or Tk, and abTEM is loaded only by
+the first simulation.
+
+### Coupling worth knowing
+
+- **abTEM** is imported inside functions, because it takes longer to load than the window.
+  `backend._load_abtem` does it once and explains a failure.
+- **`core/engine.py` uses names of `backend` that begin with an underscore**
+  (`_prepare_potential`, `_plane_wave`, ...). They are the shared preparation, kept under their old
+  names; see [decision 4](adr/0004-backend-surface.md).
+- **`gui_qt/main_window.py` asks `emworkbench/desktop.py`** how the program starts a second copy of
+  itself. This is the only import that goes up. The test lists it.
+- **Two exports.** `export.py` writes a script for the plugin's image; `application/export.py`
+  writes results and replay folders. They share no logic.
+- **Two checks.** `validators.py` gives advice for the plugin's fields, which have no request;
+  `core/validation.py` checks requests. Physical limits are enforced below both.
 
 ## One simulation, step by step
 
@@ -60,7 +90,7 @@ sequenceDiagram
 2. **Check.** `validate_request` finds impossible settings before anything runs, and
    returns warnings for trade-offs.
 3. **Prepare.** `apply_view_rotation` turns a copy of the atoms with the matrix, once.
-   `_prepare_potential` finds the exact box, counts the atoms that the engine will use and
+   `prepare_potential` finds the exact box, counts the atoms that the engine will use and
    compares the engine's geometry with its own. Any difference stops the run.
 4. **Calculate.** TEM and diffraction run in `backend.py`; the other modes in
    `core/engine.py`. Both use the same prepared potential.
@@ -104,7 +134,7 @@ diffraction, with the same backend. The newer modes are in the Qt window and in 
    Raise `REQUEST_SCHEMA` if older versions could misread the request.
 2. Write `run_...` in `core/engine.py`. Build abTEM's objects with `build_native`, check
    limits that abTEM does not check, and return channels, arrays and a record. Add it to `RUNNERS`.
-3. Add its limits to `core/api.py`, with a message that says what to do.
+3. Add its limits to `core/validation.py`, with a message that says what to do.
 4. Test it against abTEM called directly, and against a law or a program that is not abTEM.
    Use a specimen without symmetry. `tests/test_audit_abtem_layer.py` has the pattern.
 5. In `gui_qt/microscope_panel.py`, add a line to `EXTRA_FIELDS` with the modes that use it.
@@ -113,6 +143,8 @@ diffraction, with the same backend. The newer modes are in the Qt window and in 
    [Microscopy physics](MICROSCOPY_PHYSICS.md).
 
 ## Decisions
+
+The larger ones have [records](adr/README.md) with context and consequences.
 
 | Decision | Reason |
 | --- | --- |

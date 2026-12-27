@@ -56,6 +56,34 @@ from .preparation import options_record as _options_record
 from .preparation import prepare_potential as _prepare_potential
 from .preparation import thickness_planes as _thickness_planes
 
+# Public names. The aliases above that begin with an underscore stay as well, because
+# core/engine.py and older scripts use them; see docs/COMPATIBILITY.md.
+__all__ = [
+    "ABTEM_VERSION",
+    "ASE_VERSION",
+    "DEFAULT_OPTIONS",
+    "HAVE_ABTEM",
+    "MAX_LATTICE_INDEX",
+    "MAX_PREPARED_ATOMS",
+    "EngineOptions",
+    "abtem",
+    "abtem_array_to_ase_screen",
+    "angular_spread_to_engine",
+    "apply_view_rotation",
+    "apply_xyz_rotation",
+    "focal_distribution",
+    "poisson_noise",
+    "prism_is_reliable",
+    "rectangular_supercell",
+    "resolve_rotate_cell",
+    "rotation_mode_name",
+    "safe_normalize",
+    "save_gray_png",
+    "simulate_diffraction_from_atoms",
+    "simulate_tem_from_atoms",
+    "simulate_tem_from_file",
+]
+
 ASE_VERSION = ase.__version__
 
 # abTEM is imported with the first simulation, because importing it takes longer

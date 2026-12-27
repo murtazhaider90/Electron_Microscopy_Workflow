@@ -11,7 +11,12 @@ pytest                          # fast: geometry, contracts, files, packaging
 pytest --run-slow               # also the physics tests, which run abTEM
 xvfb-run -a -s "-screen 0 1600x1000x24" pytest --run-slow --run-gui   # everything, on Linux
 ruff check .
+ruff format --check .
+pyright                         # types of core, services and the scripting surface
 ```
+
+`pyright` must find ASE and abTEM: run it in the same environment, or add
+`--pythonpath path/to/python`.
 
 | Group | Needs | Skipped when |
 | --- | --- | --- |
@@ -19,9 +24,8 @@ ruff check .
 | `--run-slow` | abTEM | the option is not given, or abTEM is missing |
 | `--run-gui` | Qt, VisPy, Tkinter and a display or Xvfb | the option is not given |
 
-One test is expected to be skipped in a full run: `test_local_import_cif` uses a
-structure that ASE cannot write as CIF. Any other skip in a full run means that
-part of the product was not tested. Read the reason with `pytest -rs`.
+No test is expected to be skipped in a full run. A skip means that part of the
+product was not tested. Read the reason with `pytest -rs`.
 
 If Qt cannot start under Xvfb, install the system libraries listed at the top of
 `.github/workflows/tests.yml`.

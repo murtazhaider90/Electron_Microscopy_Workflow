@@ -177,5 +177,5 @@ def test_backend_keeps_every_name_of_version_2_1():
     _abtem_ctf_supported_keys _add_annotations _add_vibration _at_plane _center_crop _centre_to_plane
     _check_finite_box _count_sliced_atoms _exact_supercell _grid_metadata _image_intensity _load_abtem
     _mean_over_ensemble _options_record _plane_wave _planes_nearest _positive_integer _prepare_potential
-    _thickness_planes _validate_dose _validated_view_axes""".split()
+    _thickness_planes _validate_dose _validated_view_axes""".split()  # noqa: SIM905
     assert not [name for name in names if not hasattr(backend, name)]
