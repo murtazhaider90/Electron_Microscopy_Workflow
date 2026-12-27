@@ -435,6 +435,7 @@ class MicroscopePanel(QWidget):
         )
         _section, grid, row, _modes = self.rows["pixel size"]
         show_row(grid, row, bool(pixel))
+        self._settle()
 
     # -- presets ------------------------------------------------------------
     def _user_presets(self):
@@ -642,4 +643,12 @@ class MicroscopePanel(QWidget):
         for key, section in self.sections.items():
             section.setVisible(key in used)
         self._show_summaries()
+        self._settle()
         self.changed.emit()
+
+    def _settle(self):
+        """Qt keeps the old height of a section whose rows were hidden, and would spread the others."""
+        for section in self.sections.values():
+            section.layout().invalidate()
+            section.updateGeometry()
+        self._body.layout().invalidate()

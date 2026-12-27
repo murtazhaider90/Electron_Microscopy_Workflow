@@ -113,6 +113,7 @@ def stylesheet(theme):
     c = COLORS[theme]
     up, down = ((RESOURCES / f"arrow_{name}_{theme}.png").as_posix() for name in ("up", "down"))
     close, detach = ((RESOURCES / f"dock_{name}_{theme}.svg").as_posix() for name in ("close", "float"))
+    check = (RESOURCES / f"check_{theme}.svg").as_posix()
     inputs = "QComboBox, QLineEdit, QAbstractSpinBox"
     return f"""
     QLabel#heading {{ font-weight: 600; }}
@@ -166,6 +167,15 @@ def stylesheet(theme):
     QSplitter::handle {{ background: {c["window"]}; }}
     QDockWidget {{ font-weight: 600; titlebar-close-icon: url("{close}"); titlebar-normal-icon: url("{detach}"); }}
     QDockWidget::title {{ background: {c["hover"]}; padding: 3px 6px; text-align: left; }}
+    QCheckBox {{ spacing: 6px; }}
+    QCheckBox::indicator {{ width: 12px; height: 12px; border: 1px solid {c["control"]}; border-radius: 1px;
+        background: {c["field"]}; }}
+    QCheckBox::indicator:checked {{ image: url("{check}"); }}
+    QCheckBox::indicator:hover, QCheckBox::indicator:focus {{ border-color: {c["accent"]}; background: {c["selection"]}; }}
+    QCheckBox::indicator:disabled {{ border-color: {c["border"]}; background: {c["window"]}; }}
+    QCheckBox:focus {{ background: {c["selection"]}; }}
+    QCheckBox:disabled {{ color: {c["disabled"]}; }}
+    QSlider:horizontal {{ min-height: 20px; }}
     QSlider::groove:horizontal {{ height: 2px; background: {c["control"]}; }}
     QSlider::sub-page:horizontal {{ background: {c["accent"]}; }}
     QSlider::handle:horizontal {{ width: 9px; margin: -7px 0; border: 1px solid {c["control"]}; border-radius: 2px;

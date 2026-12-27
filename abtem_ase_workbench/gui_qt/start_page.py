@@ -43,7 +43,7 @@ class StartPage(QWidget):
 
     def _command(self, text, slot, tip="", icon=None):
         button = QToolButton()
-        button.setText(text)
+        button.setText(f" {text}" if icon else text)
         button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         button.setToolTip(tip)

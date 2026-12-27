@@ -191,10 +191,12 @@ def walk_through(window, qtbot, size):  # noqa: F811
             shown = [w for w in (window.view, window.results) if w.isVisible()]
             assert shown and all(w.width() >= 330 and w.canvas.height() >= 140 for w in shown)
     window.panel.set_expanded_sections(list(window.panel.sections))
-    for index in range(window.panel.mode.count()):
+    for index in reversed(range(window.panel.mode.count())):
         window.panel.mode.setCurrentIndex(index)
         qtbot.wait(20)
         assert_readable(window)
+        for section in window.panel.sections.values():  # rows stay together when others go away
+            assert section.isHidden() or section.height() <= section.heightForWidth(section.width()) + 1
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -478,7 +480,7 @@ def test_themes_switch_colours_icons_and_preference(window, qapp):  # noqa: F811
 
 
 def test_icons_share_one_drawing_style():
-    files = [p for p in RESOURCES.glob("*.svg") if not p.name.startswith("dock_")]
+    files = [p for p in RESOURCES.glob("*.svg") if not p.name.startswith(("dock_", "check_"))]
     assert len(files) > 40
     for path in files:
         text = path.read_text(encoding="utf-8")
