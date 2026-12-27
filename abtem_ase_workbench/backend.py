@@ -28,7 +28,7 @@ import inspect
 import datetime
 import importlib
 import importlib.util
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 try:
     from importlib import metadata as _importlib_metadata
@@ -178,6 +178,11 @@ class EngineOptions:
     ``phonon_sigmas`` is the root mean square displacement along *one* axis in Å,
     one number or ``{element: number}``. ``aberrations`` uses abTEM's polar names
     (``C12``, ``phi12``, ...) with angles in radians.
+
+    ``projection`` is ``"infinite"`` or ``"finite"`` as in abTEM, or ``"infinite_exact"``:
+    infinite projection with atoms placed exactly (see ``core.placement``).
+    ``occupancy_copies`` random arrangements fill partly occupied sites; 0 keeps the
+    element that ASE loaded.
     """
 
     slice_thickness: float = 1.0
@@ -192,6 +197,13 @@ class EngineOptions:
     aperture: float | None = None
     focal_samples: int = 0
     aberrations: dict = field(default_factory=dict)
+    occupancy_copies: int = 0
+    occupancy_seed: int = 1
+
+    @property
+    def copies(self):
+        """Number of specimens that are averaged; 0 for one specimen at rest."""
+        return max(self.phonon_configurations, self.occupancy_copies)
 
 
 DEFAULT_OPTIONS = EngineOptions()
@@ -220,24 +232,62 @@ def _count_sliced_atoms(potential, kwargs):
     return sum(len(slices.get_atoms_in_slices(index)) for index in range(len(potential)))
 
 
-def _add_vibration(potential_kwargs, atoms, options):
-    """Potential of randomly displaced copies of ``atoms`` (frozen phonons)."""
+def _add_arrangements(potential_kwargs, atoms, options, sites, keep_copies=False):
+    """Potential of copies in which partly occupied sites are filled at random.
+
+    With vibration, every copy has its own arrangement and its own displacements.
+    """
+    from .core.specimen_tools import occupied_copies
+
+    if not sites:
+        raise ValueError("The specimen has no partly occupied sites to fill; simulation blocked.")
+    trajectory = occupied_copies(atoms, options.copies, options.occupancy_seed, sites)
+    if options.phonon_configurations:
+        trajectory = [
+            _phonons(copy, replace(options, phonon_configurations=1), np.random.SeedSequence([options.phonon_seed, i]))
+            .to_atoms_ensemble()
+            .trajectory[0]
+            for i, copy in enumerate(trajectory)
+        ]
+    for number, copy in enumerate(trajectory):
+        _check_all_sliced(copy, potential_kwargs, number)
+    ensemble = abtem.AtomsEnsemble(trajectory, ensemble_mean=not keep_copies)
+    return abtem.Potential(atoms=ensemble, **potential_kwargs)
+
+
+def _check_all_sliced(copy, potential_kwargs, number):
+    used = _count_sliced_atoms(abtem.Potential(atoms=copy, **potential_kwargs), potential_kwargs)
+    if used != len(copy):
+        raise ValueError(
+            f"Vibration moved atoms out of the box in copy {number + 1}: {used} of {len(copy)} "
+            "remain. Add vacuum; simulation blocked."
+        )
+
+
+def _phonons(atoms, options, seed, keep_copies=False):
+    """abTEM's displaced copies of ``atoms``."""
     sigmas = options.phonon_sigmas
     if isinstance(sigmas, dict):
         missing = sorted(set(atoms.get_chemical_symbols()) - set(sigmas))
         if missing:
             raise ValueError(f"No vibration amplitude is given for {', '.join(missing)}.")
         sigmas = {symbol: float(sigmas[symbol]) for symbol in sorted(set(atoms.get_chemical_symbols()))}
-    phonons = abtem.FrozenPhonons(
-        atoms, num_configs=int(options.phonon_configurations), sigmas=sigmas, seed=int(options.phonon_seed)
+    if isinstance(seed, np.random.SeedSequence):
+        seed = int(seed.generate_state(1)[0])
+    return abtem.FrozenPhonons(
+        atoms,
+        num_configs=int(options.phonon_configurations),
+        sigmas=sigmas,
+        seed=int(seed),
+        ensemble_mean=not keep_copies,
     )
+
+
+def _add_vibration(potential_kwargs, atoms, options, keep_copies=False):
+    """Potential of randomly displaced copies of ``atoms`` (frozen phonons)."""
+    phonons = _phonons(atoms, options, options.phonon_seed, keep_copies)
     for number, displaced in enumerate(phonons.to_atoms_ensemble().trajectory):
-        used = _count_sliced_atoms(abtem.Potential(atoms=displaced, **potential_kwargs), potential_kwargs)
-        if used != len(atoms):
-            raise ValueError(
-                f"Vibration moved atoms out of the box in copy {number + 1}: {used} of {len(atoms)} "
-                "remain. Add vacuum; simulation blocked."
-            )
+        _check_all_sliced(displaced, potential_kwargs, number)
     return abtem.Potential(atoms=phonons, **potential_kwargs)
 
 
@@ -305,12 +355,14 @@ def _planes_nearest(potential, step):
     return (-1, *sorted(planes | {len(depths) - 1}))
 
 
-def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent=None):
+def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent=None, keep_copies=False):
     """Exact box for abTEM: lattice repeats only, never an affine deformation.
 
     Exact here means Cartesian equality within 1e-8 Å numerical tolerance. The
     search is bounded, so an orientation that needs a very long repeat is refused
     although it is commensurate. No approximate orientation is accepted.
+
+    ``keep_copies`` makes abTEM return a scan for every random copy instead of the average.
     """
     work = work.copy()
     cell = np.asarray(work.cell).copy()
@@ -383,13 +435,17 @@ def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent
         gpts=resolution,
         periodic=not finite,
         parametrization=options.parametrization,
-        projection=options.projection,
+        projection="infinite" if options.projection == "infinite_exact" else options.projection,
         slice_thickness=options.slice_thickness,
         plane="xy",
         origin=(0.0, 0.0, 0.0),
     )
     if options.device:
         kwargs["device"] = options.device
+    if options.projection == "infinite_exact":
+        from .core.placement import ExactPlacementIntegrals
+
+        kwargs["integrator"] = ExactPlacementIntegrals(options.parametrization)
     if options.thickness_step:
         kwargs["exit_planes"] = _planes_nearest(
             abtem.Potential(atoms=candidate.copy(), **kwargs), options.thickness_step
@@ -408,8 +464,17 @@ def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent
     used = _count_sliced_atoms(potential, kwargs)
     if used != len(prepared):
         raise ValueError(f"abTEM preparation would use {used} of {len(prepared)} atoms; simulation blocked.")
-    if options.phonon_configurations:
-        potential = _add_vibration(kwargs, candidate.copy(), options)
+    if options.occupancy_copies:
+        from .core.specimen_tools import site_occupancies
+
+        described = candidate.copy()
+        described.info = work.info  # a supercell keeps the site numbers but not the table
+        sites = site_occupancies(described)
+        potential = _add_arrangements(kwargs, candidate.copy(), options, sites, keep_copies)
+    elif options.phonon_configurations:
+        potential = _add_vibration(kwargs, candidate.copy(), options, keep_copies)
+    # Copies differ in elements and positions. Planes are measured on the undisturbed specimen.
+    potential.undisturbed_heights = candidate.positions[:, 2].copy()
     changed = len(prepared) != len(work) or not np.allclose(prepared.cell.array, cell, atol=1e-8, rtol=0)
     provenance = {
         "specimen_type": kind,
@@ -444,6 +509,10 @@ def _prepare_potential(work, resolution, options=DEFAULT_OPTIONS, minimum_extent
         "entrance_face_to_specimen_centre_angstrom": float(
             (prepared.positions[:, 2].min() + prepared.positions[:, 2].max()) / 2
         ),
+        "filled_sites": [
+            {"atoms": len(members), "occupancy": fractions}
+            for members, fractions in (sites if options.occupancy_copies else [])
+        ],
         "geometry_tolerance_angstrom": 1e-8,
         "commensurate_search_max_repetitions": MAX_LATTICE_INDEX if not finite else None,
     }
@@ -718,7 +787,7 @@ def _thickness_planes(potential, options):
 
 def _centre_to_plane(potential, depth):
     """Distance from the middle of the atoms above ``depth`` to that plane."""
-    heights = np.asarray(potential.frozen_phonons.atoms.positions[:, 2])
+    heights = potential.undisturbed_heights
     above = heights[heights <= depth]
     return float(depth - (above.min() + above.max()) / 2) if len(above) else 0.0
 
@@ -726,7 +795,7 @@ def _centre_to_plane(potential, depth):
 def _at_plane(measurement, index, options):
     if index is None:
         return measurement
-    return measurement[(slice(None), index)] if options.phonon_configurations else measurement[index]
+    return measurement[(slice(None), index)] if options.copies else measurement[index]
 
 
 def focal_distribution(focal_spread, samples):

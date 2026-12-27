@@ -17,11 +17,14 @@ from ase.constraints import dict2constraint
 
 from .errors import WorkbenchError
 
-REQUEST_SCHEMA = 2  # 2 adds probe, scan, thermal and thickness settings; 1 is still read
+# 2 adds probe, scan, thermal and thickness settings; 1 is still read. 3 is written only for
+# requests that version 2.1 would misread: it does not know the settings that they use.
+REQUEST_SCHEMA = 3
 MODES = ("tem", "diffraction", "stem", "cbed", "4dstem", "exit_wave")
 PROBE_MODES = ("stem", "cbed", "4dstem")
 SCRIPT_MODE = "script"  # results that a user's own script produced; never run by the engine
 PARAMETRIZATIONS = ("lobato", "kirkland", "peng")
+PROJECTIONS = ("infinite", "infinite_exact", "finite")
 # abTEM's polar names. Magnitudes are in Å, directions (phi) in degrees.
 HIGHER_ABERRATIONS = (
     "C23",
@@ -260,6 +263,10 @@ class NumericalSettings:
 
     ``focal_samples`` above 1 averages complete results over the focus spread
     instead of using the damping envelope; probe modes have no envelope.
+
+    ``projection``: ``"infinite"`` puts whole atoms into one slice and shares each between
+    its four nearest grid points; ``"infinite_exact"`` puts them exactly where they are;
+    ``"finite"`` cuts atoms by slices.
     """
 
     grid_points: int = 512
@@ -278,6 +285,16 @@ class ThermalSettings:
 
     configurations: int = 0
     rms_displacement_angstrom: object = 0.08
+    seed: int = 1
+
+
+@dataclass(frozen=True)
+class OccupancySettings:
+    """Partly occupied sites. 0 ``configurations`` keeps the main element on each site.
+    Otherwise so many random arrangements are averaged, as with frozen phonons. If atoms
+    vibrate too, every copy has its own arrangement, and the larger number of copies counts."""
+
+    configurations: int = 0
     seed: int = 1
 
 
@@ -397,6 +414,7 @@ class SimulationRequest:
     tem: TemSettings = field(default_factory=TemSettings)
     diffraction: DiffractionSettings = field(default_factory=DiffractionSettings)
     thermal: ThermalSettings = field(default_factory=ThermalSettings)
+    occupancy: OccupancySettings = field(default_factory=OccupancySettings)
     probe: ProbeSettings = field(default_factory=ProbeSettings)
     scan: ScanSettings = field(default_factory=ScanSettings)
     thickness_step_angstrom: float | None = None
@@ -427,15 +445,19 @@ class SimulationRequest:
             "tem": asdict(self.tem),
             "diffraction": asdict(self.diffraction),
             "thermal": asdict(self.thermal),
+            "occupancy": asdict(self.occupancy),
             "probe": asdict(self.probe),
             "scan": asdict(self.scan),
             "thickness_step_angstrom": self.thickness_step_angstrom,
         }
 
+    def _needs_new_schema(self):
+        return bool(self.occupancy.configurations) or self.numerics.projection == "infinite_exact"
+
     def to_dict(self):
         """JSON-safe description; the specimen arrays are stored separately."""
         return {
-            "schema": REQUEST_SCHEMA,
+            "schema": REQUEST_SCHEMA if self._needs_new_schema() else 2,
             "request_id": self.request_id,
             "purpose": self.purpose,
             "label": self.label,
@@ -454,7 +476,7 @@ class SimulationRequest:
 
     @classmethod
     def from_dict(cls, data, specimen):
-        if data.get("schema") not in (1, REQUEST_SCHEMA):
+        if data.get("schema") not in (1, 2, REQUEST_SCHEMA):
             raise WorkbenchError(
                 "newer_version",
                 "These settings come from a different version.",
@@ -477,6 +499,7 @@ class SimulationRequest:
             tem=TemSettings(**data["tem"]),
             diffraction=DiffractionSettings(**data["diffraction"]),
             thermal=ThermalSettings(**data.get("thermal", {})),
+            occupancy=OccupancySettings(**data.get("occupancy", {})),
             probe=_probe_from(data.get("probe", {})),
             scan=_scan_from(data.get("scan", {})),
             thickness_step_angstrom=data.get("thickness_step_angstrom"),

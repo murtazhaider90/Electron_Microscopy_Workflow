@@ -20,8 +20,17 @@ import numpy as np
 from .. import backend
 from ..presets import INSTRUMENT_PRESETS, PRESET_LABELS
 from .errors import WorkbenchError, translate_exception
-from .models import Channel, MODES, PARAMETRIZATIONS, PROBE_MODES, MicroscopeSettings, SimulationResult, boundary_kind
-from .specimen_tools import occupancy_problem
+from .models import (
+    Channel,
+    MODES,
+    PARAMETRIZATIONS,
+    PROBE_MODES,
+    PROJECTIONS,
+    MicroscopeSettings,
+    SimulationResult,
+    boundary_kind,
+)
+from .specimen_tools import occupancy_problem, site_occupancies
 
 MAX_GRID = 4096
 PENG_LIMIT = 3.5  # 1/Å; measured, see docs/NUMERICS.md
@@ -158,7 +167,7 @@ def validate_request(request):
     if grid > 2048:
         report.warnings.append("This is a very fine grid. It may be slow and need a lot of memory.")
     occupancy = occupancy_problem(specimen)
-    if occupancy:
+    if occupancy and not request.occupancy.configurations:
         report.warnings.append(occupancy)
     if request.mode == "diffraction" and specimen.boundary_kind == "finite":
         report.warnings.append("A finite specimen gives broadened spots, not the sharp ones of an extended crystal.")
@@ -188,7 +197,7 @@ def _check_new_settings(request, error, warn, report_errors):
         error("bad_slices", "Slice thickness must be between 0.1 and 10 Å.", "Use 1 Å unless you test convergence.")
     elif n.slice_thickness_angstrom > 2:
         warn("Slices above 2 Å are thicker than most atomic layers and make the result less accurate.")
-    if n.parametrization not in PARAMETRIZATIONS or n.projection not in ("infinite", "finite"):
+    if n.parametrization not in PARAMETRIZATIONS or n.projection not in PROJECTIONS:
         error("bad_potential", "Unknown potential model.", "Choose one from the list.")
     if n.projection == "finite" and number(n.slice_thickness_angstrom, 0.26, 10):
         warn(
@@ -212,7 +221,7 @@ def _check_new_settings(request, error, warn, report_errors):
         values = sigmas.values() if isinstance(sigmas, dict) else [sigmas]
         if not all(number(v, 0, 1) for v in values):
             error("bad_vibration", "Vibration amplitudes must be between 0 and 1 Å.")
-        elif isinstance(sigmas, dict) and not _elements(request.specimen) <= set(sigmas):
+        elif isinstance(sigmas, dict) and not _elements(request) <= set(sigmas):
             error("bad_vibration", "Give a vibration amplitude for every element of the specimen.")
         if request.mode == "exit_wave":
             error(
@@ -222,6 +231,23 @@ def _check_new_settings(request, error, warn, report_errors):
             )
         elif thermal.configurations < 8:
             warn("Fewer than 8 vibrating copies give a noisy average. Compare with a larger number.")
+    copies = request.occupancy.configurations
+    if isinstance(copies, bool) or not (isinstance(copies, int) and 0 <= copies <= 1000):
+        error("bad_occupancy", "Use between 0 and 1000 arrangements of partly occupied sites.")
+    elif copies and not site_occupancies(request.specimen):
+        error(
+            "no_shared_sites",
+            "This specimen has no partly occupied sites.",
+            "Set the number of arrangements to zero.",
+        )
+    elif copies and request.mode == "exit_wave":
+        error(
+            "phase_of_average",
+            "An exit wave belongs to one arrangement of atoms, so it has no average.",
+            "Set the number of arrangements to zero for this simulation type.",
+        )
+    elif copies and max(copies, thermal.configurations) < 8:
+        warn("Fewer than 8 arrangements of a mixed crystal give a noisy average. Compare with a larger number.")
     step = request.thickness_step_angstrom
     if step is not None and not number(step, n.slice_thickness_angstrom, 1e5):
         error("bad_thickness", "The thickness step must be at least one slice.", "Enter a larger step.")
@@ -356,10 +382,15 @@ def _scan_positions(request):
     return int(np.prod(np.ceil(np.asarray(size) / scan_step(request))))
 
 
-def _elements(specimen):
+def _elements(request):
+    """Elements that the calculation will contain."""
     from ase.data import chemical_symbols
 
-    return {chemical_symbols[number] for number in np.unique(specimen.arrays["numbers"])}
+    found = {chemical_symbols[number] for number in np.unique(request.specimen.arrays["numbers"])}
+    if request.occupancy.configurations:
+        for _, fractions in site_occupancies(request.specimen):
+            found |= set(fractions)
+    return found
 
 
 def gpu_available():
