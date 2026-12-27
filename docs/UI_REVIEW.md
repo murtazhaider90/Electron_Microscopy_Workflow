@@ -41,6 +41,10 @@ All at 1366 × 768, light theme, unless stated.
 | Sweep | ![Sweep in 2.1](images/v2.2/sweep_before.png) | ![Sweep in 2.2](images/v2.2/sweep_after.png) |
 | Script | ![Script window in 2.1](images/v2.2/script_before.png) | ![Script window in 2.2](images/v2.2/script_after.png) |
 
+A real measurement, added after the pictures above: the comparison window with an unchanged microscope file of
+silicon along [110] ([source](validation/data/README.md)) and a simulation of one crystal cell, repeated 4 × 5 times:
+[light](images/v2.2/comparison_measured.png), [dark](images/v2.2/comparison_measured_dark.png).
+
 New in 2.2, or in the dark theme:
 [line profile](images/v2.2/line_profile_after.png),
 [export](images/v2.2/export_after.png),

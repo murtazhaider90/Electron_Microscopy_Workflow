@@ -6,6 +6,7 @@ the Qt and Tk event loops never meet. Nothing here calculates anything.
 """
 
 import argparse
+import importlib.util
 import json
 import logging
 import multiprocessing
@@ -228,14 +229,18 @@ def _check_file_packages(result, folder):
     from abtem_ase_workbench.application.figures import picture_for, save_figure, save_numbers
     from abtem_ase_workbench.application.measured import SimulatedData, load_measured
 
-    data = SimulatedData.from_result(result, "Intensity")
+    data, checked = SimulatedData.from_result(result, "Intensity"), []
     # Rows in a file for HyperSpy and back: HDF5, RosettaSciIO and the calibration.
-    read = load_measured(save_numbers(data, folder / "numbers.hspy"))
-    if not np.array_equal(read.array, data.array) or not np.allclose(read.calibration.pixel, data.calibration.pixel):
-        raise RuntimeError("a HyperSpy file did not round-trip")
+    # Both packages are optional from source. A bundle must have them.
+    if getattr(sys, "frozen", False) or all(importlib.util.find_spec(name) for name in ("h5py", "rsciio")):
+        read = load_measured(save_numbers(data, folder / "numbers.hspy"))
+        same = np.array_equal(read.array, data.array)
+        if not same or not np.allclose(read.calibration.pixel, data.calibration.pixel):
+            raise RuntimeError("a HyperSpy file did not round-trip")
+        checked.append("hspy")
     if save_figure(picture_for(data), folder / "figure.pdf").read_bytes()[:5] != b"%PDF-":
         raise RuntimeError("the figure for print is not a PDF file")
-    return ["hspy", "pdf"]
+    return [*checked, "pdf"]
 
 
 def _run_smoke(paths, report):

@@ -148,6 +148,10 @@ class Measurements(QObject):
     # -- results -----------------------------------------------------------
     @guarded
     def update(self):
+        self._show_numbers()
+        self.view.form.settle()
+
+    def _show_numbers(self):
         view = self.view
         has, ready = view.experiment is not None, view.calibrated
         frames = view.measured.frames if view.measured is not None else 1

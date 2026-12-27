@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 import re
 from pathlib import Path
 
@@ -125,3 +126,13 @@ def test_checksums_cover_what_is_published(tmp_path):
     lines = (tmp_path / "SHA256SUMS.txt").read_bytes().decode().split("\n")
     assert [line.split("  ")[1] for line in lines[:-1]] == ["a.exe", "b.zip", "c.cdx.json"]
     assert lines[0].startswith("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+
+
+def test_contents_of_a_windows_bundle_are_read(tmp_path):
+    """PyInstaller writes the version resource of a Windows program as a call among plain tuples."""
+    source = str(tmp_path / "package" / "module.py")
+    for name in ("PYZ-00.toc", "COLLECT-00.toc"):
+        (tmp_path / name).write_text(repr((name, [("module", source, "PYMODULE")])), encoding="utf-8")
+    (tmp_path / "EXE-00.toc").write_text(f"('x', VSVersionInfo(ffi=FixedFileInfo(mask=0x3f)), [{source + 'c'!r}])")
+    found = load("inventory").collected_files(tmp_path)
+    assert {os.path.normcase(source), os.path.normcase(source + "c")} <= found

@@ -247,6 +247,8 @@ list as they finish.
    other. Use **Mirror left-right** only if you know that your camera mirrors images, because it reverses
    handedness.
 
+![The comparison window with a measured scan of silicon along [110] on the left and the simulation on the right. Below them their difference, which shows mostly noise. On the right the fitted position, the pixel size and the correlation of 0.914.](images/v2.2/comparison_measured.png)
+
 **Side by side** shows both, **Overlay** blends them, and **Blink** shows one at a time, with
 **Switch image** to change over. **Line profile** plots both along one line.
 

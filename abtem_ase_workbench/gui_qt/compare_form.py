@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QScrollArea, QSlider, QVBo
 
 from .display_controls import BrightnessControls, ContrastControls
 from .help import HelpPane, attach_help
-from .widgets import GAP, NumberField, Section, form_grid, labelled_row, role_label
+from .widgets import GAP, NumberField, Section, form_grid, labelled_row, role_label, settle
 
 
 class CompareForm(QWidget):
@@ -59,6 +59,10 @@ class CompareForm(QWidget):
         self.sections[key] = section
         self.help_pane.watch(section)
         return section
+
+    def settle(self):
+        """Make room for texts that got longer."""
+        settle(self.sections.values(), self._body)
 
     def _experiment(self, diffraction):
         unit = "nm⁻¹" if diffraction else "nm"

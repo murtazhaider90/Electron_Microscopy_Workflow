@@ -101,11 +101,32 @@ def commit_fields(parent):
 
 
 # -- labels -------------------------------------------------------------------
+class WrappedLabel(QLabel):
+    """Text over several lines that always gets its height, also when it changes in a nested layout."""
+
+    def __init__(self, text=""):
+        super().__init__(text)
+        self.setWordWrap(True)
+
+    def _fit(self):
+        needed = max(0, self.heightForWidth(self.width()))
+        if needed != self.minimumHeight():
+            self.setMinimumHeight(needed)
+
+    def setText(self, text):
+        super().setText(text)
+        if self.isVisible():  # before that, the width is not the final one
+            self._fit()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit()
+
+
 def role_label(text="", role="muted"):
     """Word-wrapped label with a role of the style sheet: muted, warning, error or heading."""
-    label = QLabel(text)
+    label = WrappedLabel(text)
     label.setObjectName(role)
-    label.setWordWrap(True)
     return label
 
 
@@ -219,6 +240,17 @@ class Section(QWidget):
 
     def set_expanded(self, expanded):
         self.button.setChecked(bool(expanded))
+
+
+def settle(sections, body):
+    """Qt keeps the old height of a section whose rows or wrapped texts changed; measure them again."""
+    for section in sections:
+        section.content.layout().invalidate()
+        section.content.updateGeometry()
+        section.layout().invalidate()
+        section.updateGeometry()
+    body.layout().invalidate()
+    body.layout().activate()
 
 
 def name_buttons(toolbar):

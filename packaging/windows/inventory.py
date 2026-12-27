@@ -58,14 +58,11 @@ def collected_files(build_folder):
     """Source paths of everything PyInstaller put into the bundle, from its table-of-contents files."""
     paths = set()
     for name in ("PYZ-00.toc", "COLLECT-00.toc", "EXE-00.toc"):
-        content = ast.literal_eval((Path(build_folder) / name).read_text(encoding="utf-8"))
-        stack = [content]
-        while stack:
-            item = stack.pop()
-            if isinstance(item, (list, tuple)):
-                stack.extend(item)
-            elif isinstance(item, str) and os.path.isabs(item):
-                paths.add(os.path.normcase(os.path.normpath(item)))
+        # On Windows the last one is no plain literal: it holds a call that builds the version resource.
+        tree = ast.parse((Path(build_folder) / name).read_text(encoding="utf-8"), mode="eval")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and os.path.isabs(node.value):
+                paths.add(os.path.normcase(os.path.normpath(node.value)))
     return paths
 
 

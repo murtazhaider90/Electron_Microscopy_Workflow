@@ -160,3 +160,13 @@ def test_fitted_pixel_size_says_so_and_can_be_undone(case):
     assert case.record()["experiment"]["calibration_source"] == "fitted"
     case.actions["undo"].trigger()
     assert case.experiment.pixel_nm == 0.0202 and case.pixel_field.value() == pytest.approx(0.0202)
+
+
+def test_longer_texts_get_room(case, qtbot):
+    """A label whose text wraps onto another line must grow with it."""
+    measure = case.measurements
+    measure.model.setCurrentText("Shift, turn and pixel size")
+    measure.align_button.click()
+    qtbot.wait(50)
+    for label in (case.file_label, measure.fit_label, measure.numbers):
+        assert label.height() >= label.heightForWidth(label.width()), label.text()
