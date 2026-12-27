@@ -10,6 +10,7 @@ from itertools import islice
 import json
 import math
 import os
+import re
 
 from ase.io import read
 from ase.io.formats import UnknownFileTypeError, filetype, get_compression, open_with_compression
@@ -55,15 +56,18 @@ def _content_size(path):
     return size
 
 
-def _check_xyz(path):
-    """ASE loops over the declared number of atoms even after the end of the file."""
+def _check_xyz(path, size):
+    """ASE loops over the declared number of atoms and columns even after the end of the file."""
     with open_with_compression(path, "rb") as stream:
         while (line := stream.readline()).strip():
             try:
                 atoms = int(line)
             except ValueError:
                 return  # ASE explains it
-            if sum(1 for _ in islice(stream, min(atoms + 1, 2**62))) < atoms + 1:
+            columns = re.search(rb"properties\s*=\s*\S+", stream.readline(), re.IGNORECASE)
+            if columns and any(int(count[:20]) > size for count in re.findall(rb":(\d+)", columns[0])):
+                raise _Implausible("it declares more columns than it can hold")
+            if sum(1 for _ in islice(stream, min(max(atoms, 0), 2**62))) < atoms:
                 raise _Implausible("it ends before the last atom")
             position = stream.tell()
             while stream.readline().lstrip().startswith(b"VEC"):  # cell vectors after the atoms
@@ -108,7 +112,7 @@ def read_structures(path):
             raise UnknownFileTypeError(kind)
         size = _content_size(path)
         if kind in ("extxyz", "xyz"):
-            _check_xyz(path)
+            _check_xyz(path, size)
         elif kind == "vasp":
             _check_poscar(path, size)
         elif kind == "json":

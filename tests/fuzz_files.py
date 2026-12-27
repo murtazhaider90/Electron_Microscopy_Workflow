@@ -232,6 +232,8 @@ def run(targets, cases, seed, minutes=0, keep=None):
     failures, counts, until = [], {}, time.monotonic() + 60 * minutes
     with tempfile.TemporaryDirectory(prefix="emw-fuzz-") as directory:
         folder = Path(directory)
+        # After a time-out, progress.txt in this folder names the case, and the folder stays.
+        print(f"Working in {folder}", file=sys.stderr, flush=True)
         sound = {name: path for name, path in make_sound_files(folder).items() if not targets or name in targets}
         content = {name: path.read_bytes() for name, path in sound.items()}
         while True:
@@ -255,7 +257,7 @@ def run(targets, cases, seed, minutes=0, keep=None):
                     path.write_bytes(data)
                     began, outcome = time.monotonic(), "opened"
                     faulthandler.dump_traceback_later(SECONDS, exit=True)
-                    print(f"{name} seed {number}", file=sys.stderr, end="\r")
+                    (folder / "progress.txt").write_text(f"--target {name} --seed {number} --cases 1")
                     try:
                         open_file(name, path, folder)
                     except WorkbenchError:

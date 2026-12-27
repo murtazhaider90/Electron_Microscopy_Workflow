@@ -406,6 +406,7 @@ def test_python_file_is_neither_read_nor_run(tmp_path):
 BOMBS = {
     "huge.xyz": b"9999999999\ncomment\nSi 0 0 0\n",  # ASE counts to ten thousand million
     "second.xyz": b"1\n\nSi 0 0 0\n9999999999\n\nSi 0 0 0\n",
+    "columns.xyz": b"1\nProperties=species:S:1:pos:R:9999999999\nSi 0 0 0\n",
     "POSCAR": b"Si\n1.0\n5 0 0\n0 5 0\n0 0 5\nSi\n200000000\nDirect\n0 0 0\n",
     "huge.json": json.dumps(
         {
