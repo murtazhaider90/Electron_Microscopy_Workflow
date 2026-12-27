@@ -202,6 +202,16 @@ HELP = {
         "randomly displaced atoms (frozen phonons), which gives thermal diffuse scattering. More copies "
         "give a smoother average and take longer in proportion.",
     ),
+    "occupancy": (
+        "Fillings of shared sites",
+        "Some structure files say that a site holds one element or another, or is sometimes empty. This fills such "
+        "sites at random, this many times, and averages the results. Off keeps the main element on every site. "
+        "Repeat a small cell first: one cell alone has few sites to fill. With vibration, every copy gets both.",
+    ),
+    "occupancy_seed": (
+        "Filling seed",
+        "Starting number of the random fillings. The same number gives the same specimens again.",
+    ),
     "amplitude": (
         "Vibration amplitude",
         "Root mean square displacement along one direction, in Å. Give one number, or one for "
@@ -228,9 +238,11 @@ HELP = {
         "closely at small angles. Lobato and Kirkland also agree at large ones; Peng does not.",
     ),
     "projection": (
-        "Atom slicing",
-        "The fast method puts each atom wholly into its slice. The slow one spreads it over "
-        "the slices it reaches, and needs slices of 0.25 Å or less.",
+        "Atom placement",
+        "“Exact places” puts each atom wholly into its slice, exactly where it is. “Shared on the grid” divides each atom "
+        "between the four nearest grid points; equal atoms then look unequal in dark-field images unless the grid "
+        "is fine. Versions before 2.2 did this. “Cut by slices” spreads an atom over the slices it reaches, "
+        "and needs slices of 0.25 Å or less.",
     ),
     "focus_steps": (
         "Focus steps",
@@ -299,8 +311,44 @@ HELP = {
     # -- comparison --------------------------------------------------------
     "compare": (
         "Compare with experiment",
-        "Places your own image next to a simulation. This is a visual aid, not "
-        "a fit or a proof that a structure is correct.",
+        "Places your own image next to a simulation, aligns it, and measures how well they agree. "
+        "Agreement is no proof that a structure is correct: other structures can look the same.",
+    ),
+    "stack": (
+        "Image of the file",
+        "This file holds several images. Choose which one to compare. They are not added up.",
+    ),
+    "repeat_picture": (
+        "Crystal cells",
+        "This picture is exactly one repeat of the crystal. Lay it beside itself to cover as much of your image "
+        "as you like. Nothing is calculated again, and simulated noise repeats as well.",
+    ),
+    "auto_align": (
+        "Automatic alignment",
+        "Finds the shift, and if you wish the turn and the pixel size, that gives the best match near the present position. "
+        "A crystal looks the same after one lattice step, so check the result by eye. "
+        "Turns must be right to a few degrees beforehand, and pixel sizes to about one per cent.",
+    ),
+    "fit_brightness": (
+        "Fit brightness by",
+        "Detectors rarely count in the units of a simulation. A factor and an offset make up for gain and dark "
+        "level, but then absolute brightness is not tested. Choose “None” only if your image is already in the "
+        "simulation's units.",
+    ),
+    "agreement": (
+        "Agreement in numbers",
+        "Correlation is 1 for equal patterns and 0 for unrelated ones; noise in your image lowers it. "
+        "“Left over” is the part of the image's contrast that the simulation does not explain. The R factor "
+        "looks small for every image with a bright background. All are calculated from the unscaled values.",
+    ),
+    "difference": (
+        "Difference",
+        "Your image minus the simulation, after the brightness fit. Grey is no difference, "
+        "white means that your image is brighter.",
+    ),
+    "rings": (
+        "Mean over rings",
+        "Average of both patterns at each distance from the central beam. Set the beam centre first.",
     ),
     "calibration": (
         "Pixel size",

@@ -100,6 +100,30 @@ EXTRA_FIELDS = {
     "probe.minimum_box_angstrom": ("Smallest box for the probe", "probe_box", "Å", 1.0, 0, 1000, 1, 5, None, PROBES),
     "thermal.configurations": ("Vibrating copies", "vibration", "", 1, 0, 1000, 0, 8, "Off", ALL_MODES - {"exit_wave"}),
     "thermal.seed": ("Vibration seed", "vibration_seed", "", 1, 0, 2**31 - 1, 0, 1, None, ALL_MODES - {"exit_wave"}),
+    "occupancy.configurations": (
+        "Fillings of shared sites",
+        "occupancy",
+        "",
+        1,
+        0,
+        1000,
+        0,
+        8,
+        "Off",
+        ALL_MODES - {"exit_wave"},
+    ),
+    "occupancy.seed": (
+        "Filling seed",
+        "occupancy_seed",
+        "",
+        1,
+        0,
+        2**31 - 1,
+        0,
+        1,
+        None,
+        ALL_MODES - {"exit_wave"},
+    ),
     "thickness_step_angstrom": (
         "Thickness series step",
         "thickness_series",
@@ -140,7 +164,14 @@ EXTRA_FIELDS = {
         frozenset({"tem"}) | PROBES,
     ),
 }
-WHOLE_NUMBERS = {"scan.prism_interpolation", "thermal.configurations", "thermal.seed", "numerics.focal_samples"}
+WHOLE_NUMBERS = {
+    "scan.prism_interpolation",
+    "thermal.configurations",
+    "thermal.seed",
+    "occupancy.configurations",
+    "occupancy.seed",
+    "numerics.focal_samples",
+}
 CHOICES = {  # setting -> (label, help key, [(value, label)])
     "numerics.parametrization": (
         "Atom model",
@@ -148,9 +179,13 @@ CHOICES = {  # setting -> (label, help key, [(value, label)])
         [("lobato", "Lobato and Van Dyck"), ("kirkland", "Kirkland"), ("peng", "Peng")],
     ),
     "numerics.projection": (
-        "Atom slicing",
+        "Atom placement",
         "projection",
-        [("infinite", "Whole atoms (fast)"), ("finite", "Cut by slices (slow)")],
+        [
+            ("infinite_exact", "Exact places"),
+            ("infinite", "Shared on the grid"),
+            ("finite", "Cut by slices"),
+        ],
     ),
     "numerics.device": ("Calculate on", "device", [("cpu", "Processor"), ("gpu", "Graphics card (NVIDIA)")]),
 }

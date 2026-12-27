@@ -578,12 +578,13 @@ def test_diffraction_comparison_units(qtbot, tmp_path):
 
 def test_unreadable_experiment_is_explained(qtbot, tmp_path, monkeypatch):
     view = shown(qtbot, CompareView(make()), 1100, 760)
+    (tmp_path / "a.dm4").write_bytes(b"not a microscope file")
     with pytest.raises(WorkbenchError):
         view.open_experiment(tmp_path / "a.dm4")
     monkeypatch.setattr(compare_view.QFileDialog, "getOpenFileName", lambda *a, **k: (str(tmp_path / "a.dm4"), ""))
     view.actions["open"].trigger()
     (box,) = view.message_area.messages()
-    assert box.isVisible() and "TIFF" in box.informativeText()
+    assert box.isVisible() and "a.dm4" in box.text()
     box.close()
 
 

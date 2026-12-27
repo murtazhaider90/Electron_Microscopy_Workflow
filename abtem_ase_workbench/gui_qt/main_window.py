@@ -17,6 +17,7 @@ from .. import __version__, backend
 from ..application.project_store import ProjectState, load_project, save_project
 from ..core import SimulationRequest, WorkbenchError
 from ..core.api import validate_request
+from ..occupancy import site_occupancies
 from .boundary import attempt
 from .external_tools import ExternalTools
 from .help import show_help
@@ -283,8 +284,10 @@ class MainWindow(QMainWindow):
     # -- setup --------------------------------------------------------------
     def current_request(self, mode=None, **changes):
         """Atomic snapshot of everything on screen that affects the physics."""
+        specimen = self.view.snapshot()
+        self.panel.show_shared_sites(bool(site_occupancies(specimen)))
         return SimulationRequest(
-            specimen=self.view.snapshot(),
+            specimen=specimen,
             view_axes=self.view.view_axes(),
             mode=mode or self.panel.requested_modes()[0],
             provenance={**self.view.orientation_source, "structure_source": self.view.source},

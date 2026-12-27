@@ -46,9 +46,11 @@ from ..application.experiment import (
     resample_to_frame,
     save_comparison_record,
 )
+from ..application.measured import READABLE_FORMATS, load_measured
 from .boundary import guarded
 from .compare_figure import comparison_figure
 from .compare_form import CompareForm
+from .compare_measure import Measurements
 from .help import HelpButton, add_help_shortcut
 from .icons import set_icon
 from .image_canvas import ImageCanvas
@@ -63,13 +65,21 @@ VIEWS = (
 )
 
 
+PICTURES = (".tif", ".tiff", ".png", ".jpg", ".jpeg")
+MICROSCOPE_FILES = tuple(suffix for suffix in READABLE_FORMATS if suffix not in PICTURES)
+
+
 @dataclass(frozen=True)
 class Opener:
-    """One entry of the Open dialog. ``read(path, reciprocal=...)`` returns an ``ExperimentImage``."""
+    """One entry of the Open dialog. ``read(path, reciprocal=...)`` returns an ``ExperimentImage``.
+
+    Without ``read``, the file goes through :func:`load_measured`, which keeps what the
+    file says about the microscope and offers every image of a stack.
+    """
 
     label: str
     suffixes: tuple
-    read: object
+    read: object = None
 
 
 class _Pane(QWidget):
@@ -95,7 +105,10 @@ class _Pane(QWidget):
 class CompareView(QMainWindow):
     """Open an image, set its pixel size, align it by hand, look, and save what was done."""
 
-    openers = [Opener("Images", (".tif", ".tiff", ".png", ".jpg", ".jpeg"), load_experiment)]
+    openers = [
+        Opener("Images", PICTURES, load_experiment),
+        Opener("Microscope files", MICROSCOPE_FILES),
+    ]
     experiment_changed = Signal()
     refreshed = Signal()
     last_folder = ""
@@ -105,7 +118,7 @@ class CompareView(QMainWindow):
         self.setWindowTitle("Compare with experiment")
         self.result_data, self.diffraction = result, result.is_reciprocal
         self.mode = "diffraction" if self.diffraction else "tem"  # reciprocal or real space, for every mode
-        self.experiment = None
+        self.experiment, self.measured = None, None
         self.alignment = Alignment()
         self._history, self._view, self._showing_experiment = [], "side", False
         self._updating, self._aligned, self._transform = False, None, None
@@ -117,7 +130,7 @@ class CompareView(QMainWindow):
         self._make_actions()
         self._build_centre()
         self._build_form(brightness)
-        self.status = ElidedLabel("This is a visual aid. A good match does not prove that a structure is correct.")
+        self.status = ElidedLabel("A good match does not prove that a structure is correct.")
         self.status.setContentsMargins(GAP, 0, GAP, 0)
         self.statusBar().addWidget(self.status, 1)
         self._build_toolbar()
@@ -126,6 +139,7 @@ class CompareView(QMainWindow):
         self.resize(min(1240, area.width() - 40), min(800, area.height() - 60))
         self._connect_canvases()
         self._refresh(fit=True)
+        self.measurements = Measurements(self)
 
     # -- construction ------------------------------------------------------
     def _make_actions(self):
@@ -255,9 +269,9 @@ class CompareView(QMainWindow):
         name_buttons(bar)
         self.toolbar = bar
 
-    def add_section(self, key, title, content, expanded=False):
+    def add_section(self, key, title, content, expanded=False, after=None):
         """Add a group of settings to the panel. Returns its :class:`~.widgets.Section`."""
-        return self.form.add_section(key, title, content, expanded)
+        return self.form.add_section(key, title, content, expanded, after)
 
     def add_analysis(self, title, page):
         """Add a page beside the line profile and show it."""
@@ -333,15 +347,50 @@ class CompareView(QMainWindow):
         if path:
             self.open_experiment(path)
 
-    def open_experiment(self, path):
+    def open_experiment(self, path, frame=None):
         """Load a file as the experiment. Raises ``WorkbenchError`` if it cannot be read."""
         suffix = Path(path).suffix.lower()
         read = next((opener.read for opener in self.openers if suffix in opener.suffixes), load_experiment)
-        self.set_experiment(read(path, reciprocal=self.diffraction))
+        if read is not None:
+            self.set_experiment(read(path, reciprocal=self.diffraction))
+        else:
+            measured = load_measured(path, frame=frame)
+            self.set_experiment(self._from_microscope(measured), measured)
         CompareView.last_folder = str(Path(path).parent)
 
-    def set_experiment(self, experiment):
-        self.experiment = experiment
+    def set_result(self, result):
+        """Show another picture of the same kind and pixel size as the simulation."""
+        if result.is_reciprocal != self.diffraction:
+            raise ValueError("Images and diffraction patterns need different windows.")
+        self.result_data, self._pixel = result, result.pixel_size or (1.0, 1.0)
+        if not self.diffraction:
+            self._anchor = image_centre(result.image.shape)
+        self._updating = True
+        try:
+            self.simulation_contrast.set_data(self._simulation_display(), self.mode, full_range=(0.0, 1.0))
+        finally:
+            self._updating = False
+        self._refresh(fit=True)
+
+    def _from_microscope(self, measured):
+        """The image for this window, with remarks on what does not fit the simulation."""
+        image, notes = measured.to_experiment_image(), []
+        wanted = "1/Å" if self.diffraction else "Å"
+        if measured.calibration.known and measured.calibration.unit != wanted:
+            kinds = ("an image", "a diffraction pattern")
+            notes.append(
+                f"The file is calibrated as {kinds[not self.diffraction]}, but this result is "
+                f"{kinds[self.diffraction]}. Its pixel size was not used."
+            )
+            image = image.with_calibration(None)
+        voltage, used = measured.microscope.voltage_kv, self.result_data.request.microscope.voltage_kv
+        if voltage and abs(voltage - used) > 0.01 * used:
+            notes.append(f"The file says {voltage:.4g} kV; the simulation used {used:.4g} kV.")
+        return replace(image, notes=(*image.notes, *notes))
+
+    def set_experiment(self, experiment, measured=None):
+        """``measured`` is the file's own data, if the image came from a microscope file."""
+        self.experiment, self.measured = experiment, measured
         self.alignment, self._history = Alignment(centre=image_centre(experiment.array.shape)), []
         self._updating = True
         try:
@@ -361,11 +410,13 @@ class CompareView(QMainWindow):
         self._refresh(fit=True)
 
     # -- alignment ---------------------------------------------------------
-    def set_alignment(self, alignment):
-        """Apply a new alignment; the previous one can be restored with Undo."""
-        if alignment != self.alignment:
-            self._history.append(self.alignment)
+    def set_alignment(self, alignment, pixel_nm=None):
+        """Apply a new alignment, and a pixel size if one was fitted. Undo restores the previous ones."""
+        if alignment != self.alignment or pixel_nm:
+            self._history.append((self.alignment, self.experiment))
             self.alignment = alignment
+            if pixel_nm:
+                self.experiment = self.experiment.with_calibration(pixel_nm)
         self._show_alignment()
         self._refresh()
 
@@ -376,6 +427,8 @@ class CompareView(QMainWindow):
             self.shift_up.setValue(self.alignment.shift_up * self._shift_factor)
             self.rotation.setValue(self.alignment.rotation_deg)
             self.mirror.setChecked(self.alignment.mirror)
+            if self.experiment is not None:
+                self.pixel_field.setValue(self.experiment.pixel_nm or 0.0)
             for field, value in zip(self.centre_fields, self.alignment.centre or ()):
                 field.setValue(value)
         finally:
@@ -400,7 +453,7 @@ class CompareView(QMainWindow):
     @guarded
     def _undo(self):
         if self._history:
-            self.alignment = self._history.pop()
+            self.alignment, self.experiment = self._history.pop()
             self._show_alignment()
             self._refresh()
 
@@ -670,7 +723,7 @@ class CompareView(QMainWindow):
                 "compressed_brightness_decades": decades if self.diffraction and on else None,
             }
 
-        return comparison_record(
+        out = comparison_record(
             self.result_data,
             self.experiment,
             self._transform,
@@ -682,6 +735,10 @@ class CompareView(QMainWindow):
             view={"mode": self._view, "experiment_opacity": self.opacity.value() / 100},
             profile=profile,
         )
+        measured = self.measurements.record()
+        if measured is not None:
+            out["measurement"] = measured
+        return out
 
     @guarded
     def _choose_save(self):

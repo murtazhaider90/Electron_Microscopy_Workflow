@@ -22,6 +22,7 @@ from abtem_ase_workbench.core import (
     Channel,
     MicroscopeSettings,
     NumericalSettings,
+    OccupancySettings,
     ProbeSettings,
     ScanSettings,
     SimulationRequest,
@@ -64,6 +65,7 @@ EVERYTHING = dict(
         2,
         33.456789,
     ),
+    occupancy=OccupancySettings(24, 11),
     thickness_step_angstrom=5.4321987,
 )
 
@@ -85,6 +87,7 @@ def visible(panel):
 def test_every_setting_survives_the_panel_without_rounding(qtbot, settings, mode):  # noqa: F811
     panel = MicroscopePanel(settings)
     qtbot.addWidget(panel)
+    panel.show_shared_sites(True)
     request = full(mode)
     panel.set_settings(request)
     back = SimulationRequest(SILICON, np.eye(3), mode=panel.requested_modes()[0], **panel.settings())
@@ -98,6 +101,7 @@ def test_every_setting_survives_the_panel_without_rounding(qtbot, settings, mode
 def test_only_settings_that_matter_are_shown(qtbot, settings):  # noqa: F811
     panel = MicroscopePanel(settings)
     qtbot.addWidget(panel)
+    panel.show_shared_sites(True)
     for index in range(panel.mode.count()):
         panel.mode.setCurrentIndex(index)
         modes = set(panel.requested_modes())

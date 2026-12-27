@@ -252,7 +252,7 @@ def occupancy_problem(atoms_or_info):
         what.append("sites that are not always filled")
     return (
         f"This structure has {' and '.join(what)}. Each was loaded as a full atom of its main element, so "
-        "the simulated contrast is not that of the real mixture."
+        "the simulated contrast is not that of the real mixture. Random fillings of the shared sites give that."
     )
 
 

@@ -86,7 +86,7 @@ class Menus:
             specimen,
             ("undo", "redo"),
             ("select_all", "select_element", "select_invert", "select_fixed"),
-            ("add_atom", "edit_atoms", "rotate_atoms", "delete"),
+            ("add_atom", "edit_atoms", "types", "rotate_atoms", "delete"),
             ("fix_atoms", "release_atoms"),
         )
 

@@ -148,7 +148,7 @@ def scan(cell, depth, voltage, semiangle, slices, vibration, copies=5):
             np.eye(3),
             mode="stem",
             microscope=MicroscopeSettings(voltage_kv=voltage),
-            numerics=NumericalSettings(256, slice_thickness_angstrom=slices),
+            numerics=NumericalSettings(256, slice_thickness_angstrom=slices, projection="infinite_exact"),
             probe=ProbeSettings(semiangle, minimum_box_angstrom=10.8),
             scan=ScanSettings(0.3, None, DETECTORS),
             thermal=ThermalSettings(copies, vibration),

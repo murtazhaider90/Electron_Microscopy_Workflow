@@ -23,6 +23,7 @@ from ..core import (
     DiffractionSettings,
     MicroscopeSettings,
     NumericalSettings,
+    OccupancySettings,
     ProbeSettings,
     ScanSettings,
     TemSettings,
@@ -98,12 +99,14 @@ class MicroscopePanel(QWidget):
         super().__init__(parent)
         self.store = settings
         self._microscope = START
-        self.numerics, self.probe, self.scan, self.thermal = (
-            NumericalSettings(),
+        # The library starts with abTEM's own placement, so that scripts repeat older results.
+        self.numerics, self.probe, self.scan = (
+            NumericalSettings(projection="infinite_exact"),
             ProbeSettings(),
             ScanSettings(),
-            ThermalSettings(),
         )
+        self.thermal, self.occupancy = ThermalSettings(), OccupancySettings()
+        self.shared_sites = False  # whether the specimen has sites that can be filled in several ways
         self.thickness_step_angstrom = None
         self.fields, self.extra, self.choices = {}, {}, {}
         self.rows = {}  # name -> (section, grid, row, simulation types that use it)
@@ -328,7 +331,7 @@ class MicroscopePanel(QWidget):
         self.amplitudes.setPlaceholderText("0.08, or Si 0.076, O 0.1")
         self.amplitudes.editingFinished.connect(self._amplitudes_changed)
         self._add("specimen", "amplitudes", "Vibration amplitude (Å)", self.amplitudes, "amplitude", vibrating)
-        for path in ("thermal.seed", "thickness_step_angstrom"):
+        for path in ("thermal.seed", "occupancy.configurations", "occupancy.seed", "thickness_step_angstrom"):
             self._add_extra("specimen", path)
 
     def _build_calculation(self):
@@ -378,6 +381,7 @@ class MicroscopePanel(QWidget):
             "probe": self.probe,
             "scan": self.scan,
             "thermal": self.thermal,
+            "occupancy": self.occupancy if self.shared_sites else OccupancySettings(),
             "thickness_step_angstrom": self.thickness_step_angstrom if self._used("thickness_step_angstrom") else None,
             "tem": TemSettings(self.dose.value(), self.seed.value()),
             "diffraction": DiffractionSettings(
@@ -405,6 +409,7 @@ class MicroscopePanel(QWidget):
             request.scan,
             request.thermal,
         )
+        self.occupancy = request.occupancy
         self.thickness_step_angstrom = request.thickness_step_angstrom
         self.mode.setCurrentIndex(max(0, self.mode.findData(mode or request.mode)))
         points = request.numerics.grid_points
@@ -423,6 +428,15 @@ class MicroscopePanel(QWidget):
         self._show_microscope()
         self._show_extra()
         self._changed()
+
+    def show_shared_sites(self, present):
+        """Offer random fillings only for a specimen that has partly occupied sites."""
+        if present != self.shared_sites:
+            self.shared_sites = present
+            for name in ("occupancy.configurations", "occupancy.seed"):
+                _section, grid, row, _modes = self.rows[name]
+                show_row(grid, row, present and self._used(name))
+            self._settle()
 
     def show_pixel_size(self, request):
         """Show what the chosen grid means for the current specimen."""
@@ -545,6 +559,7 @@ class MicroscopePanel(QWidget):
             "probe": self.probe,
             "scan": self.scan,
             "thermal": self.thermal,
+            "occupancy": self.occupancy,
         }
 
         def read(path):
@@ -634,6 +649,8 @@ class MicroscopePanel(QWidget):
             hidden.add("modified")
         if not self.pixel_label.text():
             hidden.add("pixel size")
+        if not self.shared_sites:
+            hidden |= {"occupancy.configurations", "occupancy.seed"}
         used = set()
         for name, (section, grid, row, _modes) in self.rows.items():
             visible = self._used(name) and name not in hidden

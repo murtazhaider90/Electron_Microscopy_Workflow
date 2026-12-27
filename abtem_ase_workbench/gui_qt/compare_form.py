@@ -50,11 +50,12 @@ class CompareForm(QWidget):
         bar = self.scroll.verticalScrollBar().sizeHint().width()
         return QSize(self._body.minimumSizeHint().width() + bar, 160)
 
-    def add_section(self, key, title, content, expanded=True):
-        """``content`` is a widget or a layout."""
+    def add_section(self, key, title, content, expanded=True, after=None):
+        """``content`` is a widget or a layout. ``after`` is the key of the section above it; the last by default."""
         section = Section(title, expanded)
         section.body.addWidget(content) if isinstance(content, QWidget) else section.body.addLayout(content)
-        self._column.insertWidget(self._column.count() - 1, section)
+        above = self._column.indexOf(self.sections[after]) if after else self._column.count() - 2
+        self._column.insertWidget(above + 1, section)
         self.sections[key] = section
         self.help_pane.watch(section)
         return section

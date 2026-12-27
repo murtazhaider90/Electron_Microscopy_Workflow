@@ -5,7 +5,7 @@ import functools
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 
-from ..core.specimen_tools import fixed_mask
+from ..core.specimen_tools import fixed_mask, lammps_types
 from .icons import set_icon
 from .specimen_dialogs import miller
 
@@ -61,6 +61,7 @@ def make_actions(view):
     add("select_fixed", "Select fixed atoms", view.select_fixed)
     add("add_atom", "Add atom…", view.add_atom, "add")
     add("edit_atoms", "Edit atoms…", view.edit_atoms, "edit")
+    add("types", "Elements of atom types…", view.assign_types, tip="For files that number their atom types, as LAMMPS")
     add("delete", "Delete selected atoms", view.delete_selected, "remove", "Delete", True)
     add("rotate_atoms", "Rotate selected atoms…", view.rotate_atoms)
     add(
@@ -159,6 +160,7 @@ def enabled_actions(model):
         release_atoms=chosen and bool(a.constraints),
         delete=chosen,
         fit_box=some and not periodic,
+        types=bool(lammps_types(a)),
         cut=some and periodic and cell,
     )
     out |= dict.fromkeys(("repeat", "supercell", "wrap"), periodic and cell)

@@ -1,6 +1,6 @@
 """All dialogs of the specimen view under one name."""
 
-from .atom_dialogs import AddAtomDialog, AtomsDialog, AtomTable, RotateAtomsDialog, SelectElementDialog
+from .atom_dialogs import AddAtomDialog, AtomsDialog, AtomTable, RotateAtomsDialog, SelectElementDialog, TypesDialog
 from .build_dialog import BuildDialog, ParticlePage
 from .cell_dialogs import CellDialog, CutDialog, FitBoxDialog, RepeatDialog, SupercellDialog, VacuumDialog
 from .dialog_parts import SpecimenDialog, cell_text, constraint_notice, miller, plural
@@ -26,6 +26,7 @@ __all__ = [
     "SelectElementDialog",
     "SpecimenDialog",
     "SupercellDialog",
+    "TypesDialog",
     "VacuumDialog",
     "cell_text",
     "constraint_notice",

@@ -7,6 +7,7 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHeaderView, QTableView
 
 from ..core.errors import WorkbenchError
+from ..core.specimen_tools import assign_elements_by_type, lammps_types, types_name_no_elements
 from ..specimen import model as recipes
 from .dialog_parts import SpecimenDialog, add_group, element_combo, plural
 from .widgets import NumberField, labelled_row
@@ -132,6 +133,48 @@ class AddAtomDialog(SpecimenDialog):
             self.view.commit("Add atom", lambda a: a.append(Atom(symbol, position)), message=f"Added {symbol}")
         else:
             self.view.set_specimen(Atoms([symbol], [position]), "Built atom by atom")
+
+
+class TypesDialog(SpecimenDialog):
+    """Say which element each atom type of a LAMMPS file is."""
+
+    def __init__(self, view):
+        atoms = view.model.structure
+        known = not types_name_no_elements(atoms)
+        super().__init__(
+            "Elements of the atom types",
+            view,
+            "Assign",
+            "The file numbers its atom types. Choose the element of each type; it decides how strongly atoms scatter.",
+        )
+        types, masses = atoms.arrays["type"], atoms.get_masses() if atoms.has("masses") else None
+        self.elements = {}
+        for kind in lammps_types(atoms):
+            chosen = types == kind
+            current = chemical_symbols[atoms.numbers[chosen][0]] if known else None
+            field = element_combo(chemical_symbols[1:], current)
+            if current is None:
+                field.insertItem(0, "Choose…", None)
+                field.setCurrentIndex(0)
+            mass = f", {masses[chosen][0]:.4g} u" if masses is not None else ""
+            labelled_row(self.grid, f"Type {kind} ({plural(int(chosen.sum()))}{mass})", field)
+            self.elements[kind] = field
+
+    def apply(self):
+        chosen = {kind: field.currentData() for kind, field in self.elements.items()}
+        missing = [str(kind) for kind, symbol in chosen.items() if symbol is None]
+        if missing:
+            raise WorkbenchError("missing_element", f"Choose an element for type {', '.join(missing)}.")
+
+        def change(atoms):
+            assigned = assign_elements_by_type(atoms, chosen)
+            atoms.numbers[:] = assigned.numbers
+            if assigned.has("masses"):
+                atoms.arrays["masses"] = assigned.arrays["masses"]
+
+        names = ", ".join(f"type {kind} is {symbol}" for kind, symbol in chosen.items())
+        self.view.commit("Assign elements", change, message=names.capitalize())
+        self.view.show_notice("")
 
 
 class RotateAtomsDialog(SpecimenDialog):

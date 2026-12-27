@@ -435,7 +435,8 @@ def comparison_record(result, experiment, transform, *, calibrated, contrast, vi
         "contrast": contrast,
         "view": view,
         "line_profile": profile,
-        "note": "Visual comparison only. Simulated values are normalised to 0-1, not detector counts.",
+        "note": "Contrast and line profile describe the display, where simulated values run from 0 to 1. "
+        "Numbers under “measurement” use unscaled values.",
     }
 
 

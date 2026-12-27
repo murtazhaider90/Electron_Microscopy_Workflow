@@ -19,6 +19,11 @@ MODE_LABELS = {
     "exit_wave": "Exit wave",
     "script": "From a script",
 }
+PLACEMENTS = {
+    "infinite_exact": "whole atoms at their exact places",
+    "infinite": "whole atoms shared between grid points",
+    "finite": "atoms cut by slices",
+}
 STANDARD_PICTURE = ""  # the channel name of the picture that TEM and diffraction runs show by default
 _MICROSCOPE_LABELS = {
     "defocus_angstrom": "defocus",
@@ -81,7 +86,7 @@ def _changed_details(result_request, request):
     compare("microscope.beam_tilt_up_mrad", "beam tilt")
     compare("numerics.slice_thickness_angstrom", "slice thickness")
     compare("numerics.parametrization", "atom model")
-    compare("numerics.projection", "atom slicing")
+    compare("numerics.projection", "atom placement")
     compare("thickness_step_angstrom", "thickness series", "tem", "diffraction", "exit_wave")
     if (
         mode != "exit_wave"
@@ -89,6 +94,12 @@ def _changed_details(result_request, request):
         and (old.thermal.configurations or new.thermal.configurations)
     ):
         changed.append("vibration")
+    if (
+        mode != "exit_wave"
+        and old.occupancy != new.occupancy
+        and (old.occupancy.configurations or new.occupancy.configurations)
+    ):
+        changed.append("filling of shared sites")
     if probe_mode:
         compare("probe.semiangle_mrad", "probe semi-angle")
         compare("probe.minimum_box_angstrom", "probe box")
@@ -244,6 +255,15 @@ def detail_rows(result):
                 f"{_number(microscope.beam_tilt_up_mrad)} mrad up",
             )
         )
+    rows += _calculation_rows(request)
+    rows += _picture_rows(result)
+    rows += _engine_rows(result)
+    rows += [("Not applied", text) for text in result.warnings]
+    return rows
+
+
+def _calculation_rows(request):
+    rows = []
     thermal, numerics = request.thermal, request.numerics
     if thermal.configurations:
         rows.append(
@@ -253,19 +273,20 @@ def detail_rows(result):
                 f"seed {thermal.seed}",
             )
         )
+    if request.occupancy.configurations:
+        rows.append(
+            ("Shared sites", f"{request.occupancy.configurations} random fillings, seed {request.occupancy.seed}")
+        )
     rows.append(("Calculation grid", f"{numerics.grid_points} × {numerics.grid_points} points"))
     rows.append(
         (
             "Slices and atom model",
             f"{_number(numerics.slice_thickness_angstrom)} Å, "
-            f"{numerics.parametrization.capitalize()}, {numerics.projection} projection",
+            f"{numerics.parametrization.capitalize()}, {PLACEMENTS[numerics.projection]}",
         )
     )
     if numerics.focal_samples:
         rows.append(("Focus steps", str(numerics.focal_samples)))
-    rows += _picture_rows(result)
-    rows += _engine_rows(result)
-    rows += [("Not applied", text) for text in result.warnings]
     return rows
 
 

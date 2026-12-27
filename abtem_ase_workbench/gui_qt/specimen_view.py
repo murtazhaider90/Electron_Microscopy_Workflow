@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QFileDialog, QToolBar, QVBoxLayout, QWidget
 
 from ..core.errors import WorkbenchError
 from ..core.models import BOUNDARY_LABELS, SpecimenSnapshot, boundary_kind, stored_results
-from ..core.specimen_tools import fit_tilt_safe_box, fixed_mask
+from ..core.specimen_tools import fit_tilt_safe_box, fixed_mask, types_name_no_elements
 from ..orientation import nearest_zone_axis
 from ..specimen import model as recipes
 from ..specimen.model import Specimen
@@ -313,10 +313,10 @@ class SpecimenView(QWidget):
             except (ValueError, TypeError):
                 axes = None
                 notes.append("The saved orientation in this file is damaged and was not used.")
-        if atoms.has("type") and np.array_equal(atoms.arrays["type"], atoms.numbers):
+        if types_name_no_elements(atoms):
             notes.append(
-                "This format numbers its atom types and names no elements, so type 1 was read as hydrogen, "
-                "type 2 as helium and so on. Set the real elements with “Edit atoms” before simulating."
+                "This format numbers its atom types and names no elements, so type 1 was read as hydrogen, type 2 "
+                "as helium and so on. Set the real elements with Edit → “Elements of atom types” before simulating."
             )
         atoms, more = prepared(atoms)
         notes += more
@@ -438,6 +438,10 @@ class SpecimenView(QWidget):
     @guarded
     def edit_atoms(self):
         self._open_dialog(dialogs.AtomsDialog, needs="edit_atoms")
+
+    @guarded
+    def assign_types(self):
+        self._open_dialog(dialogs.TypesDialog, needs="types")
 
     @guarded
     def add_atom(self):
