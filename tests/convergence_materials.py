@@ -62,13 +62,17 @@ def change(values, best):
     return {k: float(np.sqrt(np.mean((values[k] - best[k]) ** 2)) / best[k].mean()) for k in best}
 
 
-def study(name):
-    out = {}
-
+def printer(name, out):
     def show(label, numbers):
         out[label] = numbers
         print(f"{name} {label:44s}", "  ".join(f"{k} {100 * v:7.3f} %" for k, v in numbers.items()), flush=True)
 
+    return show
+
+
+def grid_and_slices(name):
+    out = {}
+    show = printer(name, out)
     best, result = scan(name, 1152, 0.5)
     print(name, "pixel of 1152 points", result.metadata["actual_real_space_sampling_angstrom"][0], flush=True)
     show("mean signal, finest", {k: float(v.mean()) for k, v in best.items()})
@@ -78,11 +82,21 @@ def study(name):
     middle = scan(name, 512, 0.5)[0]
     for slices in (2.0, 1.0, 0.25):
         show(f"slices {slices} against 0.5, grid 512", change(scan(name, 512, slices)[0], middle))
+    return out
+
+
+def prism_and_chance(name):
+    """PRISM, the detector's inner angle, and the errors of averages over vibrating copies."""
+    out = {}
+    show = printer(name, out)
     if backend.prism_is_reliable():
-        exact = scan(name, 384)[0]
-        for f in (1, 2, 3):
+        # The scattering matrix holds 500 waves; on 512 points that is 1 GB, hence the smaller grid.
+        rings = (Detector("80 to 110", 80, 110), *RINGS[1:])
+        exact = scan(name, 256, detectors=rings)[0]
+        for f in (1, 2):
             # The box grows f-fold by itself; the grid follows, so that the pixel stays the same.
-            show(f"PRISM {f} against exact, grid 384", change(scan(name, 384 * f, prism=f)[0], exact))
+            fast = scan(name, 256 * f, prism=f, detectors=rings)[0]
+            show(f"PRISM {f} against exact, grid 256", change(fast, exact))
     moved = scan(name, 768, detectors=MOVED)[0]
     show(
         "signal of a ring to 150 mrad over that from 80",
@@ -106,7 +120,7 @@ if __name__ == "__main__":
     _load_engine()
     backend.abtem.config.set({"diagnostics.progress_bar": False})
     names = [a for a in sys.argv[1:] if a in CRYSTALS] or list(CRYSTALS)
-    found = {name: study(name) for name in names}
+    found = {name: {**grid_and_slices(name), **prism_and_chance(name)} for name in names}
     paths = [a for a in sys.argv[1:] if a not in CRYSTALS]
     if paths:
         with open(paths[0], "w", encoding="utf-8") as stream:

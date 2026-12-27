@@ -76,7 +76,7 @@ The limits are not sharp. They say from where on you should check, and why.
 | --- | --- | --- |
 | Partly occupied sites | Application | Random arrangements if you set their number; otherwise full atoms of the main element, with a warning |
 | Type numbers in LAMMPS files without masses | Upstream: the file does not name elements | A notice. `specimen_tools.assign_elements_by_type` sets one element for each type |
-| Constraints when an oriented specimen is exported | Application | They are turned exactly. `FixCartesian` becomes a plane or a line. Left out, with a warning: `FixSymmetry`, parametric relations, `FixScaled` on an oblique box of a particle, classes of your own |
+| Constraints when an oriented specimen is exported | Application | They are turned exactly. `FixCartesian` becomes a plane or a line. Left out, with a warning: `FixSymmetry`, parametric relations, `FixScaled` on an oblique box of a particle, classes of your own. The plugin for ASE's window exports no constraints at all |
 | The same, in the file | Upstream | Extended XYZ stores `FixAtoms` and `FixCartesian` only and drops others **without a message**. Use `.traj` or `.json` |
 | Forces under `FixScaled` when the cell is not along x, y and z | Upstream | ASE 3.29 and 3.30 remove a wrong component. It affects relaxations, not images |
 | Constraints in supercells and cuts | Upstream, Application | Fixed atoms are kept, others are dropped with a notice |
