@@ -157,7 +157,7 @@ On GitHub, in the repository. Names as in GitHub's documentation in late 2026.
 | Setting | Where |
 | --- | --- |
 | Private vulnerability reporting | Settings → Advanced Security → Private vulnerability reporting → Enable |
-| Dependency graph (dependency review needs it) | Settings → Advanced Security → Dependency graph → Enable |
+| Dependency graph (dependency review needs it) | Settings → Advanced Security → Dependency graph → Enable. Then Settings → Secrets and variables → Actions → Variables: `DEPENDENCY_REVIEW` = `true`. Until then the review is skipped, not passed |
 | Dependabot alerts, then security updates | Settings → Advanced Security → Dependabot alerts / Dependabot security updates → Enable |
 | Secret scanning and push protection | Settings → Advanced Security → Secret Protection → Enable, then Push protection → Enable |
 | CodeQL | Nothing to do: `security.yml` runs it. Leave the *default setup* off, because both cannot be used together |

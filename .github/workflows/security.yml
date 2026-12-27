@@ -56,7 +56,9 @@ jobs:
           category: /language:${{ matrix.language }}
   dependency-review:
     name: Dependency review
-    if: github.event_name == 'pull_request'
+    # Needs the repository's dependency graph, which only the owner can switch on. After that, set the
+    # repository variable DEPENDENCY_REVIEW to true (docs/THREAT_MODEL.md).
+    if: github.event_name == 'pull_request' && vars.DEPENDENCY_REVIEW == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
