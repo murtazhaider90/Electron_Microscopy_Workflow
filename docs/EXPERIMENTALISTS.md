@@ -68,7 +68,7 @@ image = load_measured("scan.dm4")  # also DM3, MRC, EMD, SER, TIFF, NPY, PNG
 print(image.calibration, image.microscope, image.notes)
 ```
 
-DM3, DM4, MRC, EMD and SER need two more packages: `pip install "abtem-ase-tem-tool[microscopy]"`.
+DM3, DM4, MRC, EMD and SER need two more packages: `pip install ".[microscopy]"`.
 A missing pixel size or voltage is reported as unknown, never guessed.
 
 **2. Take the raw simulation**, not the picture:

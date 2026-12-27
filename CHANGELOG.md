@@ -3,6 +3,57 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] - unreleased
+
+### Scientific changes: check dark-field scans made with 2.1
+
+- **Atoms are placed exactly** in new sessions of the window. abTEM's own method shares each atom
+  between grid points, so equal atoms could look unequal in dark-field scans: 23 % error for silicon at
+  standard quality. Scripts and old projects keep abTEM's method unless they set
+  `projection="infinite_exact"`.
+- **Scans stand half a step further to the right and up.** Version 2.1 drew every scan half a step off.
+- Detector rings that a grid cannot hold completely give a warning. They could lose up to 43 % of the signal.
+- Partly occupied sites can be filled at random and averaged.
+- Averages over random copies report their statistical error.
+
+### Added
+
+- **Comparison with measurements:** DM3, DM4, MRC, EMD, SER and HyperSpy files with their calibration and
+  microscope data, automatic alignment, agreement in numbers, difference and ring profiles, and export of
+  the numbers. For scripts also lattice measurement, averaged unit cells, spot and ring fits, and a ranking of
+  thickness and defocus.
+- **Validation with real images** of silicon and strontium titanate and a ring pattern of gold,
+  including what does not agree.
+- Dialog for the elements of LAMMPS atom types.
+- Figures for print (PDF) and HyperSpy files in the export dialog. TIFF and SVG from scripts.
+- `python -m abtem_ase_workbench.application.batch` runs one request over many files or values.
+- Conversion of aberrations between three notations, and a convergence helper.
+
+### Changed
+
+- **New window:** panels that can be moved, one toolbar, menus by topic, a list of runs, axes and colour
+  bars, a message area, and a theme that follows the system. Every command of 2.1 is still there;
+  [where to find it](docs/UI_REVIEW.md#where-each-command-of-21-is-now).
+- The code is divided into layers, and the public Python names are [listed](docs/API.md) with a
+  [promise](docs/COMPATIBILITY.md) of stability.
+
+### Security
+
+- Project and structure files are checked before use, and limited by free memory. A 28-byte file
+  could block 2.1 for ever. See the [threat model](docs/THREAT_MODEL.md).
+- Large raw data stays in the project file until it is needed.
+- Calculations end when the program ends.
+- Release packages are fixed by hash, and builds carry a signed statement of their origin and a list of contents.
+
+### Removed
+
+- `gui.py.patch` and fallbacks for old installations; see [compatibility](docs/COMPATIBILITY.md#removed-in-22).
+
+### Project files
+
+Version 2.2 opens projects from 2.0 and 2.1. Version 2.1 opens projects from 2.2, except those that use exact
+placement or random fillings.
+
 ## [2.1.0] - unreleased
 
 ### Added

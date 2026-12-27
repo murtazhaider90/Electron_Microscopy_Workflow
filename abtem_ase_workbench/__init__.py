@@ -31,7 +31,7 @@ from .backend import (
     simulate_tem_from_atoms,
 )
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
 __all__ = [
     "ABTEM_VERSION",
