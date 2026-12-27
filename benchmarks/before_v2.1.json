@@ -4,36 +4,40 @@
  "cores": 2,
  "cases": {
   "import of the core, without engines": {
-   "seconds": 0.010801557999997158,
-   "peak_mb": 80.35546875
+   "seconds": 0.011277401999905123,
+   "peak_mb": 78.9375
   },
   "window ready": {
-   "seconds": 0.575463164999988,
-   "peak_mb": 282.6015625
+   "seconds": 0.8048247779988742,
+   "peak_mb": 283.0
   },
   "show 50 000 atoms": {
-   "seconds": 0.7504414610000083,
-   "peak_mb": 361.90234375
+   "seconds": 0.8584719319987926,
+   "peak_mb": 362.5078125
+  },
+  "turn 50 000 atoms, one frame": {
+   "seconds": 0.38351127650003036,
+   "peak_mb": 369.16015625
   },
   "check a request": {
-   "seconds": 0.0001491257000000701,
-   "peak_mb": 80.046875
+   "seconds": 0.00014581350002117687,
+   "peak_mb": 80.08203125
   },
   "TEM image, 43 \u00c5 silicon, 512 points": {
-   "seconds": 2.003137952000003,
-   "peak_mb": 361.33203125
+   "seconds": 2.058408271001099,
+   "peak_mb": 361.30078125
   },
   "STEM, one cell, 256 points": {
-   "seconds": 15.09783389799999,
-   "peak_mb": 452.1875
+   "seconds": 15.742812706999757,
+   "peak_mb": 452.109375
   },
   "save a 100 MB project": {
-   "seconds": 2.0670448409999835,
-   "peak_mb": 458.875
+   "seconds": 2.0358115550006914,
+   "peak_mb": 458.8515625
   },
   "open a 100 MB project": {
-   "seconds": 0.6045955280000044,
-   "peak_mb": 469.19140625
+   "seconds": 0.600163392999093,
+   "peak_mb": 469.375
   }
  }
 }
