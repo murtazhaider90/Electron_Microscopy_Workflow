@@ -43,7 +43,7 @@ All at 1366 × 768, light theme, unless stated.
 
 A real measurement, added after the pictures above: the comparison window with an unchanged microscope file of
 silicon along [110] ([source](validation/data/README.md)) and a simulation of one crystal cell, repeated 4 × 5 times:
-[light](images/v2.2/comparison_measured.png), [dark](images/v2.2/comparison_measured_dark.png).
+[light](images/v2.2/comparison_measured.png), [dark](images/v2.2/comparison_measured_dark.png). "Fit brightness by" is now called "Brightness fit".
 
 New in 2.2, or in the dark theme:
 [line profile](images/v2.2/line_profile_after.png),

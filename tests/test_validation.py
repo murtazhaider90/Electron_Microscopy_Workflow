@@ -213,3 +213,14 @@ def test_two_detectors_cannot_share_a_name():
     ring = Detector("a", 70, 150)
     for detectors, expected in (((), ["bad_detectors"]), ((ring, ring), ["bad_detectors"]), ((ring,), [])):
         assert [e.code for e in report(scan=ScanSettings(detectors=detectors)).errors] == expected
+
+
+def test_the_peng_model_is_questioned_only_beyond_its_range():
+    """The models part at 3.5 /Å (docs/NUMERICS.md): 3.5 × 0.02508 Å = 87.8 mrad at 200 kV, 129.5 at 100 kV."""
+    peng = NumericalSettings(grid_points=1024, parametrization="peng")
+    for voltage, outer, expected in ((200, 87, False), (200, 89, True), (100, 129, False), (100, 130, True)):
+        scan = ScanSettings(detectors=(Detector("ring", 40, outer),))
+        settings = dict(microscope=MicroscopeSettings(voltage_kv=voltage), scan=scan)
+        assert warned("Peng", numerics=peng, **settings) is expected
+        assert not warned("Peng", numerics=NumericalSettings(grid_points=1024, parametrization="lobato"), **settings)
+    assert warned("Peng", numerics=peng, scan=ScanSettings(detectors=(Detector("ring", 40, None),)))

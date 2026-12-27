@@ -2,6 +2,7 @@
 
 import ctypes
 import json
+import os
 import subprocess
 import tempfile
 import time
@@ -43,7 +44,12 @@ def install(setup, target, tasks, log):
 
 
 def left_files(target):
-    return sorted(str(path.relative_to(target)) for path in target.rglob("*")) if target.exists() else []
+    """Everything below ``target``. os.walk, unlike rglob, allows folders to vanish while it reads them."""
+    return sorted(
+        str((Path(parent) / name).relative_to(target))
+        for parent, folders, files in os.walk(target)
+        for name in folders + files
+    )
 
 
 def verify_installer(release, smoke, earlier, version):

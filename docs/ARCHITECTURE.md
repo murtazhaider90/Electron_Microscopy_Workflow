@@ -14,7 +14,7 @@ flowchart TD
     Start --> Launcher[launcher: ASE's own window]
     Launcher --> Tk[gui, gui_database, widgets: the plugin]
     Start --> Script[scripting: the user's Python files]
-    Qt --> App[application: jobs, sweeps, projects, export]
+    Qt --> App[application: jobs, sweeps, projects, measured images, alignment, export]
     Qt --> Specimen[specimen: editing model and 3D view]
     Script --> App
     Tk --> Particle[particle, validators, export, database_2d]
@@ -22,7 +22,7 @@ flowchart TD
     Specimen --> Core
     Particle --> Core[core: requests, results, checks, engine modes]
     Core --> Backend[backend: TEM and diffraction, stable names]
-    Backend --> Parts[orientation, cells, preparation, imaging, pictures]
+    Backend --> Parts[orientation, cells, occupancy, placement, preparation, imaging, pictures]
     Parts --> ASE
     Parts --> abTEM
     Core --> abTEM
@@ -43,6 +43,7 @@ flowchart TD
 | `pictures.py` | Noise, display scaling, array order, records, PNG files | Change physics |
 | `backend.py` | The TEM and diffraction functions, loading abTEM, the old names | |
 | `application/` | Queue, cancelling, sweeps, project files, export | Import a window toolkit |
+| `application/measured.py`, `alignment.py` | Reading microscope files; shift, turn and scale between two images, and how well they agree | Change the measured values |
 | `scripting.py` | The names a script finds, and how its results come back | Run anything unasked |
 | `specimen/`, `gui_qt/` | What the person sees and edits | Calculate physics |
 | `gui.py`, `gui_database.py`, `widgets.py`, `launcher.py` | The plugin for ASE's own window | |

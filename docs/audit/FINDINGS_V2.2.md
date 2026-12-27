@@ -39,6 +39,9 @@ heavy elements, the brightness of titanium in the strontium titanate image. See
 | C5 | Layers could import each other freely | Low | Risk | Written down and tested | `test_architecture.py` |
 | C6 | Stored settings of a wrong type failed later with a raw error | Low | Defect | Refused when read | `test_file_safety.py` |
 | C7 | A file needed by the release check was hidden by `.gitignore` | Medium | Defect, never released | Pattern limited to the top folder | `test_supply_chain.py` |
+| C8 | A table of vibration amplitudes for each element could not be read back from a project | Medium | Defect | Typed reading of tables | `test_validation.py`, `test_jobs_and_projects.py` |
+| C9 | HyperSpy and EMD files stayed locked on Windows after they were read | Low | Defect, never released | The file is closed and its reader dropped | `test_measured.py`, installer's smoke test on Windows |
+| C10 | The tests did not notice every inverted condition in the validation rules | Low | Risk | Tests for both sides of each condition | [Mutation check](#do-the-tests-notice-mistakes) |
 
 ## Interface
 
@@ -48,9 +51,25 @@ heavy elements, the brightness of titanium in the strontium titanate image. See
 | U2 | Images had no axes and no scale of values | Medium | Defect | Axes, colour bar and scale bar |
 | U3 | Errors covered the window; warnings moved the controls | Low | Defect | One message area with buttons that help |
 | U4 | Measured images had to be converted to TIFF, aligned by hand and judged by eye | Medium | Risk | Microscope files, automatic alignment, numbers, difference |
-| U5 | Clipped text and unnamed controls at some sizes and fonts | Low | Defect | Tests over five window sizes and two font sizes |
+| U5 | Clipped text and unnamed controls at some sizes and fonts | Low | Defect | Tests over five window sizes, two font sizes and a wide font |
 
 [Before and after](../UI_REVIEW.md).
+
+## Do the tests notice mistakes?
+
+`python tests/mutation_check.py` changes one operator or number at a time and runs the tests that belong to it.
+
+| Group | Noticed |
+| --- | --- |
+| Orientation | 49 of 73 (67 %) |
+| Boxes | 74 of 110 (67 %) |
+| Defocus and preparation | 74 of 118 (63 %), before the test of thickness planes was added |
+| Validation rules | 162 of 196 (83 %), was 144; a test for the warning about Peng's atom model was added after this count |
+
+The survivors were read. The two gaps that mattered, thickness planes and that warning, were closed. Most others change a tolerance (`1e-9` to `1e-8`), `<` to `<=` at a value that floating point
+never hits, or a default of the old function interface, which the window and `core` always set themselves. The
+rest are exact limits, such as warning at 2001 instead of 2000 probe positions. No survivor turns, mirrors or
+rescales a result. The percentages are for these functions only, not for the whole program.
 
 ## Not resolved
 
