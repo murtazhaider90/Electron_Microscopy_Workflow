@@ -38,6 +38,7 @@ flowchart TD
 | `orientation.py` | View matrices, crystal directions, turning a copy of the atoms | Change the caller's atoms |
 | `cells.py` | Exact rectangular boxes for crystals and sheets, checks for particles | Strain or approximate |
 | `preparation.py` | abTEM's potential, and the comparison of its geometry with ours | |
+| `occupancy.py`, `placement.py` | Random filling of shared sites; atoms placed exactly on the grid | |
 | `imaging.py` | Plane wave, lens, focus spread | |
 | `pictures.py` | Noise, display scaling, array order, records, PNG files | Change physics |
 | `backend.py` | The TEM and diffraction functions, loading abTEM, the old names | |

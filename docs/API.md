@@ -32,6 +32,7 @@ Stable. Records without calculation; importing them loads neither abTEM nor a wi
 | `TemSettings` | Dose [electrons/Å²] and noise seed of an image |
 | `DiffractionSettings` | Largest angle [mrad], direct beam |
 | `ThermalSettings` | Vibrating copies and rms displacement along one axis [Å] |
+| `OccupancySettings` | Random arrangements of partly occupied sites, and their seed; 0 keeps the main element |
 | `ProbeSettings` | Semi-angle [mrad]; source size, position and smallest box [Å] |
 | `ScanSettings` | Step and region [Å], detectors, dose [electrons/Å²], PRISM |
 | `Detector` | Name, inner and outer angle [mrad], ring or quadrants |
@@ -57,6 +58,7 @@ from abtem_ase_workbench.core import (
     SimulationResult,
     SpecimenSnapshot,
     TemSettings,
+    OccupancySettings,
     ThermalSettings,
     WorkbenchError,
     boundary_kind,
@@ -75,6 +77,7 @@ image = SimulationRequest(
     numerics=NumericalSettings(grid_points=64),
     tem=TemSettings(dose_per_angstrom2=1e4, seed=1),
     thermal=ThermalSettings(configurations=0, rms_displacement_angstrom=0.08),
+    occupancy=OccupancySettings(configurations=0),
 )
 pattern = image.with_changes(mode="diffraction", diffraction=DiffractionSettings(max_angle_mrad=60))
 scan = image.with_changes(

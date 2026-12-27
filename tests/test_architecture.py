@@ -17,7 +17,7 @@ PACKAGE = "abtem_ase_workbench"
 # Layers from the bottom up. A part may import its own layer and those below it.
 LAYERS = [
     {"runtime"},  # emworkbench/runtime.py: user folders, log, how to start a child process
-    {"cells", "orientation", "preparation", "imaging", "pictures", "backend", "presets"},
+    {"cells", "orientation", "occupancy", "placement", "preparation", "imaging", "pictures", "backend", "presets"},
     {"core"},
     {"application", "particle", "specimen", "database_2d", "export", "validators"},
     {"scripting"},
@@ -25,6 +25,7 @@ LAYERS = [
     {"desktop"},  # the rest of emworkbench, and python -m abtem_ase_workbench.gui_qt
 ]
 WINDOWS = {"PySide6", "vispy", "tkinter", "OpenGL"}
+NEEDS_ABTEM = {f"{PACKAGE}.placement"}  # extends a class of abTEM; loaded with the first simulation that uses it
 WITHOUT_WINDOW = {part for layer in LAYERS[:5] for part in layer} - {"specimen", "runtime"}
 # (module, what it imports): the one import that goes up. The window asks how this
 # program starts itself; child_command belongs in emworkbench/runtime.py.
@@ -111,7 +112,7 @@ def test_science_and_services_name_no_window_toolkit(name):
 
 def test_loading_everything_without_a_window_loads_no_toolkit_and_not_abtem():
     """The same for what those modules load in turn. abTEM waits for the first simulation."""
-    names = sorted(name for name in MODULES if part(name) in WITHOUT_WINDOW)
+    names = sorted(name for name in MODULES if part(name) in WITHOUT_WINDOW and name not in NEEDS_ABTEM)
     code = (
         f"import importlib, sys\nfor name in {names!r}: importlib.import_module(name)\n"
         f"bad = {{m.split('.')[0] for m in sys.modules}} & {WINDOWS | {'abtem'}!r}\n"

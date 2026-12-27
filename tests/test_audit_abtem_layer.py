@@ -183,7 +183,8 @@ def scan_settings(**changes):
 
 def native_scan():
     centre = np.array([BOX / 2 + 1.0, BOX / 2 - 0.5])
-    return abtem.GridScan(start=tuple(centre - [2.5, 3.5]), end=tuple(centre + [2.5, 3.5]), gpts=(5, 7), endpoint=False)
+    # 5 x 7 pixels of 1 Å cover the area; the probe stands in the middle of each.
+    return abtem.GridScan(start=tuple(centre - [2, 3]), end=tuple(centre + [2, 3]), gpts=(5, 7), endpoint=True)
 
 
 def test_stem_equals_native_abtem():
@@ -212,7 +213,7 @@ def test_prism_without_interpolation_equals_multislice():
         return
     exact, fast = (run_simulation(request(mode="stem", scan=scan_settings(prism_interpolation=p))) for p in (0, 1))
     for a, b in zip(exact.channels, fast.channels):
-        same(b.array, a.array, 0.01)
+        same(b.array, a.array)  # 32-bit rounding; 1 % was allowed until 2.1, and 1e-6 was found
 
 
 def test_cbed_equals_native_abtem():
@@ -367,7 +368,7 @@ def test_positive_beam_tilt_sends_electrons_to_the_right():
 
 def test_electrons_are_deflected_towards_an_atom():
     atom = Atoms("Au", [[8, 8, 4]], cell=[16, 16, 8])
-    scan = ScanSettings(0.5, (0.25, 0.25, 3, 3), (Detector("DPC", 0, 30, "quadrant"),), max_angle_mrad=30.0)
+    scan = ScanSettings(0.5, (0, 0, 3, 3), (Detector("DPC", 0, 30, "quadrant"),), max_angle_mrad=30.0)
     base = SimulationRequest(
         SpecimenSnapshot.from_atoms(atom),
         np.eye(3),
@@ -400,8 +401,9 @@ def test_scan_shows_atoms_where_the_viewer_does():
     )
     row, column = np.unravel_index(result.channels[0].array.argmax(), result.channels[0].array.shape)
     # The two atoms are centred in the box: gold at (-3, +2) from the middle.
-    assert column * 0.4 - 8 == pytest.approx(-3, abs=0.4)
-    assert (result.channels[0].array.shape[0] - 1 - row) * 0.4 - 8 == pytest.approx(2, abs=0.4)
+    # The brightest pixel, drawn 0.4 Å wide, must cover it: its middle is at most 0.2 Å away.
+    assert (column + 0.5) * 0.4 - 8 == pytest.approx(-3, abs=0.2 + 1e-9)
+    assert (result.channels[0].array.shape[0] - row - 0.5) * 0.4 - 8 == pytest.approx(2, abs=0.2 + 1e-9)
 
 
 def test_detectors_beyond_the_calculated_angles_are_refused():
@@ -666,8 +668,7 @@ def test_scan_area_and_probe_are_placed_on_the_chosen_atom(name):
     scan = ScanSettings(0.25, (*place, 2.25, 2.25), (Detector("ring", 40, 90),))
     image = run_simulation(SimulationRequest(mode="stem", scan=scan, **common)).channels[0].array
     assert image.shape == (9, 9)
-    # Scan point 4 of 9 lies half a step before the middle, in both directions.
-    assert np.unravel_index(image.argmax(), image.shape) in {(r, c) for r in (3, 4) for c in (4, 5)}
+    assert np.unravel_index(image.argmax(), image.shape) == (4, 4)  # the middle of the area
 
     # Exactly on the atom the pattern has no preferred side; beside it, it has.
     def lopsided(**changes):

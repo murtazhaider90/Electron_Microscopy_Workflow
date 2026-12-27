@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .. import backend
+from ..occupancy import OccupancyError, check_sites, site_occupancies
 from ..orientation import validated_view_axes
 from .engine import (
     PROBE_MARGIN_ANGSTROM,
@@ -21,7 +22,16 @@ from .engine import (
     scan_step,
 )
 from .errors import WorkbenchError
-from .models import MODES, PARAMETRIZATIONS, PROBE_MODES, SimulationRequest, SpecimenSnapshot, boundary_kind, is_number
+from .models import (
+    MODES,
+    PARAMETRIZATIONS,
+    PROBE_MODES,
+    PROJECTIONS,
+    SimulationRequest,
+    SpecimenSnapshot,
+    boundary_kind,
+    is_number,
+)
 from .specimen_tools import occupancy_problem
 
 MIN_GRID, MAX_GRID = 16, 4096
@@ -72,6 +82,7 @@ def validate_request(request: SimulationRequest) -> ValidationReport:
         _check_slices_and_potential(request.numerics, report)
         _check_device_and_focus(request.numerics, report)
         _check_vibration(request, report)
+        _check_occupancy(request, report)
         _check_thickness_series(request, report)
         if request.mode in PROBE_MODES and _check_probe(request, report) and request.mode != "cbed":
             _check_scan_area(request, report)
@@ -173,7 +184,7 @@ def _check_slices_and_potential(numerics, report):
         )
     elif slices > 2:
         report.warn("Slices above 2 Å are thicker than most atomic layers and make the result less accurate.")
-    if numerics.parametrization not in PARAMETRIZATIONS or numerics.projection not in ("infinite", "finite"):
+    if numerics.parametrization not in PARAMETRIZATIONS or numerics.projection not in PROJECTIONS:
         report.error("bad_potential", "Unknown potential model.", "Choose one from the list.")
     if numerics.projection == "finite" and _within(slices, 0.26, 10):
         report.warn(
@@ -205,7 +216,7 @@ def _check_vibration(request, report):
         return
     if not all(_within(v, 0, 1) for v in (sigmas.values() if isinstance(sigmas, dict) else [sigmas])):
         report.error("bad_vibration", "Vibration amplitudes must be between 0 and 1 Å.")
-    elif isinstance(sigmas, dict) and not _elements(request.specimen) <= set(sigmas):
+    elif isinstance(sigmas, dict) and not _elements(request) <= set(sigmas):
         report.error("bad_vibration", "Give a vibration amplitude for every element of the specimen.")
     if request.mode == "exit_wave":
         report.error(
@@ -215,6 +226,33 @@ def _check_vibration(request, report):
         )
     elif copies < 8:
         report.warn("Fewer than 8 vibrating copies give a noisy average. Compare with a larger number.")
+
+
+def _check_occupancy(request, report):
+    copies = request.occupancy.configurations
+    if isinstance(copies, bool) or not (isinstance(copies, int) and 0 <= copies <= 1000):
+        report.error("bad_occupancy", "Use between 0 and 1000 arrangements of partly occupied sites.")
+    elif copies and not site_occupancies(request.specimen):
+        report.error(
+            "no_shared_sites",
+            "This specimen has no partly occupied sites.",
+            "Set the number of arrangements to zero.",
+        )
+    elif copies and request.mode == "exit_wave":
+        report.error(
+            "phase_of_average",
+            "An exit wave belongs to one arrangement of atoms, so it has no average.",
+            "Set the number of arrangements to zero for this simulation type.",
+        )
+    elif copies:
+        try:
+            check_sites(site_occupancies(request.specimen))
+        except OccupancyError as exc:
+            report.error("bad_occupancy", *exc.args)
+            return
+        # A number of vibrating copies that is not a number has its own message.
+        if max(copies, request.thermal.configurations if is_number(request.thermal.configurations) else 0) < 8:
+            report.warn("Fewer than 8 arrangements give a noisy average. Compare with a larger number.")
 
 
 def _check_thickness_series(request, report):
@@ -326,8 +364,26 @@ def _check_detectors(request, report):
                 f"Above about {limit:.0f} mrad the Peng atom model differs from the other two by up to 30 % in "
                 "signal. Use Lobato or Kirkland for this detector."
             )
+    if report.ok:
+        _warn_about_the_edge(request, report)
     if report.ok and request.numerics.projection == "infinite":
         _warn_about_placement(request, report)
+
+
+def _warn_about_the_edge(request, report):
+    """A detector needs the potential up to its outer angle plus the semi-angle of the probe."""
+    limit, alpha = (
+        largest_angle(request.microscope.voltage_kv, probe_pixel_angstrom(request)),
+        request.probe.semiangle_mrad,
+    )
+    edge = limit - alpha
+    for detector in request.scan.detectors:
+        if detector.outer_mrad is not None and edge < detector.outer_mrad <= limit:
+            grid = math.ceil(request.numerics.grid_points * (detector.outer_mrad + alpha) / limit / 16) * 16
+            report.warn(
+                f"The signal of “{detector.name}” beyond {max(edge, 0):.0f} mrad will be too weak, because this grid "
+                f"ends at {limit:.0f} mrad. Use at least {grid} grid points."
+            )
 
 
 def _warn_about_placement(request, report):
@@ -365,7 +421,7 @@ def _warn_about_quality(request, report):
     if grid > 2048:
         report.warn("This is a very fine grid. It may be slow and need a lot of memory.")
     occupancy = occupancy_problem(specimen)
-    if occupancy:
+    if occupancy and not request.occupancy.configurations:
         report.warn(occupancy)
     if request.mode == "diffraction" and specimen.boundary_kind == "finite":
         report.warn("A finite specimen gives broadened spots, not the sharp ones of an extended crystal.")
@@ -411,10 +467,15 @@ def _scan_positions(request):
     return int(np.prod(np.ceil(np.asarray(size) / scan_step(request))))
 
 
-def _elements(specimen):
+def _elements(request):
+    """Elements that the calculation will contain."""
     from ase.data import chemical_symbols
 
-    return {chemical_symbols[number] for number in np.unique(specimen.arrays["numbers"])}
+    found = {chemical_symbols[number] for number in np.unique(request.specimen.arrays["numbers"])}
+    if request.occupancy.configurations:
+        for _, fractions in site_occupancies(request.specimen):
+            found |= set(fractions)
+    return found
 
 
 def gpu_available() -> bool:

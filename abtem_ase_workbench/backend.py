@@ -223,7 +223,7 @@ def _versions_record():
 
 def _centre_to_plane(potential, depth):
     """Distance from the middle of the atoms above ``depth`` to that plane."""
-    heights = np.asarray(potential.frozen_phonons.atoms.positions[:, 2])
+    heights = potential.undisturbed_heights
     above = heights[heights <= depth]
     return float(depth - (above.min() + above.max()) / 2) if len(above) else 0.0
 
@@ -231,7 +231,7 @@ def _centre_to_plane(potential, depth):
 def _at_plane(measurement, index, options):
     if index is None:
         return measurement
-    return measurement[(slice(None), index)] if options.phonon_configurations else measurement[index]
+    return measurement[(slice(None), index)] if options.copies else measurement[index]
 
 
 # ---------------------------------------------------------------------------

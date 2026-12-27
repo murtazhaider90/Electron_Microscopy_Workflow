@@ -8,6 +8,7 @@ import numpy as np
 
 from ..backend import apply_view_rotation, save_gray_png
 from ..core.errors import WorkbenchError
+from ..core.specimen_tools import carry_constraints
 
 REPLAY_SCRIPT = '''"""Repeat this simulation. Needs: pip install ase abtem, and abtem_ase_workbench."""
 from pathlib import Path
@@ -96,7 +97,8 @@ def save_result(result, path):
 
 def save_oriented_specimen(request, path):
     """Write the specimen already rotated into the beam frame (beam along +z)."""
-    atoms = apply_view_rotation(request.specimen.to_atoms(), request.view_axes)
+    source = request.specimen.to_atoms()
+    atoms = carry_constraints(source, apply_view_rotation(source, request.view_axes), request.view_axes)
     atoms.info["already_oriented"] = True
     atoms.info.pop("specimen_view_axes", None)
     lattice = atoms.info.get("crystal_cell_angstrom")  # kept by finite cuts; turn it too

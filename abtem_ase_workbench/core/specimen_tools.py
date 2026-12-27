@@ -4,17 +4,39 @@ Each function returns new objects. Nothing here runs implicitly before a
 simulation; frontends call these only when the user asks for them.
 """
 
+import warnings
+from copy import deepcopy
 from itertools import product
 
 import numpy as np
-from ase.constraints import FixAtoms
+from ase import constraints as ase_constraints
+from ase.constraints import FixAtoms, FixCartesian, FixedLine, FixedMode, FixedPlane, FixScaled, Hookean
+from ase.data import atomic_masses, atomic_numbers
 
+from .. import occupancy
 from ..backend import rectangular_supercell
 from ..orientation import set_view_axes, zone_axis_direction
 from .errors import WorkbenchError
 
 MAX_CUT_ATOMS = 400_000
 CELL_INFO = ("spacegroup", "unit_cell")  # true of the original cell only
+# Constraints written in terms of distances, angles, centres of mass or cell-free
+# combinations of them. A rigid motion of the whole specimen leaves them true.
+TURN_WITH_ATOMS = tuple(
+    getattr(ase_constraints, name)
+    for name in (
+        "FixAtoms",
+        "FixBondLengths",
+        "FixLinearTriatomic",
+        "FixInternals",
+        "FixCom",
+        "FixSubsetCom",
+        "ExternalForce",
+        "MirrorForce",
+        "MirrorTorque",
+    )
+    if hasattr(ase_constraints, name)
+)
 
 
 def fixed_mask(atoms):
@@ -37,6 +59,103 @@ def with_fixed(atoms, mask):
     return atoms
 
 
+def _free_directions(indices, held, directions):
+    """The constraint that holds the unit ``directions`` flagged in ``held``, on any axes."""
+    count = int(np.sum(held))
+    if count == 0:
+        return []
+    if count == 3:
+        return [FixAtoms(indices=indices)]
+    if count == 1:
+        return [FixedPlane(indices, directions[held][0])]
+    return [FixedLine(indices, directions[~held][0])]
+
+
+def _turned_constraint(constraint, rotation, shift, cell, cell_turned):
+    """List of constraints equal to ``constraint`` after x -> x @ rotation + shift, or ``None``.
+
+    ``cell`` is the cell before the motion, ``cell_turned`` whether it moved with the atoms.
+    """
+    kind = type(constraint)
+    if kind in TURN_WITH_ATOMS:
+        return [deepcopy(constraint)]
+    if kind in (FixedPlane, FixedLine):
+        return [kind(constraint.index, constraint.dir @ rotation)]
+    if kind is FixedMode:
+        return [FixedMode(constraint.mode.reshape(-1, 3) @ rotation)]
+    if kind is FixCartesian:
+        turned = np.eye(3) @ rotation  # where x, y and z point now
+        if np.allclose(turned, np.rint(turned), atol=1e-12, rtol=0):  # they are axes again
+            mask = np.zeros(3, bool)
+            mask[np.abs(turned).argmax(axis=1)] = constraint.mask
+            return [FixCartesian(constraint.index, mask)]
+        return _free_directions(constraint.index, constraint.mask, turned)
+    if kind is FixScaled:
+        if np.all(constraint.mask):
+            return [deepcopy(constraint)]
+        lengths = np.linalg.norm(cell, axis=1)
+        if np.any(lengths < 1e-9) or not np.allclose(
+            cell @ cell.T, np.diag(lengths**2), atol=1e-9 * lengths.max() ** 2
+        ):
+            # Oblique. No other ASE constraint divides a motion along oblique axes.
+            return [deepcopy(constraint)] if cell_turned else None
+        # ASE's force rule for FixScaled holds only while the cell lies along x, y and z
+        # (3.29 and 3.30: it multiplies by the cell where it needs the transpose).
+        return _free_directions(constraint.index, constraint.mask, (cell / lengths[:, None]) @ rotation)
+    if kind is Hookean:
+        settings = constraint.todict()["kwargs"]
+        target = settings["a2"]
+        if np.ndim(target) and len(target) == 3:  # a fixed point
+            settings["a2"] = np.asarray(target, float) @ rotation + shift
+        elif np.ndim(target):  # a plane A x + B y + C z + D = 0
+            normal = np.asarray(target[:3], float) @ rotation
+            settings["a2"] = (*normal, target[3] - normal @ shift)
+        return [Hookean(**settings)]
+    return None
+
+
+def turn_constraints(constraints, rotation, shift=(0.0, 0.0, 0.0), cell=None, cell_turned=True):
+    """``(turned, lost)`` for a rigid motion of the whole specimen, x -> x @ rotation + shift.
+
+    ``turned`` holds the same restrictions in the new frame. ``lost`` names the constraints
+    that ASE cannot express there: ``FixSymmetry`` and the parametric relations, which are
+    written in the old axes, ``FixScaled`` on an oblique cell that did not turn, and classes
+    that ASE does not define. ``FixCartesian``, and ``FixScaled`` on a rectangular cell, become
+    a plane or a line, which hold the same direction, unless the new axes are the old ones again.
+    """
+    rotation, shift = np.asarray(rotation, float), np.asarray(shift, float)
+    cell = np.zeros((3, 3)) if cell is None else np.asarray(cell, float)
+    turned, lost = [], set()
+    for constraint in constraints:
+        found = _turned_constraint(constraint, rotation, shift, cell, cell_turned)
+        if found is None:
+            lost.add(type(constraint).__name__)
+        else:
+            turned += found
+    return turned, sorted(lost)
+
+
+def carry_constraints(source, turned, rotation):
+    """Give ``turned`` the constraints of ``source``, of which it is a rigidly moved copy. In place.
+
+    The shift is measured from the atoms, so it includes any centring. Constraints that
+    cannot follow are left out, named in ``info["constraints_not_turned"]`` and in a warning.
+    """
+    if not source.constraints:
+        return turned
+    moved = source.positions @ rotation
+    shift = (turned.positions - moved).mean(axis=0)
+    if not np.allclose(moved + shift, turned.positions, atol=1e-6, rtol=0):
+        raise ValueError("The two structures are not related by this rotation.")
+    cell_turned = np.allclose(source.cell.array @ rotation, turned.cell.array, atol=1e-6, rtol=0)
+    kept, lost = turn_constraints(source.constraints, rotation, shift, source.cell.array, cell_turned)
+    turned.set_constraint(kept)
+    if lost:
+        turned.info["constraints_not_turned"] = lost
+        warnings.warn(f"These constraints cannot be turned and were left out: {', '.join(lost)}.", stacklevel=2)
+    return turned
+
+
 def make_supercell(atoms, matrix):
     """``ase.build.make_supercell`` that keeps what ASE drops: fixed atoms and info.
 
@@ -52,6 +171,52 @@ def make_supercell(atoms, matrix):
     mask = out.arrays.pop("_fixed")
     out.info.update({k: v for k, v in work.info.items() if k not in CELL_INFO})
     return with_fixed(out, mask)
+
+
+def occupied_copies(atoms, copies, seed, sites=None):
+    """Random arrangements of a specimen with partly occupied sites; see :mod:`..occupancy`."""
+    try:
+        return occupancy.occupied_copies(atoms, copies, seed, sites)
+    except occupancy.OccupancyError as exc:
+        raise WorkbenchError("bad_occupancy", *exc.args) from exc
+
+
+def lammps_types(atoms):
+    """Sorted type numbers of a structure read from LAMMPS, or an empty list."""
+    types = atoms.arrays.get("type")
+    if types is None or np.asarray(types).dtype.kind not in "iu":
+        return []
+    return [int(value) for value in np.unique(types)]
+
+
+def types_name_no_elements(atoms):
+    """Whether ASE used the type number as the atomic number, for want of masses in the file."""
+    return bool(lammps_types(atoms)) and not atoms.has("masses") and np.array_equal(atoms.arrays["type"], atoms.numbers)
+
+
+def assign_elements_by_type(atoms, elements):
+    """Copy of ``atoms`` in which each LAMMPS type is the element given, ``{1: "Si", 2: "O"}``.
+
+    Every type of the structure needs an element. Masses that the file gave are kept
+    where they fit the element within 0.5 u and are otherwise reset to the standard mass.
+    """
+    types = lammps_types(atoms)
+    if not types:
+        raise WorkbenchError("no_types", "This structure has no type numbers.", "Set the elements atom by atom.")
+    elements = {int(kind): str(symbol) for kind, symbol in elements.items()}
+    missing = [str(kind) for kind in types if kind not in elements]
+    if missing:
+        raise WorkbenchError("missing_element", f"No element is given for type {', '.join(missing)}.")
+    wrong = sorted({s for s in elements.values() if s not in atomic_numbers or s == "X"})
+    if wrong:
+        raise WorkbenchError("bad_element", f"“{wrong[0]}” is not an element.", "Enter a symbol such as Si.")
+    out = atoms.copy()
+    out.numbers[:] = [atomic_numbers[elements[int(kind)]] for kind in atoms.arrays["type"]]
+    if out.has("masses"):
+        standard = atomic_masses[out.numbers]
+        given = out.arrays["masses"]
+        out.arrays["masses"] = np.where(np.abs(given - standard) <= 0.5, given, standard)
+    return out
 
 
 def occupancy_problem(atoms_or_info):
