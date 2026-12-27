@@ -84,20 +84,22 @@ def _turned_constraint(constraint, rotation, shift, cell, cell_turned):
         return [FixedMode(constraint.mode.reshape(-1, 3) @ rotation)]
     if kind is FixCartesian:
         turned = np.eye(3) @ rotation  # where x, y and z point now
-        nearest = np.abs(turned).argmax(axis=1)
-        if np.allclose(np.abs(turned[range(3), nearest]), 1, atol=1e-12):  # they are axes again
+        if np.allclose(turned, np.rint(turned), atol=1e-12, rtol=0):  # they are axes again
             mask = np.zeros(3, bool)
-            mask[nearest] = constraint.mask
+            mask[np.abs(turned).argmax(axis=1)] = constraint.mask
             return [FixCartesian(constraint.index, mask)]
         return _free_directions(constraint.index, constraint.mask, turned)
     if kind is FixScaled:
-        if cell_turned or np.all(constraint.mask):
+        if np.all(constraint.mask):
             return [deepcopy(constraint)]
         lengths = np.linalg.norm(cell, axis=1)
         if np.any(lengths < 1e-9) or not np.allclose(
             cell @ cell.T, np.diag(lengths**2), atol=1e-9 * lengths.max() ** 2
         ):
-            return None  # its force rule follows an oblique cell, which no other ASE constraint has
+            # Oblique. No other ASE constraint divides a motion along oblique axes.
+            return [deepcopy(constraint)] if cell_turned else None
+        # ASE's force rule for FixScaled holds only while the cell lies along x, y and z
+        # (3.29 and 3.30: it multiplies by the cell where it needs the transpose).
         return _free_directions(constraint.index, constraint.mask, (cell / lengths[:, None]) @ rotation)
     if kind is Hookean:
         settings = constraint.todict()["kwargs"]
@@ -117,8 +119,8 @@ def turn_constraints(constraints, rotation, shift=(0.0, 0.0, 0.0), cell=None, ce
     ``turned`` holds the same restrictions in the new frame. ``lost`` names the constraints
     that ASE cannot express there: ``FixSymmetry`` and the parametric relations, which are
     written in the old axes, ``FixScaled`` on an oblique cell that did not turn, and classes
-    that ASE does not define. ``FixCartesian`` becomes a plane or a line, which hold the same
-    direction, unless the new axes coincide with the old ones.
+    that ASE does not define. ``FixCartesian``, and ``FixScaled`` on a rectangular cell, become
+    a plane or a line, which hold the same direction, unless the new axes are the old ones again.
     """
     rotation, shift = np.asarray(rotation, float), np.asarray(shift, float)
     cell = np.zeros((3, 3)) if cell is None else np.asarray(cell, float)

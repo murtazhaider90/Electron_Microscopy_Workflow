@@ -16,6 +16,7 @@ from ase.neighborlist import natural_cutoffs
 from scipy.spatial import cKDTree
 from ..core.errors import WorkbenchError
 from ..core.specimen_tools import (
+    carry_constraints,
     cut_finite_specimen,
     fit_tilt_safe_box,
     fixed_mask,
@@ -495,7 +496,11 @@ class Specimen:
 
     def rotate_selected(self, angle, axis, center=None):
         """Turn the selected atoms by ``angle`` degrees (right-hand rule) about
-        ``axis`` through ``center``, by default their mean position. Uses ASE."""
+        ``axis`` through ``center``, by default their mean position. Uses ASE.
+
+        Constraints that hold a direction keep it, as in ``Atoms.rotate``: a part of a
+        specimen moves against the rest. If every atom is turned, they turn too.
+        """
         indices = sorted(self.selection)
         axis = np.asarray(axis, dtype=float)
         if not np.isfinite(axis).all() or np.linalg.norm(axis) < 1e-9 or not np.isfinite(angle):
@@ -505,7 +510,12 @@ class Specimen:
             if indices:
                 part = Atoms(numbers=a.numbers[indices], positions=a.positions[indices])
                 part.rotate(angle, axis, center=part.positions.mean(axis=0) if center is None else center)
+                before = a.copy()
                 a.positions[indices] = part.positions
+                if len(indices) == len(a) and a.constraints:
+                    turned = Atoms(numbers=[0] * 3, positions=np.eye(3))
+                    turned.rotate(angle, axis)
+                    carry_constraints(before, a, turned.positions)
 
         self.edit("Rotate atoms", rotate)
 
