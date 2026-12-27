@@ -14,12 +14,15 @@ frequencies ``|g| = 1/d`` in 1/Å. Microscope formats need RosettaSciIO (GPL-3.0
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import importlib
 import json
 import math
+import os
 import re
 from collections.abc import Callable, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -508,8 +511,36 @@ def _rosetta(suffix: str, name: str):
         ) from exc
 
 
+@contextmanager
+def _hdf5_closed_afterwards(path: Path):
+    """RosettaSciIO keeps HDF5 files open when it reads lazily. On Windows, nobody could then move or replace them."""
+    try:
+        h5py = importlib.import_module("h5py")
+    except ImportError:  # other formats do not need it
+        yield
+        return
+
+    def opened() -> dict[int, Any]:
+        found = h5py.h5f.get_obj_ids(h5py.h5f.OBJ_ALL, h5py.h5f.OBJ_FILE)
+        return {item.id: item for item in found if Path(os.fsdecode(item.name)) == path}
+
+    before = opened()
+    try:
+        yield
+    finally:
+        for number, item in opened().items():
+            if number not in before:
+                h5py.File(item).close()
+        gc.collect()  # some readers leave the file to a cycle of references
+
+
 def _load_rosetta(path: Path, frame: int | None, limit: int, dataset: int | None):
     reader = _rosetta(path.suffix.lower(), path.name)
+    with _hdf5_closed_afterwards(path):
+        return _read_rosetta(reader, path, frame, limit, dataset)
+
+
+def _read_rosetta(reader, path: Path, frame: int | None, limit: int, dataset: int | None):
     try:
         items = reader.file_reader(str(path), lazy=True)  # headers only; sizes are known before any pixel is read
         images = [d for d in items if len(d["data"].shape) >= 2 and d["data"].dtype.kind in "biuf"]

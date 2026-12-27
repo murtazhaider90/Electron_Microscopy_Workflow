@@ -3,6 +3,7 @@
 import builtins
 import json
 import struct
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -258,3 +259,16 @@ def test_bridge_to_the_comparison_window():
     assert pattern.pixel_nm == pytest.approx(0.2)  # 1/nm
     uneven = MeasuredData(VALUES, Calibration((0.2, 0.3), "Å", "from file")).to_experiment_image()
     assert uneven.pixel_nm is None and "not square" in uneven.notes[-1]
+
+
+@pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="needs Linux")
+def test_a_read_file_is_not_kept_open(tmp_path):
+    """On Windows an open file cannot be moved, replaced or deleted."""
+    pytest.importorskip("rsciio.hspy")
+    from abtem_ase_workbench.application.figures import save_numbers
+
+    data = SimulatedData(np.arange(72.0).reshape(8, 9), Calibration((0.1, 0.1), "Å", "from file"), "counts")
+    path = save_numbers(data, tmp_path / "a.hspy")
+    assert np.array_equal(load_measured(path).array, data.array)
+    links = [link for link in Path("/proc/self/fd").iterdir() if link.is_symlink()]
+    assert str(path) not in [str(link.readlink()) for link in links]
