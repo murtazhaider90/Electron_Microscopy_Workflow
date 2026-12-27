@@ -104,6 +104,15 @@ class ImageCanvas(QWidget):
         self._limits = (float(low), float(high))
         self._rebuild()
 
+    @property
+    def limits(self):
+        """Display levels drawn as black and white."""
+        return self._limits
+
+    @property
+    def colormap(self):
+        return self._colormap
+
     def set_colormap(self, name):
         self._colormap = name if name in dict(COLORMAPS) else "gray"
         self._cache = {}

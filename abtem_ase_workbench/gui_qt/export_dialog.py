@@ -1,32 +1,39 @@
 """Saving a result: which files, where, and what happens if one of them fails."""
 
+import importlib.util
 import re
 from pathlib import Path
 
 from PySide6.QtCore import QSize, QStandardPaths
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QHBoxLayout, QLineEdit, QVBoxLayout
 
+from ..application import figures
 from ..application.experiment import free_stem
-from ..application.export import export_replay_bundle, save_oriented_specimen, save_raw, save_result
+from ..application.export import export_replay_bundle, result_record, save_oriented_specimen, save_raw, save_result
+from ..application.measured import Calibration, SimulatedData, display_picture
 from ..core.errors import WorkbenchError
 from ..core.models import SCRIPT_MODE
 from .boundary import attempt, guarded
 from .help import FieldLabel, attach_help
 from .result_text import is_log_scaled
-from .widgets import GAP, FormDialog, push_button, role_label
+from .widgets import GAP, FormDialog, IntField, push_button, role_label
 
 EXPORT_ITEMS = (
     ("figure", "Figure (PNG)", "_figure.png"),
+    ("print", "Figure for print (PDF)", "_print.pdf"),
     ("result", "Result image and settings (PNG + JSON)", "_result.png"),
     ("specimen", "Oriented specimen (extended XYZ)", "_specimen.extxyz"),
     ("raw", "Numbers for analysis (NPZ + 32-bit TIFF)", "_raw.npz"),
+    ("hyperspy", "Shown picture for HyperSpy (HSPY)", "_raw.hspy"),
     ("bundle", "Replay folder (repeats this run)", "_replay"),
 )
 _ENDINGS = {
     "figure": ("_figure.png",),
+    "print": ("_print.pdf",),
     "result": ("_result.png", "_result.json"),
     "specimen": ("_specimen.extxyz",),
     "raw": ("_raw.npz",),
+    "hyperspy": ("_raw.hspy",),
     "bundle": ("_replay",),
 }
 
@@ -48,10 +55,27 @@ def save_figure(image, path, result):
         raise OSError(f"could not write {path}")
 
 
-def export_items(result, folder, stem, items, figure):
+def shown_data(result):
+    """The picture on screen as unscaled data, or its 0 to 1 values if it is no single channel."""
+    if result.channel:
+        return SimulatedData.from_result(result, result.channel)
+    size = result.pixel_size
+    calibration = Calibration(size, result.unit, "from file") if size else Calibration()
+    return SimulatedData(result.image, calibration, "picture, 0 to 1", "", result_record(result))
+
+
+def print_figure(result, canvas, path, width_mm=85):
+    """The picture with the contrast and colours on screen, for a publication."""
+    low, high = (canvas.scale.value(level) for level in canvas.limits)
+    logarithmic = canvas.scale.decades is not None and low > 0
+    picture = display_picture(shown_data(result), low, high, "logarithmic" if logarithmic else "linear")
+    return figures.save_figure(picture, path, figures.FigureStyle(width_mm=width_mm, colour_map=canvas.colormap))
+
+
+def export_items(result, folder, stem, items, figure, printed=None):
     """Write the chosen items under an unused name. Returns ``(stem, saved, failed)``.
 
-    ``figure()`` renders the figure. One failure does not stop the others;
+    ``figure()`` renders the figure, ``printed(path)`` writes the one for print. One failure does not stop the others;
     ``failed`` maps item keys to friendly errors.
     """
     folder = Path(folder)
@@ -60,7 +84,9 @@ def export_items(result, folder, stem, items, figure):
         "figure": lambda path: save_figure(figure(), path, result),
         "result": lambda path: save_result(result, path),
         "specimen": lambda path: save_oriented_specimen(result.request, path),
+        "print": printed,
         "raw": lambda path: save_raw(result, path),
+        "hyperspy": lambda path: figures.save_numbers(shown_data(result), path),
         "bundle": lambda path: export_replay_bundle(result, path),
     }
     saved, failed = [], {}
@@ -86,9 +112,11 @@ class ExportDialog(FormDialog):
         self.result_data, self.canvas, self.saved = result, canvas, []
         notes = {
             "figure": "As displayed, with contrast, colours and scale bar.",
+            "print": "Same contrast and colours, with sharp text and a scale of values. All settings are stored in it.",
             "result": "Linear values from 0 to 1, without display changes, plus all settings.",
             "specimen": "Atoms turned exactly as simulated. The beam runs along z.",
             "raw": "Unscaled values with units, for every picture of this run.",
+            "hyperspy": "Unscaled values with calibrated axes, for HyperSpy and similar programs.",
             "bundle": "Image, inputs and a script for a colleague who uses Python.",
         }
         if is_log_scaled(result):
@@ -100,7 +128,11 @@ class ExportDialog(FormDialog):
             box.setAccessibleDescription(notes[key])
             box.toggled.connect(self._preview)
             box.setEnabled(
-                not ((key == "raw" and not result.channels) or (key == "bundle" and result.request.mode == SCRIPT_MODE))
+                not (
+                    (key == "raw" and not result.channels)
+                    or (key == "bundle" and result.request.mode == SCRIPT_MODE)
+                    or (key == "hyperspy" and importlib.util.find_spec("h5py") is None)
+                )
             )
             attach_help(box, "figure_contents")
             group = QVBoxLayout()
@@ -119,6 +151,18 @@ class ExportDialog(FormDialog):
                 row.setContentsMargins(22, GAP, 0, 0)
                 for extra in (self.decorated, self.visible_only):
                     row.addWidget(extra)
+                    box.toggled.connect(extra.setVisible)
+                row.addStretch(1)
+                group.addLayout(row)
+            elif key == "print":
+                self.width_mm = IntField(85, 20, 1000, "mm")
+                self.width_mm.setAccessibleName("Width of the figure for print")
+                caption = FieldLabel("Width", self.width_mm, "print_width")
+                row = QHBoxLayout()
+                row.setContentsMargins(22, GAP, 0, 0)
+                for extra in (caption, self.width_mm):
+                    row.addWidget(extra)
+                    extra.setVisible(False)
                     box.toggled.connect(extra.setVisible)
                 row.addStretch(1)
                 group.addLayout(row)
@@ -181,7 +225,12 @@ class ExportDialog(FormDialog):
             "decorated": self.decorated.isChecked(),
         }
         stem, saved, failed = export_items(
-            self.result_data, folder, stem, self.chosen(), lambda: self.canvas.render_figure(**options)
+            self.result_data,
+            folder,
+            stem,
+            self.chosen(),
+            lambda: self.canvas.render_figure(**options),
+            lambda path: print_figure(self.result_data, self.canvas, path, self.width_mm.value()),
         )
         self.saved += saved
         ExportDialog.last_folder = str(folder)

@@ -356,6 +356,10 @@ HELP = {
         "scales cannot be matched and the comparison is labelled uncalibrated.",
     ),
     # -- display and comparison of results --------------------------------
+    "print_width": (
+        "Width of the figure",
+        "Journals print one column about 85 mm wide and a full page about 170 mm. Letters keep their size of 8 points.",
+    ),
     "compress": (
         "Compress brightness",
         "Shows weak and strong spots together. Each step down in brightness then "

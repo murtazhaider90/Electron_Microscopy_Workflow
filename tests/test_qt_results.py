@@ -414,6 +414,7 @@ def test_export_writes_everything_and_replaces_nothing(qtbot, tmp_path):
 
     export()
     names = {"run_2_figure.png", "run_2_result.png", "run_2_result.json", "run_2_specimen.extxyz", "run_2_replay"}
+    names |= {"run_2_print.pdf", "run_2_print.pdf.json", "run_2_raw.hspy"}
     assert names | {"run_result.json"} == {p.name for p in tmp_path.iterdir()}
     assert (tmp_path / "run_result.json").read_text() == "mine"
     assert {"replay.py", "request.emwrun"} <= {p.name for p in (tmp_path / "run_2_replay").iterdir()}

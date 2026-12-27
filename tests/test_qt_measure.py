@@ -118,3 +118,33 @@ def test_a_single_cell_can_cover_the_image(qtbot):
     view.set_experiment(ExperimentImage(np.tile(cell, (2, 3)), "x.tif", 0.02))
     assert view.aligned_pair()[0].shape == (40, 90) == view.aligned_pair()[1].shape
     assert view.record()["measurement"]["simulation_repeated_across_up"] == [3, 2]
+
+
+@pytest.mark.parametrize("mode, shown_channel", [("tem", ""), ("stem", "HAADF")])
+def test_figure_for_print_and_hyperspy_file(qtbot, tmp_path, mode, shown_channel):
+    """Limits on screen become values of the picture, in the file's own record."""
+    h5py = pytest.importorskip("h5py")
+    from test_qt_new_modes import several
+
+    from abtem_ase_workbench.gui_qt.export_dialog import export_items, print_figure
+    from abtem_ase_workbench.gui_qt.results_view import ResultsView
+
+    result = several() if shown_channel else make()
+    view = shown(qtbot, ResultsView())
+    view.add_result(result)
+    view.canvas.set_limits(0.25, 0.75)
+    data = view.shown
+    _, saved, failed = export_items(
+        data, tmp_path, "x", ["print", "hyperspy"], None, lambda path: print_figure(data, view.canvas, path, 120)
+    )
+    assert not failed and [p.name for p in saved] == ["x_print.pdf", "x_raw.hspy"]
+    record = json.loads((tmp_path / "x_print.pdf.json").read_text(encoding="utf-8"))
+    values = np.asarray(data.named(shown_channel).array if shown_channel else data.image, float)
+    low, high = (values.min(), values.max()) if shown_channel else (0, 1)
+    assert record["display"]["black"] == pytest.approx(low + 0.25 * (high - low), rel=1e-6)
+    assert record["display"]["white"] == pytest.approx(low + 0.75 * (high - low), rel=1e-6)
+    assert record["figure"]["width_mm"] == 120
+    with h5py.File(tmp_path / "x_raw.hspy") as file:
+        stored = []
+        file.visititems(lambda name, item: stored.append(item[()]) if name.endswith("/data") else None)
+    np.testing.assert_allclose(stored[0], values)
