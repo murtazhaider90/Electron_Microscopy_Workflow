@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 
@@ -140,13 +141,17 @@ def test_source_desktop_smoke(tmp_path):
     assert result["version"]
     assert result["image_shape"] == [64, 64] and min(result["diffraction_shape"]) > 16
     assert result["engines"]["abtem"] and result["engines"]["ase"]
+    # The numbers that the Windows build compares with; both supported engine versions must give them.
+    path = Path(__file__).resolve().parents[1] / "packaging/windows/build.py"
+    spec = importlib.util.spec_from_file_location("windows_build", path)
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    assert build.signal_problems(result["signals"]) == []
     # Compiled code goes to the user's cache, also from the simulation worker.
     if sys.platform == "linux":
         assert result["numba_cache"] == str(tmp_path / "cache" / "ElectronMicroscopyWorkbench" / "numba")
     # abTEM 1.0.10 caches no compiled code that this run uses.
     if tuple(int(part) for part in result["engines"]["abtem"].split(".")[:2]) >= (1, 1):
-        from pathlib import Path
-
         assert any(Path(result["numba_cache"]).rglob("*.nbi"))
 
 

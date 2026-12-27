@@ -1,0 +1,20 @@
+# Security updates come at any time once "Dependabot security updates" is on (docs/THREAT_MODEL.md).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}  # a hijacked release is usually found within days
+    groups:
+      actions: {patterns: ['*']}
+  - package-ecosystem: pip  # lower bounds in pyproject.toml
+    directory: /
+    schedule: {interval: monthly}
+    cooldown: {default-days: 7}
+    open-pull-requests-limit: 5
+  - package-ecosystem: pip
+    directory: /packaging/windows
+    schedule: {interval: monthly}
+    # Only security updates here. Ordinary ones are made together, because constraints.txt and
+    # requirements.lock must agree and the Windows workflow must pass with the whole set.
+    open-pull-requests-limit: 0
