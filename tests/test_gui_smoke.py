@@ -71,8 +71,13 @@ def test_window_fits_screen(tool):
 @pytest.mark.gui
 @pytest.mark.slow
 def test_preview_no_extra_windows(tool):
-    before = len(tool._image_windows)
+    def windows():
+        return [w for w in tool.gui.window.win.winfo_children() if w.winfo_class() == "Toplevel"]
+
+    before = len(windows())
+    assert before == 1  # the tool itself
     tool.preview_image_size.value = 48
     tool.preview_wave_res.value = 48
     tool.update_preview()
-    assert len(tool._image_windows) == before  # embedded, no popups
+    assert len(windows()) == before  # embedded, no popups
+    assert tool.status.text == "Preview updated." and tool._preview_ax.images

@@ -36,7 +36,7 @@ img, meta = simulate_tem_from_atoms(
 def build_repro_script(params: dict | None) -> str:
     """Return a standalone Python script string for the given ``params`` dict.
 
-    Expected keys match the GUI field names: view_axes, rot, rc, volt, defocus, sampling,
+    Expected keys match the GUI field names: view_axes, rot, rc, repeat, volt, defocus, sampling,
     dose, isize, wres, cs, c5, ast, asta, coma, comaa, fs, angs; also rng_seed,
     gaussian_spread and legacy rotation_angle/rotation_axis. Missing keys
     default to zero/sensible values so a partial dict still produces a valid
@@ -45,6 +45,7 @@ def build_repro_script(params: dict | None) -> str:
     defaults = dict(
         view_axes=None,
         treat=None,
+        repeat=(1, 1, 1),
         defocus_reference="exit_face",
         rot=(0.0, 0.0, 0.0),
         rc=None,
@@ -68,8 +69,9 @@ def build_repro_script(params: dict | None) -> str:
         rotation_axis="z",
     )
     defaults.update(params or {})
+    repeat = "" if tuple(defaults["repeat"]) == (1, 1, 1) else f"atoms = atoms.repeat({defaults['repeat']})\n"
     # The GUI names how it treated the specimen; repeat exactly that step.
-    defaults["preparation"] = (
+    defaults["preparation"] = repeat + (
         ""
         if defaults["treat"] is None
         else (
