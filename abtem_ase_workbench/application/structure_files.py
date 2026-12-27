@@ -136,6 +136,16 @@ class _GuardedText(io.TextIOWrapper):
         return line
 
 
+def _kind(path):
+    """ASE's name of the format. ASE takes every ``.data`` file for RuNNer's; LAMMPS uses that ending too."""
+    kind = filetype(path)
+    if kind == "runnerdata":
+        with open_with_compression(path, "rb") as stream:
+            if re.search(rb"^\s*\d+\s+atoms\s*$", stream.read(4096), re.MULTILINE):
+                return "lammps-data"
+    return kind
+
+
 def _read(path, kind):
     form = ioformats[kind]
     if not form.acceptsfd or form.isbinary:
@@ -209,7 +219,7 @@ def read_structures(path):
     if not os.path.isfile(path):
         raise WorkbenchError("not_found", f"“{name}” could not be found.", "Check that the file still exists.")
     try:
-        kind = filetype(path)
+        kind = _kind(path)
         if kind not in FORMATS:
             raise UnknownFileTypeError(kind)
         size = _content_size(path)

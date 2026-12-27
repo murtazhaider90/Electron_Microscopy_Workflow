@@ -35,13 +35,13 @@ def find_alignment(
     anchor = image_centre(simulation.shape) if anchor is None else anchor
     if model != "translation" and pixel_size[0] != pixel_size[1]:
         simulation, pixel_size, anchor = _with_square_pixels(simulation, pixel_size, anchor)
-    found, fit = start, None
+    found, record = start, {}
     for _ in range(2):  # the second pass starts from an image that is resampled at the right place
         placed, _ = resample_to_frame(experiment, found, simulation.shape, pixel_size, experiment_pixel, anchor)
         fit = register(simulation, placed, model)
         found, scale = _moved(found, fit.matrix, pixel_size, anchor)
         experiment_pixel *= scale
-    record = {k: v for k, v in fit.record().items() if k not in ("matrix", "maps")}
+        record = {k: v for k, v in fit.record().items() if k not in ("matrix", "maps")}
     return found, float(experiment_pixel), record
 
 
