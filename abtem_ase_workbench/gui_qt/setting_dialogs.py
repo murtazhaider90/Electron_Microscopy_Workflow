@@ -3,7 +3,6 @@
 from ase.data import atomic_numbers
 from PySide6.QtWidgets import (
     QComboBox,
-    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QPushButton,
@@ -12,7 +11,8 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.models import DEFAULT_DETECTORS, HIGHER_ABERRATIONS, Detector
-from .widgets import FormDialog, NumberField, labelled_row, role_label, section_title
+from .help import attach_help
+from .widgets import GAP, FormDialog, NumberField, form_grid, labelled_row, role_label
 
 DETECTOR_KINDS = [("annular", "Ring"), ("quadrant", "Four quadrants (DPC)")]
 ABERRATION_LABELS = {
@@ -68,8 +68,7 @@ class DetectorsDialog(FormDialog):
     def __init__(self, detectors, parent=None):
         super().__init__("STEM detectors", parent)
         self.detectors = tuple(detectors)
-        self.setMinimumWidth(520)
-        self.body.addWidget(section_title("Detectors", "detectors"))
+        self.setMinimumWidth(64 * self.fontMetrics().averageCharWidth())
         self.body.addWidget(
             role_label(
                 "Angles are half-angles from the beam, in mrad. All detectors record the same "
@@ -78,16 +77,19 @@ class DetectorsDialog(FormDialog):
         )
         self.table = QTableWidget(0, 4)
         self.table.setAccessibleName("Detectors")
+        attach_help(self.table, "detectors")
         self.table.setHorizontalHeaderLabels(["Name", "Type", "Inner", "Outer"])
         self.table.verticalHeader().hide()
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.body.addWidget(self.table)
         row = QHBoxLayout()
+        row.setSpacing(GAP)
         for text, slot in (("Add", self.add), ("Remove", self.remove), ("Use standard set", self.standard)):
             button = QPushButton(text)
             button.setAutoDefault(False)
             button.clicked.connect(lambda _checked=False, s=slot: s())
             row.addWidget(button)
+        row.addStretch(1)
         self.body.addLayout(row)
         self._fill(self.detectors)
 
@@ -147,15 +149,15 @@ class AberrationsDialog(FormDialog):
     def __init__(self, aberrations, parent=None):
         super().__init__("Higher aberrations", parent)
         self.aberrations = dict(aberrations)
-        self.body.addWidget(section_title("Higher aberrations", "higher_aberrations"))
         self.body.addWidget(
             role_label("Names follow abTEM: Cnm has order n and m-fold symmetry. Leave at zero if unknown.")
         )
-        grid = QGridLayout()
+        grid = form_grid()
+        grid.setColumnStretch(2, 5)
         self.fields = {}
         for name in (n for n in HIGHER_ABERRATIONS if n.startswith("C")):
             size = NumberField(aberrations.get(name, 0.0) * 1e-4, 0, 1e6, 5, 0.1, "µm")
-            row = labelled_row(grid, f"{ABERRATION_LABELS[name]} ({name})", size)
+            row = labelled_row(grid, f"{ABERRATION_LABELS[name]} ({name})", size, "higher_aberrations")
             angle = NumberField(aberrations.get("phi" + name[1:], 0.0), -180, 180, 2, 5, "°")
             angle.setAccessibleName(f"{ABERRATION_LABELS[name]} direction")
             grid.addWidget(angle, row, 2)

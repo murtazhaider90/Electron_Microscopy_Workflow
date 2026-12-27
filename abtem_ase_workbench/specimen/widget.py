@@ -66,7 +66,8 @@ class CanvasOverlay(Qt.QWidget):
                 self._legend(painter)
                 self._scale(painter)
                 self._triad(painter)
-                self._note(painter, self.owner.beam_note)
+                if self.owner.beam_note:
+                    self._note(painter, self.owner.beam_note)
             else:
                 painter.setPen(QtGui.QColor(self.owner.text_color))
                 painter.drawText(self.rect(), QtCore.Qt.AlignmentFlag.AlignCenter, self.owner.empty_text)
@@ -86,9 +87,7 @@ class CanvasOverlay(Qt.QWidget):
         box = QtCore.QRectF(metrics.boundingRect(rect.toRect(), flags, text)).adjusted(-5, -2, 5, 2)
         plate = QtGui.QColor(self.owner.background)
         plate.setAlpha(205)
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.setBrush(plate)
-        painter.drawRoundedRect(box, 4, 4)
+        painter.fillRect(box, plate)
         painter.setPen(QtGui.QColor(self.owner.text_color))
         painter.drawText(rect, flags, text)
 
@@ -105,9 +104,7 @@ class CanvasOverlay(Qt.QWidget):
         width = max(painter.fontMetrics().horizontalAdvance(text) for text, _ in rows) + 34
         plate = QtGui.QColor(self.owner.background)
         plate.setAlpha(205)
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.setBrush(plate)
-        painter.drawRoundedRect(QtCore.QRectF(10, 10, width, 8 + 18 * len(rows)), 4, 4)
+        painter.fillRect(QtCore.QRectF(8, 8, width, 8 + 18 * len(rows)), plate)
         for row, (text, number) in enumerate(rows):
             middle = 23 + 18 * row
             if number is not None:
@@ -130,12 +127,10 @@ class CanvasOverlay(Qt.QWidget):
 
     def _triad(self, painter):
         names, vectors = self.axis_vectors()
-        origin = np.array([50.0, self.height() - 50.0])
+        origin = np.array([48.0, self.height() - 48.0])
         plate = QtGui.QColor(self.owner.background)
         plate.setAlpha(170)
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.setBrush(plate)
-        painter.drawEllipse(QtCore.QPointF(*origin), 44, 44)
+        painter.fillRect(QtCore.QRectF(4, self.height() - 92, 88, 88), plate)
         screen = vectors @ self.owner.model.view.axes
         font = painter.font()
         font.setBold(True)
