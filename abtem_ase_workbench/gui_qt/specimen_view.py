@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..application.structure_files import read_structures
 from ..core.errors import WorkbenchError
 from ..core.models import BOUNDARY_LABELS, SpecimenSnapshot, boundary_kind, stored_results
 from ..particle import isolated_copy
@@ -579,23 +580,8 @@ class SpecimenView(QWidget):
                 "Import it as an experimental image instead.",
             )
         advice = "Choose a structure file such as CIF, XYZ or POSCAR."
-        if not os.path.isfile(path):
-            raise WorkbenchError("not_found", f"“{name}” could not be found.", "Check that the file still exists.")
-        try:
-            frames = ase_io.read(path, index=":")
-        except (UnknownFileTypeError, UnicodeDecodeError):
-            raise WorkbenchError("unknown_format", f"The format of “{name}” was not recognised.", advice) from None
-        except PermissionError:
-            raise WorkbenchError(
-                "no_permission", f"“{name}” cannot be read.", "Check that you have permission to open it."
-            ) from None
-        except Exception as exc:
-            raise WorkbenchError(
-                "open_failed",
-                f"“{name}” could not be read as an atomic structure.",
-                f"The file may be incomplete or damaged. {advice}",
-            ) from exc
-        frames = [f for f in (frames if isinstance(frames, list) else [frames]) if len(f)]
+        frames = read_structures(path)
+        frames = [f for f in frames if len(f)]
         if not frames:
             raise WorkbenchError("no_atoms", f"“{name}” contains no atoms.", advice)
         source, index = path, 0
