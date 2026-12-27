@@ -22,9 +22,9 @@ from .profile_plot import ProfilePlot
 from .widgets import GAP, IntField, form_grid, labelled_row, push_button, role_label
 
 SCALINGS = {
-    "Factor and offset": "scale and offset",
-    "Factor only": "scale",
-    "None, same units": "fixed",
+    "Gain and offset": "scale and offset",
+    "Gain only": "scale",
+    "None": "fixed",
 }
 
 
@@ -85,7 +85,7 @@ class Measurements(QObject):
         self.scaling = QComboBox()
         self.scaling.addItems(SCALINGS)
         self.scaling.currentIndexChanged.connect(self.update)
-        labelled_row(grid, "Fit brightness by", self.scaling, "fit_brightness")
+        labelled_row(grid, "Brightness fit", self.scaling, "fit_brightness")
         column.addLayout(grid)
         self.numbers = attach_help(role_label("Open an image to measure the agreement."), "agreement")
         column.addWidget(self.numbers)

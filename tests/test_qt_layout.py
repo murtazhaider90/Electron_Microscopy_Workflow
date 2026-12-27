@@ -12,7 +12,7 @@ pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
 from ase.build import bulk
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtGui import QAction, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QFont, QFontDatabase, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
@@ -158,6 +158,17 @@ def assert_readable(root):
 
 
 @pytest.fixture
+def wide_font(qapp):
+    """The usual font of Linux systems without a desktop is a sixth wider than others."""
+    if "DejaVu Sans" not in QFontDatabase.families():
+        pytest.skip("DejaVu Sans is not installed")
+    old = qapp.font()
+    qapp.setFont(QFont("DejaVu Sans", old.pointSize()))
+    yield
+    qapp.setFont(old)
+
+
+@pytest.fixture
 def large_font(qapp):
     """13 pt, for everything that is made while the fixture is in use."""
     before = QFont(qapp.font())
@@ -208,6 +219,15 @@ def test_nothing_is_clipped_or_overlaps(make_window, qtbot, size):  # noqa: F811
 @pytest.mark.parametrize("size", [(1280, 720), (1920, 1080)])
 def test_nothing_is_clipped_or_overlaps_in_13_pt(large_font, make_window, qtbot, size):  # noqa: F811
     walk_through(make_window(), qtbot, size)
+
+
+@pytest.mark.parametrize("size", [(1280, 720), (1920, 1080)])
+def test_nothing_is_clipped_or_overlaps_in_a_wide_font(wide_font, make_window, qtbot, size):  # noqa: F811
+    walk_through(make_window(), qtbot, size)
+
+
+def test_dialogs_are_readable_and_named_in_a_wide_font(wide_font, window, qtbot):  # noqa: F811
+    check_dialogs(window, qtbot)
 
 
 def test_rows_close_up_when_others_go_away(make_window, qtbot):  # noqa: F811

@@ -1,5 +1,6 @@
 """Publication figures and lossless number files."""
 
+import importlib
 import json
 import re
 
@@ -100,9 +101,14 @@ def test_zarr_layout(tmp_path):
 @pytest.mark.parametrize("kind", ["hspy", "zspy"])
 def test_hyperspy_files_open_in_rosettasciio(tmp_path, kind):
     pytest.importorskip("h5py")
-    plugin = pytest.importorskip(f"rsciio.{kind}", exc_type=ImportError)
+    pytest.importorskip("rsciio")
     uneven = SimulatedData(VALUES, Calibration((0.25, 0.5), "Å", "from file"), "counts", "HAADF")
     path = save_numbers(uneven, tmp_path / f"a.{kind}")
+    try:
+        plugin = importlib.import_module(f"rsciio.{kind}")
+    except ImportError as exc:  # RosettaSciIO 0.16 cannot read any .zspy with Zarr 3.2 and later
+        assert kind == "zspy" and "zarr" in str(exc)  # noqa: PT017
+        return  # test_zarr_layout has compared the content
     signal = plugin.file_reader(str(path))[0]
     assert np.array_equal(signal["data"], VALUES)
     assert [(a["name"], a["scale"], a["units"]) for a in signal["axes"]] == [("y", 0.5, "Å"), ("x", 0.25, "Å")]

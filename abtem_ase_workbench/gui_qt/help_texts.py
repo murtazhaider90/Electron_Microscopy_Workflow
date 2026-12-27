@@ -330,8 +330,8 @@ HELP = {
         "Turns must be right to a few degrees beforehand, and pixel sizes to about one per cent.",
     ),
     "fit_brightness": (
-        "Fit brightness by",
-        "Detectors rarely count in the units of a simulation. A factor and an offset make up for gain and dark "
+        "Brightness fit",
+        "Detectors rarely count in the units of a simulation. A gain and an offset make up for sensitivity and dark "
         "level, but then absolute brightness is not tested. Choose “None” only if your image is already in the "
         "simulation's units.",
     ),

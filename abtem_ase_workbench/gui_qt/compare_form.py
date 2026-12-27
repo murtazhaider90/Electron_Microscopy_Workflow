@@ -76,7 +76,7 @@ class CompareForm(QWidget):
         labelled_row(grid, "Pixel size", self.pixel_field, "calibration")
         self.pixel_field.setAccessibleName(f"Pixel size of the experiment, {unit} per pixel")
         self.centre_fields = []
-        for label in ("Beam centre, across", "Beam centre, down") if diffraction else ():
+        for label in ("Beam right", "Beam down") if diffraction else ():
             field = NumberField(0, -1e5, 1e5, 1, 1, "px")
             labelled_row(grid, label, field, "beam_centre")
             self.centre_fields.append(field)

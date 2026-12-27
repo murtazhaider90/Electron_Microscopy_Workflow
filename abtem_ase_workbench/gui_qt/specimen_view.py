@@ -106,6 +106,8 @@ class SpecimenView(QWidget):
         self.toolbar.addWidget(HelpButton("orientation"))
         for bar in (self.toolbar, self.orientation_bar):
             name_buttons(bar)
+        # The picture beside it gives way first; no command may hide behind a >> button.
+        self.orientation_bar.setMinimumWidth(self.orientation_bar.sizeHint().width())
         layout.addWidget(top)
         self.zone_label = FieldLabel("", key="nearest_zone")
         self.zone_label.setObjectName("heading")

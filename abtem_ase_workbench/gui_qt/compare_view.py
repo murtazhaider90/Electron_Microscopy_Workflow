@@ -246,7 +246,7 @@ class CompareView(QMainWindow):
         )
         dock.setWidget(form)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
-        self.resizeDocks([dock], [42 * self.fontMetrics().averageCharWidth()], Qt.Orientation.Horizontal)
+        self.resizeDocks([dock], [46 * self.fontMetrics().averageCharWidth()], Qt.Orientation.Horizontal)
 
     def _build_toolbar(self):
         bar = QToolBar("Comparison")
