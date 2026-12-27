@@ -331,6 +331,8 @@ def _check_new_settings(request, error, warn, report_errors):
                     f"Above about {limit:.0f} mrad the Peng atom model differs from the other two by up to 30 % in "
                     "signal. Use Lobato or Kirkland for this detector."
                 )
+        if not report_errors():
+            _warn_about_the_edge(request, warn)
         if not report_errors() and n.projection == "infinite":
             _warn_about_placement(request, warn)
 
@@ -343,6 +345,21 @@ def probe_pixel_angstrom(request):
     if request.specimen.boundary_kind != "finite":
         sides = np.ceil(probe_room(request) / sides - 1e-9) * sides
     return float(np.max(sides)) / request.numerics.grid_points
+
+
+def _warn_about_the_edge(request, warn):
+    """A detector needs the potential up to its outer angle plus the semi-angle of the probe."""
+    from .engine import largest_angle
+
+    limit = largest_angle(request.microscope.voltage_kv, probe_pixel_angstrom(request))
+    edge, alpha = limit - request.probe.semiangle_mrad, request.probe.semiangle_mrad
+    for detector in request.scan.detectors:
+        if detector.outer_mrad is not None and edge < detector.outer_mrad <= limit:
+            grid = math.ceil(request.numerics.grid_points * (detector.outer_mrad + alpha) / limit / 16) * 16
+            warn(
+                f"The signal of “{detector.name}” beyond {max(edge, 0):.0f} mrad will be too weak, because this grid "
+                f"ends at {limit:.0f} mrad. Use at least {grid} grid points."
+            )
 
 
 def _warn_about_placement(request, warn):
