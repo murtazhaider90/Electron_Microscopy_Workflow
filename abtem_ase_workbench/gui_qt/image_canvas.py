@@ -1,192 +1,21 @@
-"""Scientific image display: pixel-exact, calibrated, and never flipped or rotated.
+"""The image display: pixel-exact, calibrated, and never flipped or rotated.
 
-Row 0 of an array is drawn at the top. Points are ``(column, row)`` at pixel
-centres; "edge" coordinates are half a pixel larger, so pixel 0 covers 0 to 1.
+Points are ``(column, row)`` at pixel centres; "edge" coordinates are half a pixel
+larger, so pixel 0 covers 0 to 1.
 """
 
-import functools
-import inspect
-import logging
 import math
 
 import numpy as np
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPen
-from PySide6.QtWidgets import (
-    QApplication,
-    QCheckBox,
-    QGridLayout,
-    QHBoxLayout,
-    QLabel,
-    QLayout,
-    QPushButton,
-    QSizePolicy,
-    QSlider,
-    QWidget,
-)
+from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
-from ..application.experiment import (
-    apply_limits,
-    auto_limits,
-    compress_brightness,
-    format_length,
-    nice_length,
-    reduce_keeping_peaks,
-)
-from ..core.errors import WorkbenchError, translate_exception
-from .help_texts import HELP
+from ..application.experiment import format_length, nice_length
+from .annotations import ValueScale, draw_axes, draw_color_bar, draw_plate, draw_scale_bar, margins
+from .boundary import attempt
+from .image_render import COLORMAPS, aspect, levels_to_image, scaled_image, to_levels
 from .theme import COLORS
-from .widgets import HelpButton, NumberField, attach_help, show_error
-
-log = logging.getLogger(__name__)
-
-RESULT_HELP = {
-    "compress": (
-        "Compress brightness",
-        "Shows weak and strong spots together. Each step down in brightness then "
-        "means a tenfold drop, over the number of steps (decades) you choose. Only the display changes; "
-        "the pixel values shown below the image and the saved result stay linear.",
-    ),
-    "central_beam_hidden": (
-        "Central beam hidden",
-        "The unscattered beam was left out of this calculation. Its "
-        "intensity is not kept, so it cannot be shown without simulating again.",
-    ),
-    "log_scaled": (
-        "Log-scaled result",
-        "This result was stored on a logarithmic scale. Its values are not proportional to intensity.",
-    ),
-    "measure": (
-        "Measure distance",
-        "Drag a line on the image. With the keyboard, move the cross with the arrow "
-        "keys and press Space at each end of the line.",
-    ),
-    "alignment": (
-        "Alignment",
-        "Moves and turns a copy of your image over the simulation. Positive shifts go right "
-        "and up; positive angles turn counter-clockwise. Your file and the simulated specimen do not change.",
-    ),
-    "mirror": (
-        "Mirror left-right",
-        "Flips your image. This changes its handedness: a left-handed structure looks "
-        "right-handed. Use it only if you know that your microscope or camera mirrors images.",
-    ),
-    "beam_centre": (
-        "Beam centre",
-        "Pixel of your pattern where the unscattered beam lies, counted from the top "
-        "left. It is placed on the centre of the simulated pattern, and the pattern turns about it.",
-    ),
-    "opacity": ("Experiment opacity", "0 % shows only the simulation, 100 % only the experiment."),
-    "profile": (
-        "Line profile",
-        "Brightness along a line, after the contrast settings. Equal heights do not mean "
-        "equal scattering, because both images are scaled separately.",
-    ),
-    "figure_contents": (
-        "Figure and result",
-        "The figure is what you see: contrast, colours, compressed brightness "
-        "and scale bar. The result image keeps the linear values from 0 to 1. Neither "
-        "contains detector counts.",
-    ),
-}
-for _key, _value in RESULT_HELP.items():
-    HELP.setdefault(_key, _value)  # lets HelpButton and labelled_row use them
-
-COLORMAPS = (("gray", "Gray"), ("gray_inverted", "Inverted gray"), ("viridis", "Viridis (colour)"))
-
-
-# ------------------------------------------------------------------- safety
-def friendly_error(exc):
-    """Explain a failed display or file action. The result is never affected by one."""
-    if isinstance(exc, (WorkbenchError, MemoryError, ValueError)):
-        return translate_exception(exc)
-    if isinstance(exc, OSError):
-        return WorkbenchError(
-            "file_access",
-            "The file could not be read or written.",
-            "Check that the folder exists, has free space and allows changes.",
-        )
-    return WorkbenchError("display", "This action could not be completed.", "Your results are kept. Try again.")
-
-
-def guarded(method):
-    """Slot wrapper: log any exception and show a plain message instead of raising into Qt.
-
-    Surplus signal arguments, such as ``clicked(bool)``, are dropped.
-    """
-    parameters = list(inspect.signature(method).parameters.values())[1:]
-    accepted = len([p for p in parameters if p.kind == p.POSITIONAL_OR_KEYWORD])
-
-    @functools.wraps(method)
-    def wrapper(self, *args, **kwargs):
-        try:
-            return method(self, *args[:accepted], **kwargs)
-        except Exception as exc:
-            log.exception("%s failed", method.__name__)
-            show_error(self, friendly_error(exc))
-            return None
-
-    return wrapper
-
-
-# ------------------------------------------------------------------- pixels
-@functools.lru_cache(maxsize=8)
-def _color_table(name):
-    """256 × 3 colour table."""
-    ramp = np.arange(256, dtype=np.uint8)
-    if name == "viridis":
-        from matplotlib import colormaps
-
-        return np.round(colormaps["viridis"](ramp)[:, :3] * 255).astype(np.uint8)
-    return np.repeat((255 - ramp if name == "gray_inverted" else ramp)[:, None], 3, axis=1)
-
-
-def to_levels(array, low, high):
-    """Display levels 0-255, with -1 where there is no data."""
-    scaled = apply_limits(array, low, high)
-    return np.where(np.isfinite(scaled), np.round(np.nan_to_num(scaled) * 255), -1).astype(np.int16)
-
-
-def levels_to_image(levels, colormap="gray", empty=QColor(0, 0, 0)):
-    """QImage with the same rows and columns as ``levels``."""
-    table = np.vstack([_color_table(colormap), [[empty.red(), empty.green(), empty.blue()]]]).astype(np.uint8)
-    pixels = np.full((*levels.shape, 4), 255, np.uint8)
-    pixels[..., :3] = table[levels][..., ::-1]  # -1 picks the last row; Qt stores BGRA
-    height, width = levels.shape
-    return QImage(pixels.tobytes(), width, height, 4 * width, QImage.Format.Format_RGB32).copy()
-
-
-def scaled_image(levels, width, height, peaks, colormap="gray", empty=QColor(0, 0, 0)):
-    """Image resized to exactly ``width`` × ``height``.
-
-    ``peaks`` keeps the brightest value where pixels merge, so that isolated
-    diffraction spots never vanish. Enlarged pixels stay square-edged.
-    """
-    width, height = max(1, int(width)), max(1, int(height))
-    if not peaks and (width < levels.shape[1] or height < levels.shape[0]):
-        return levels_to_image(levels, colormap, empty).scaled(
-            width, height, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation
-        )
-    levels = reduce_keeping_peaks(levels, (height, width))
-    rows = (np.arange(height) * 2 + 1) * levels.shape[0] // (2 * height)
-    columns = (np.arange(width) * 2 + 1) * levels.shape[1] // (2 * width)
-    return levels_to_image(levels[rows][:, columns], colormap, empty)
-
-
-def aspect(pixel_size):
-    """Relative (width, height) of one pixel; the smaller is 1."""
-    if not pixel_size:
-        return 1.0, 1.0
-    smallest = min(pixel_size)
-    return pixel_size[0] / smallest, pixel_size[1] / smallest
-
-
-def thumbnail(array, pixel_size, side=72, peaks=False):
-    """Small preview with the physical aspect ratio."""
-    ax, ay = aspect(pixel_size)
-    height, width = array.shape[0] * ay, array.shape[1] * ax
-    scale = side / max(height, width)
-    return scaled_image(to_levels(array, 0.0, 1.0), round(width * scale), round(height * scale), peaks)
 
 
 class ImageCanvas(QWidget):
@@ -208,6 +37,7 @@ class ImageCanvas(QWidget):
         self._data = self._shown = self._levels = None
         self._limits, self._colormap = (0.0, 1.0), "gray"
         self._tool, self._drag, self._drawing = "pan", None, False
+        self.show_axes, self.show_scale_bar, self.show_color_bar = False, True, False
         self._clear_geometry()
 
     def _clear_geometry(self):
@@ -215,6 +45,7 @@ class ImageCanvas(QWidget):
         self.calibration, self.origin, self.peaks = None, (0.0, 0.0), False
         self._zoom, self._centre, self._fitted = 1.0, (0.0, 0.0), True
         self.cursor_pixel, self.line, self._cache = None, None, {}
+        self.quantity, self.scale = "", ValueScale()
 
     def sizeHint(self):
         return QSize(380, 240)
@@ -237,12 +68,15 @@ class ImageCanvas(QWidget):
         origin=(0.0, 0.0),
         peaks=False,
         keep_view=False,
+        quantity="",
+        scale=None,
     ):
         """Show ``data``. ``display`` holds optional display values of the same shape.
 
         ``pixel_size`` always sets the aspect ratio; ``calibrated=False`` says that
         its length is arbitrary, which hides the scale bar and all distances.
-        ``origin`` is the point shared with a linked canvas.
+        ``origin`` is the point shared with a linked canvas. ``quantity`` names the values
+        and ``scale`` relates display values to them, for the colour bar.
         """
         data = np.asarray(data, float)
         if data.ndim != 2 or 0 in data.shape:
@@ -258,6 +92,7 @@ class ImageCanvas(QWidget):
         self.pixel_size, self.unit, self.calibration = pixel_size, unit, calibration
         self.calibrated = bool(calibrated and pixel_size)
         self.origin, self.peaks = origin, peaks
+        self.quantity, self.scale = quantity, scale or ValueScale()
         self._rebuild()
         if not (same and keep_view):
             self.cursor_pixel = self.line = None
@@ -272,6 +107,15 @@ class ImageCanvas(QWidget):
     def set_colormap(self, name):
         self._colormap = name if name in dict(COLORMAPS) else "gray"
         self._cache = {}
+        self.update()
+
+    def set_annotations(self, axes=None, scale_bar=None, color_bar=None):
+        """Switch axes, scale bar or colour bar; ``None`` leaves one as it is."""
+        for name, value in (("show_axes", axes), ("show_scale_bar", scale_bar), ("show_color_bar", color_bar)):
+            if value is not None:
+                setattr(self, name, bool(value))
+        if self.has_image and self._fitted:
+            self.fit()
         self.update()
 
     def set_theme(self, theme):
@@ -293,6 +137,12 @@ class ImageCanvas(QWidget):
         return COLORS[self._theme or QApplication.instance().property("emwTheme") or "light"]
 
     # -- geometry ----------------------------------------------------------
+    def area(self):
+        """Where the image may be drawn: the widget without room for axes and colour bar."""
+        left, top, right, bottom = margins(QFontMetricsF(self.font()), self.show_axes, self.show_color_bar)
+        out = QRectF(self.rect()).adjusted(left, top, -right, -bottom)
+        return out if out.width() >= 40 and out.height() >= 40 else QRectF(self.rect())
+
     def _scale(self):
         ax, ay = aspect(self.pixel_size)
         return self._zoom * ax, self._zoom * ay
@@ -311,9 +161,10 @@ class ImageCanvas(QWidget):
         """Widget position of the image's top-left corner, on a whole device pixel."""
         sx, sy = self._scale()
         ratio = self.devicePixelRatioF()
+        middle = self.area().center()
         return (
-            round((self.width() / 2 - self._centre[0] * sx) * ratio) / ratio,
-            round((self.height() / 2 - self._centre[1] * sy) * ratio) / ratio,
+            round((middle.x() - self._centre[0] * sx) * ratio) / ratio,
+            round((middle.y() - self._centre[1] * sy) * ratio) / ratio,
         )
 
     def image_rect(self):
@@ -340,7 +191,8 @@ class ImageCanvas(QWidget):
     def _fit_zoom(self):
         ax, ay = aspect(self.pixel_size)
         rows, columns = self._data.shape
-        return max(1e-6, min(self.width() / (columns * ax), self.height() / (rows * ay)))
+        area = self.area()
+        return max(1e-6, min(area.width() / (columns * ax), area.height() / (rows * ay)))
 
     def fit(self):
         """Show the whole image, and keep doing so when the widget is resized."""
@@ -359,13 +211,14 @@ class ImageCanvas(QWidget):
         """Change zoom keeping the widget position ``about`` fixed on the image."""
         if not self.has_image:
             return
-        about = QPointF(self.width() / 2, self.height() / 2) if about is None else about
+        middle = self.area().center()
+        about = middle if about is None else about
         fixed = self.to_image(about)
         self._zoom = min(max(zoom, 0.25 * self._fit_zoom()), 80.0)
         sx, sy = self._scale()
         self._centre = (
-            fixed[0] + 0.5 + (self.width() / 2 - about.x()) / sx,
-            fixed[1] + 0.5 + (self.height() / 2 - about.y()) / sy,
+            fixed[0] + 0.5 + (middle.x() - about.x()) / sx,
+            fixed[1] + 0.5 + (middle.y() - about.y()) / sy,
         )
         self._fitted = False
         self._view_moved()
@@ -546,9 +399,9 @@ class ImageCanvas(QWidget):
             super().keyPressEvent(event)
 
     def _reveal_cursor(self):
-        spot = self.to_widget(self.cursor_pixel)
-        dx = min(max(spot.x(), 10), self.width() - 10) - spot.x()
-        dy = min(max(spot.y(), 10), self.height() - 10) - spot.y()
+        spot, area = self.to_widget(self.cursor_pixel), self.area()
+        dx = min(max(spot.x(), area.left() + 10), area.right() - 10) - spot.x()
+        dy = min(max(spot.y(), area.top() + 10), area.bottom() - 10) - spot.y()
         if dx or dy:
             self.pan_by(dx, dy)
 
@@ -558,42 +411,57 @@ class ImageCanvas(QWidget):
         if not self.has_image or not self.calibrated:
             return None
         per_unit = (self._zoom if zoom is None else zoom) / min(self.pixel_size)
-        length = nice_length((available or self.width()) * 0.3 / per_unit)
+        length = nice_length((available or self.area().width()) * 0.3 / per_unit)
         return length, length * per_unit, format_length(length, self.unit)
+
+    def axis_ends(self, left, top, right, bottom):
+        """``((x0, x1), (y0, y1), unit)`` at the edges of a block of pixels, given in edge coordinates.
+
+        Positions count from the left and top edge, like the readout. In a diffraction
+        pattern they are g to the right and up, from the central beam.
+        """
+        if self.calibration is not None:
+            (x0, y0), (x1, y1) = (
+                self.physical_from(self.calibration.centre, (column - 0.5, row - 0.5))
+                for column, row in ((left, top), (right, bottom))
+            )
+            return (x0, x1), (y0, y1), "Å⁻¹"
+        width, height = self.pixel_size if self.calibrated else (1.0, 1.0)
+        factor = 0.1 if self.calibrated and self.unit == "Å" else 1.0
+        unit = "px" if not self.calibrated else "nm" if self.unit == "Å" else "Å⁻¹"
+        return (left * width * factor, right * width * factor), (top * height * factor, bottom * height * factor), unit
+
+    def physical_from(self, origin, point):
+        width, height = self.pixel_size or (1.0, 1.0)
+        return (point[0] - origin[0]) * width, (origin[1] - point[1]) * height
 
     def paintEvent(self, event):
         painter = QPainter(self)
         try:
-            self._paint(painter)
-        except Exception:
-            log.exception("drawing the image failed")  # a message box here would repeat on every repaint
+            # A message here would repeat on every repaint, so a failure goes to the log only.
+            attempt(self._paint, painter)
         finally:
             painter.end()
 
     def _paint(self, painter):
-        colors = self.colors
+        colors, area = self.colors, self.area()
         painter.fillRect(self.rect(), QColor(colors["viewer"]))
         if self.has_image:
-            sx, sy = self._scale()
-            ratio = self.devicePixelRatioF()
-            rows, columns = self._levels.shape
-            empty = QColor(colors["viewer"])
-            if min(sx, sy) * ratio < 1:
-                size = max(1, round(columns * sx * ratio)), max(1, round(rows * sy * ratio))
-                if self._cache.get("size") != size:
-                    self._cache = {
-                        "size": size,
-                        "image": scaled_image(self._levels, *size, self.peaks, self._colormap, empty),
-                    }
-                image = self._cache["image"]
-                image.setDevicePixelRatio(ratio)
-                painter.drawImage(QPointF(*self._corner()), image)
-            else:
-                if self._cache.get("size") != "full":
-                    self._cache = {"size": "full", "image": levels_to_image(self._levels, self._colormap, empty)}
-                painter.drawImage(self.image_rect(), self._cache["image"], QRectF(0, 0, columns, rows))
+            painter.setClipRect(area)
+            self._paint_image(painter, colors)
             self._draw_marks(painter, colors)
-            self._draw_scale_bar(painter, QRectF(self.rect()), colors, self.scale_bar())
+            shown = self.image_rect().intersected(area)
+            if self.show_scale_bar:
+                draw_scale_bar(painter, shown if self.show_axes else area, colors, self.scale_bar())
+            painter.setClipping(False)
+            if self.show_axes and not shown.isEmpty():
+                (left, top), (right, bottom) = (self.to_image(p) for p in (shown.topLeft(), shown.bottomRight()))
+                ends = self.axis_ends(left + 0.5, top + 0.5, right + 0.5, bottom + 0.5)
+                draw_axes(painter, shown, *ends, colors["viewer_text"])
+            if self.show_color_bar and not shown.isEmpty():
+                draw_color_bar(
+                    painter, shown, self.scale, self._limits, self._colormap, self.quantity, colors["viewer_text"]
+                )
         elif self.placeholder:
             painter.setPen(QColor(colors["viewer_text"]))
             painter.drawText(
@@ -602,9 +470,29 @@ class ImageCanvas(QWidget):
                 self.placeholder,
             )
         if self.hasFocus():
-            painter.setPen(QPen(QColor(colors["accent"]), 2))
+            painter.setPen(QPen(QColor(colors["viewer_text"]), 1, Qt.PenStyle.DotLine))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(self.rect().adjusted(1, 1, -1, -1))
+            painter.drawRect(self.rect().adjusted(1, 1, -2, -2))
+
+    def _paint_image(self, painter, colors):
+        sx, sy = self._scale()
+        ratio = self.devicePixelRatioF()
+        rows, columns = self._levels.shape
+        empty = QColor(colors["viewer"])
+        if min(sx, sy) * ratio < 1:
+            size = max(1, round(columns * sx * ratio)), max(1, round(rows * sy * ratio))
+            if self._cache.get("size") != size:
+                self._cache = {
+                    "size": size,
+                    "image": scaled_image(self._levels, *size, self.peaks, self._colormap, empty),
+                }
+            image = self._cache["image"]
+            image.setDevicePixelRatio(ratio)
+            painter.drawImage(QPointF(*self._corner()), image)
+        else:
+            if self._cache.get("size") != "full":
+                self._cache = {"size": "full", "image": levels_to_image(self._levels, self._colormap, empty)}
+            painter.drawImage(self.image_rect(), self._cache["image"], QRectF(0, 0, columns, rows))
 
     def _outlined(self, painter, colors, draw):
         """Dark line under a light one, visible on any image."""
@@ -644,46 +532,22 @@ class ImageCanvas(QWidget):
             size.moveCenter((a + b) / 2 + normal * clear)
             size.moveLeft(min(max(size.left(), 4), max(4, self.width() - size.width() - 4)))
             size.moveTop(min(max(size.top(), 4), max(4, self.height() - size.height() - 4)))
-            self._label(painter, size, text, colors)
+            draw_plate(painter, size, text, colors)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-
-    @staticmethod
-    def _label(painter, rect, text, colors):
-        back = QColor(colors["viewer"])
-        back.setAlpha(205)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(back)
-        painter.drawRoundedRect(rect, 3, 3)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QColor(colors["viewer_text"]))
-        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
-
-    def _draw_scale_bar(self, painter, area, colors, bar):
-        metrics = QFontMetricsF(painter.font())
-        unit = metrics.height()
-        text = bar[2] if bar else "Uncalibrated, no scale"
-        length = bar[1] if bar else 0.0
-        width = max(length, metrics.horizontalAdvance(text)) + unit
-        height = unit * (2.0 if bar else 1.4)
-        box = QRectF(area.left() + unit * 0.6, area.bottom() - height - unit * 0.6, width, height)
-        self._label(painter, box if not bar else QRectF(box), "", colors)
-        painter.drawText(QRectF(box.left(), box.top(), width, unit * 1.4), Qt.AlignmentFlag.AlignCenter, text)
-        if bar:
-            painter.fillRect(
-                QRectF(box.center().x() - length / 2, box.top() + unit * 1.45, length, max(3.0, unit / 5)),
-                QColor(colors["viewer_text"]),
-            )
 
     def visible_pixels(self):
         """QRect of the image pixels at least partly on screen."""
         rows, columns = self._data.shape
-        left, top = (math.floor(v + 0.5 + 1e-6) for v in self.to_image(QPointF(0, 0)))
-        right, bottom = (math.ceil(v + 0.5 - 1e-6) for v in self.to_image(QPointF(self.width(), self.height())))
+        left, top = (math.floor(v + 0.5 + 1e-6) for v in self.to_image(self.area().topLeft()))
+        right, bottom = (math.ceil(v + 0.5 - 1e-6) for v in self.to_image(self.area().bottomRight()))
         left, top = min(max(left, 0), columns - 1), min(max(top, 0), rows - 1)
         return QRect(left, top, max(1, min(right, columns) - left), max(1, min(bottom, rows) - top))
 
-    def render_figure(self, side=1200, visible_only=False):
-        """Publication-style QImage: current contrast, colours and scale bar, no cursor."""
+    def render_figure(self, side=1200, visible_only=False, decorated=False):
+        """QImage for papers and slides: present contrast, colours and scale bar, no cursor.
+
+        ``decorated`` adds axes and colour bar on a white margin.
+        """
         rows, columns = self._data.shape
         part = self.visible_pixels() if visible_only else QRect(0, 0, columns, rows)
         ax, ay = aspect(self.pixel_size)
@@ -691,258 +555,24 @@ class ImageCanvas(QWidget):
         width, height = max(1, round(part.width() * ax * zoom)), max(1, round(part.height() * ay * zoom))
         levels = self._levels[part.top() : part.top() + part.height(), part.left() : part.left() + part.width()]
         colors = self.colors
+        font = self.font()
+        font.setPixelSize(max(14, round(side / 40)))
         image = scaled_image(levels, width, height, self.peaks, self._colormap, QColor(colors["viewer"]))
-        painter = QPainter(image)
+        room = [math.ceil(v) for v in margins(QFontMetricsF(font), True, True)] if decorated else (0, 0, 0, 0)
+        out = QImage(width + room[0] + room[2], height + room[1] + room[3], QImage.Format.Format_RGB32)
+        out.fill(QColor("#ffffff"))
+        shown = QRectF(room[0], room[1], width, height)
+        painter = QPainter(out)
         try:
+            painter.drawImage(shown.topLeft(), image)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            font = painter.font()
-            font.setPixelSize(max(14, round(side / 40)))
             painter.setFont(font)
-            self._draw_scale_bar(painter, QRectF(0, 0, width, height), colors, self.scale_bar(width, zoom))
+            if self.show_scale_bar or not decorated:
+                draw_scale_bar(painter, shown, colors, self.scale_bar(width, zoom))
+            if decorated:
+                ends = self.axis_ends(part.left(), part.top(), part.left() + part.width(), part.top() + part.height())
+                draw_axes(painter, shown, *ends, "#000000")
+                draw_color_bar(painter, shown, self.scale, self._limits, self._colormap, self.quantity, "#000000")
         finally:
             painter.end()
-        return image
-
-
-# ----------------------------------------------------------------- controls
-class FlowLayout(QLayout):
-    """Left-to-right layout that wraps, so controls never clip in a narrow panel."""
-
-    def __init__(self, parent=None, spacing=6):
-        super().__init__(parent)
-        self._items = []
-        self.setContentsMargins(0, 0, 0, 0)
-        self.setSpacing(spacing)
-
-    def addItem(self, item):
-        self._items.append(item)
-
-    def count(self):
-        return len(self._items)
-
-    def itemAt(self, index):
-        return self._items[index] if 0 <= index < len(self._items) else None
-
-    def takeAt(self, index):
-        return self._items.pop(index) if 0 <= index < len(self._items) else None
-
-    def expandingDirections(self):
-        return Qt.Orientation(0)
-
-    def hasHeightForWidth(self):
-        return True
-
-    def heightForWidth(self, width):
-        return self._arrange(QRect(0, 0, width, 0), move=False)
-
-    def setGeometry(self, rect):
-        super().setGeometry(rect)
-        self._arrange(rect, move=True)
-
-    def sizeHint(self):
-        return self.minimumSize()
-
-    def minimumSize(self):
-        size = QSize()
-        for item in self._items:
-            if not item.isEmpty():
-                size = size.expandedTo(item.minimumSize())
-        return size
-
-    def _arrange(self, rect, move):
-        x, y, line = rect.x(), rect.y(), []
-        tallest, gap = 0, self.spacing()
-
-        def place():
-            for item, left, size in line:
-                item.setGeometry(QRect(QPoint(left, y + (tallest - size.height()) // 2), size))
-
-        for item in self._items:
-            if item.isEmpty():
-                continue
-            size = item.sizeHint()
-            size.setWidth(min(size.width(), max(rect.width(), 1)))
-            if line and x + size.width() > rect.right() + 1:
-                if move:
-                    place()
-                x, y, tallest, line = rect.x(), y + tallest + gap, 0, []
-            line.append((item, x, size))
-            x += size.width() + gap
-            tallest = max(tallest, size.height())
-        if move:
-            place()
-        return y + tallest - rect.y()
-
-
-def button(text, slot, tip="", checkable=False, name=None):
-    """Push button whose accessible description matches its tooltip."""
-    out = QPushButton(text)
-    out.setCheckable(checkable)
-    out.setAutoDefault(False)
-    out.setToolTip(tip)
-    out.setAccessibleDescription(tip)
-    if name:
-        out.setAccessibleName(name)
-    (out.toggled if checkable else out.clicked).connect(slot)
-    return out
-
-
-class ContrastControls(QWidget):
-    """Low and high display limits, as sliders with matching number fields."""
-
-    changed = Signal(float, float)
-    STEPS = 1000
-
-    def __init__(self, what="", parent=None):
-        super().__init__(parent)
-        self._range, self._auto, self._busy = (0.0, 1.0), (0.0, 1.0), False
-        grid = QGridLayout(self)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setColumnStretch(1, 1)
-        self.sliders, self.fields = [], []
-        for row, (label, name) in enumerate((("Darkest", "darkest level"), ("Brightest", "brightest level"))):
-            slider = QSlider(Qt.Orientation.Horizontal)
-            slider.setRange(0, self.STEPS)
-            slider.setMinimumWidth(70)
-            field = NumberField(row, 0, 1, 3, 0.01)
-            field.setFixedWidth(104)
-            for widget, kind in ((slider, "slider"), (field, "value")):
-                widget.setAccessibleName(f"{what} {name}, {kind}".strip())
-                attach_help(widget, "contrast")
-            text = QLabel(label)
-            text.setBuddy(field)
-            for column, widget in enumerate((text, slider, field)):
-                grid.addWidget(widget, row, column)
-            slider.valueChanged.connect(functools.partial(self._slider_moved, row))
-            field.valueChanged.connect(functools.partial(self._field_changed, row))
-            self.sliders.append(slider)
-            self.fields.append(field)
-        buttons = QHBoxLayout()
-        self.auto_button = button(
-            "Auto contrast",
-            self.auto,
-            "Set the limits once from this image, ignoring the few most extreme pixels.",
-            name=f"{what} auto contrast".strip().capitalize(),
-        )
-        self.reset_button = button(
-            "Reset", self.reset, "Show the full range of values.", name=f"Reset {what} contrast".replace("  ", " ")
-        )
-        buttons.addWidget(self.auto_button)
-        buttons.addWidget(self.reset_button)
-        buttons.addStretch(1)
-        buttons.addWidget(HelpButton("contrast"))
-        grid.addLayout(buttons, 2, 0, 1, 3)
-
-    @property
-    def limits(self):
-        return self.fields[0].value(), self.fields[1].value()
-
-    @property
-    def full_range(self):
-        return self._range
-
-    def set_data(self, array, mode="tem", limits=None, full_range=None):
-        """Adapt to new display values; ``limits`` default to the full range."""
-        finite = array[np.isfinite(array)]
-        low, high = full_range or ((float(finite.min()), float(finite.max())) if finite.size else (0.0, 1.0))
-        if not high > low:
-            high = low + 1.0
-        self._range, self._auto = (low, high), auto_limits(array, mode)
-        decimals = min(6, max(0, 3 - math.floor(math.log10(high - low))))
-        self._busy = True
-        for field in self.fields:
-            field.setDecimals(decimals)
-            field.setRange(low, high)
-            field.setSingleStep((high - low) / 100)
-            field.setGroupSeparatorShown(high > 9999)
-        self._busy = False
-        self.set_limits(*(limits or self._range))
-
-    def set_limits(self, low, high):
-        """Apply limits, keeping them in range and in order, and announce them."""
-        bottom, top = self._range
-        gap = (top - bottom) / self.STEPS
-        low = min(max(low, bottom), top - gap)
-        high = max(min(high, top), low + gap)
-        self._busy = True
-        try:
-            for slider, field, value in zip(self.sliders, self.fields, (low, high)):
-                field.setValue(value)
-                slider.setValue(round((value - bottom) / (top - bottom) * self.STEPS))
-        finally:
-            self._busy = False
-        self.changed.emit(low, high)
-
-    @guarded
-    def auto(self):
-        self.set_limits(*self._auto)
-
-    @guarded
-    def reset(self):
-        self.set_limits(*self._range)
-
-    def _slider_moved(self, index, position):
-        bottom, top = self._range
-        self._one_changed(index, bottom + position / self.STEPS * (top - bottom))
-
-    def _field_changed(self, index, value):
-        self._one_changed(index, value)
-
-    def _one_changed(self, index, value):
-        if self._busy:
-            return
-        low, high = self.limits
-        gap = (self._range[1] - self._range[0]) / self.STEPS
-        if index == 0:
-            self.set_limits(value, max(high, value + gap))
-        else:
-            self.set_limits(min(low, value - gap), value)
-
-
-class BrightnessControls(QWidget):
-    """Display-only logarithmic brightness for diffraction patterns."""
-
-    changed = Signal(bool, float)
-
-    def __init__(self, what="", on=True, parent=None):
-        super().__init__(parent)
-        row = FlowLayout(self)
-        self.box = QCheckBox("Compress brightness")
-        self.box.setChecked(on)
-        self.box.setAccessibleName(f"Compress {what} brightness".replace("  ", " "))
-        self.decades = NumberField(4, 1, 12, 1, 0.5, "decades")
-        self.decades.setAccessibleName(f"Brightness range {what}".strip())
-        self.decades.setEnabled(on)
-        helper = HelpButton("compress")
-        attach_help(self.box, "compress", helper)
-        attach_help(self.decades, "compress", helper)
-        label = QLabel("over")
-        label.setBuddy(self.decades)
-        for widget in (self.box, label, self.decades, helper):
-            row.addWidget(widget)
-        self.box.toggled.connect(self._emit)
-        self.decades.valueChanged.connect(self._emit)
-
-    @property
-    def state(self):
-        return self.box.isChecked(), self.decades.value()
-
-    def set_state(self, on, decades):
-        """Change both values silently."""
-        for widget, setter, value in (
-            (self.box, self.box.setChecked, bool(on)),
-            (self.decades, self.decades.setValue, float(decades)),
-        ):
-            blocked = widget.blockSignals(True)
-            setter(value)
-            widget.blockSignals(blocked)
-        self.decades.setEnabled(bool(on))
-
-    def apply(self, array):
-        on, decades = self.state
-        return compress_brightness(array, decades) if on else array
-
-    @guarded
-    def _emit(self):
-        self.decades.setEnabled(self.box.isChecked())
-        self.changed.emit(*self.state)
+        return out

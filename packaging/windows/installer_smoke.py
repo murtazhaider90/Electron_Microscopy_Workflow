@@ -2,11 +2,11 @@
 
 import ctypes
 import json
-from pathlib import Path
 import subprocess
 import tempfile
 import time
 import winreg
+from pathlib import Path
 
 APP_ID = "{C855732D-8F90-44C0-ACF9-66B2F2A70658}_is1"
 KEY = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{APP_ID}"

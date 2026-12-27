@@ -5,12 +5,12 @@ This takes snapshots of a molecular dynamics run and averages their diffraction 
 """
 
 import abtem
+import numpy as np
 from ase import units
 from ase.build import bulk
 from ase.calculators.emt import EMT
 from ase.md.langevin import Langevin
 from ase.md.velocitydistribution import MaxwellBoltzmannDistribution
-import numpy as np
 
 SNAPSHOTS, STEPS_BETWEEN, TEMPERATURE = 4, 20, 300  # raise the first two for real work
 grid = request.numerics.grid_points

@@ -6,10 +6,11 @@ results into channels with calibration. Specimen preparation is shared with the
 imaging modes (``backend._prepare_potential``), so every mode sees the same atoms.
 """
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 import numpy as np
+from ase import Atoms
 
 from .. import backend
 from .errors import WorkbenchError
@@ -19,6 +20,9 @@ FWHM_TO_SIGMA = 1 / (2 * math.sqrt(2 * math.log(2)))
 PROBE_MARGIN_ANGSTROM = 2.0
 ROWS_PER_STEP = 4  # how often a scan reports progress
 MAX_POTENTIAL_BYTES = 1024**3
+
+
+Run = tuple[list[Channel], dict[str, np.ndarray], dict]  # channels, raw arrays, record
 
 
 @dataclass
@@ -32,7 +36,7 @@ class NativeRun:
     preparation: dict
 
 
-def options_from(request):
+def options_from(request) -> backend.EngineOptions:
     """Translate a request into the backend's :class:`EngineOptions`."""
     n, m, thermal = request.numerics, request.microscope, request.thermal
     aberrations = {}
@@ -76,17 +80,17 @@ def _probe_parameters(request, preparation):
     return {**kwargs, **options_from(request).aberrations}
 
 
-def oriented_atoms(request):
+def oriented_atoms(request) -> Atoms:
     return backend.apply_view_rotation(request.specimen.to_atoms(), request.view_axes)
 
 
-def probe_room(request):
+def probe_room(request) -> float:
     """Smallest box side for a probe. PRISM with interpolation f sees only 1/f of the box."""
     factor = request.scan.prism_interpolation if request.mode in ("stem", "4dstem") else 0
     return request.probe.minimum_box_angstrom * max(1, factor)
 
 
-def placement_loss(voltage_kv, pixel_angstrom, angle_mrad):
+def placement_loss(voltage_kv, pixel_angstrom, angle_mrad) -> float:
     """Largest fraction of one atom's signal at ``angle_mrad`` that its place on the grid can cost.
 
     abTEM's infinite projection shares an atom between its nearest grid points. Half a pixel off
@@ -98,7 +102,7 @@ def placement_loss(voltage_kv, pixel_angstrom, angle_mrad):
     return 1 - math.cos(min(math.pi * frequency * pixel_angstrom, math.pi / 2)) ** 2
 
 
-def build_native(request, keep_copies=False):
+def build_native(request, keep_copies=False) -> NativeRun:
     """Native abTEM objects for a request, for scripts that go beyond the window.
 
     ``keep_copies``: a scan returns one result per random copy, not their average.
@@ -126,7 +130,7 @@ def build_native(request, keep_copies=False):
     return NativeRun(atoms, potential, probe, parameters, preparation)
 
 
-def electron_wavelength(voltage_kv):
+def electron_wavelength(voltage_kv) -> float:
     """Relativistic de Broglie wavelength [Å]."""
     from ase import units
 
@@ -134,7 +138,7 @@ def electron_wavelength(voltage_kv):
     return units._hplanck * units._c / units._e / math.sqrt(energy * (2 * rest + energy)) * 1e10
 
 
-def largest_angle(voltage_kv, pixel_angstrom):
+def largest_angle(voltage_kv, pixel_angstrom) -> float:
     """Largest scattering angle [mrad] that survives abTEM's anti-aliasing filter.
 
     The filter keeps two thirds of the grid's band. abTEM itself accepts detectors
@@ -152,7 +156,7 @@ def _focus_samples(request):
     spread, samples = request.microscope.focal_spread_angstrom, request.numerics.focal_samples
     if not samples or not spread:
         return [(0.0, 1.0)]
-    return list(zip(*(values.tolist() for values in backend.focal_distribution(spread, samples))))
+    return list(zip(*(values.tolist() for values in backend.focal_distribution(spread, samples)), strict=True))
 
 
 def _probe_at_focus(native, request, offset):
@@ -193,10 +197,10 @@ def _compute_together(measurements, copies=0):
             wanted += [item.array.var(axis=0, ddof=1), item.array.mean(axis=tuple(range(1, item.array.ndim)))]
     done = [np.asarray(array) for array in dask.compute(*wanted)]
     rest = done[len(found) :]
-    return found, done[: len(found)], list(zip(rest[::2], rest[1::2]))
+    return found, done[: len(found)], list(zip(rest[::2], rest[1::2], strict=True))
 
 
-def statistical_error(mean, variance, copy_means):
+def statistical_error(mean, variance, copy_means) -> dict:
     """How far an average over random copies can be from the average over infinitely many.
 
     ``variance`` is the variance between copies at every point, ``copy_means`` the mean of the
@@ -217,7 +221,7 @@ def statistical_error(mean, variance, copy_means):
     }
 
 
-def copies_needed(copies, relative_error, target):
+def copies_needed(copies, relative_error, target) -> int:
     """Copies that bring ``relative_error``, found with ``copies``, down to ``target``.
 
     The error of an average falls as 1/sqrt(copies), so n = copies (error / target)^2.
@@ -240,7 +244,7 @@ def _scan_potential(native, request):
     return native.potential.build().compute()
 
 
-def specimen_middle(native):
+def specimen_middle(native) -> np.ndarray:
     """Middle of the specimen's outline as seen on screen, in box coordinates (right, up).
 
     A crystal's box can hold many copies of the specimen. They are all equivalent; the
@@ -255,7 +259,7 @@ def specimen_middle(native):
     return middle
 
 
-def scan_region(request, native):
+def scan_region(request, native) -> tuple[np.ndarray, np.ndarray]:
     """``(start, end)`` of the scanned area in the box, in Å, with x along screen right.
 
     By default: one repeat of a crystal, or the outline of a particle plus a margin.
@@ -281,7 +285,7 @@ def scan_region(request, native):
     return start, end
 
 
-def scan_points(start, end, step):
+def scan_points(start, end, step) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """``(first point, step, shape)`` that divide an area into whole pixels.
 
     A picture draws point k as a square of one step. The probe therefore stands in the
@@ -294,7 +298,7 @@ def scan_points(start, end, step):
     return start + step / 2, step, shape
 
 
-def scan_step(request):
+def scan_step(request) -> float:
     """Requested step, or the largest that the probe's resolution allows (Nyquist)."""
     if request.scan.step_angstrom:
         return request.scan.step_angstrom
@@ -376,7 +380,7 @@ def _scan(request, native, detectors, progress, copies=0):
             )
             found = matrix.scan(scan=area, detectors=list(detectors), ctf=ctf)
             found, arrays, spreads = _compute_together(found, copies)
-            totals = [a * weight + (0 if totals is None else t) for a, t in zip(arrays, totals or arrays)]
+            totals = [a * weight + (0 if totals is None else t) for a, t in zip(arrays, totals or arrays, strict=True)]
         return totals, found, start, step, spreads
     blocks = list(_scan_blocks(start, step, shape))
     potential = _scan_potential(native, request)
@@ -390,7 +394,7 @@ def _scan(request, native, detectors, progress, copies=0):
             parts.append((rows, spreads))
             if totals is None:
                 totals = [np.zeros((shape[0], *a.shape[1:]), np.float32) for a in arrays]
-            for total, array in zip(totals, arrays):
+            for total, array in zip(totals, arrays, strict=True):
                 total[first : first + rows] += array.reshape(rows, *total.shape[1:]) * weight
             done += 1
             progress(f"computing {100 * done // (len(blocks) * len(focus))}%")
@@ -398,7 +402,7 @@ def _scan(request, native, detectors, progress, copies=0):
     for index in range(len(totals) if copies > 1 else 0):
         weights = [rows / shape[0] for rows, _ in parts]
         variance = np.concatenate([s[index][0].reshape(rows, *totals[index].shape[1:]) for rows, s in parts])
-        joined.append((variance, sum(w * s[index][1] for w, (_, s) in zip(weights, parts))))
+        joined.append((variance, sum(w * s[index][1] for w, (_, s) in zip(weights, parts, strict=True))))
     return totals, found, start, step, joined
 
 
@@ -436,14 +440,14 @@ def _dpc(quadrants):
     return right / safe, top / safe
 
 
-def run_stem(request, progress):
+def run_stem(request, progress) -> Run:
     copies = _error_copies(request)
     native = build_native(request, keep_copies=copies > 1)
     detectors = _detectors(request, native)
     totals, _, start, step, spreads = _scan(request, native, detectors, progress, copies)
     rng = np.random.default_rng(request.scan.seed)
     channels = []
-    for detector, total in zip(request.scan.detectors, totals):
+    for detector, total in zip(request.scan.detectors, totals, strict=True):
         if detector.kind == "annular":
             image = _blur(total, request, native, step)
             counts = _with_dose(image, request, step, rng)
@@ -453,19 +457,19 @@ def run_stem(request, progress):
         else:
             segments = total.reshape(*total.shape[:2], -1)
             segments = np.stack([_blur(segments[..., i], request, native, step) for i in range(4)], axis=-1)
-            for label, image in zip(("right − left", "top − bottom"), _dpc(segments)):
+            for label, image in zip(("right − left", "top − bottom"), _dpc(segments), strict=True):
                 channels.append(_scan_channel(f"{detector.name} {label}", image, step, "difference over sum"))
     record = _probe_metadata(request, native, start, step)
     if spreads:  # before blurring by the source size, which lowers the error of a point
         record["statistical_error"] = {
             detector.name: statistical_error(total, *spread)
-            for detector, total, spread in zip(request.scan.detectors, totals, spreads)
+            for detector, total, spread in zip(request.scan.detectors, totals, spreads, strict=True)
             if detector.kind == "annular"
         }
     return channels, {}, record
 
 
-def run_4dstem(request, progress):
+def run_4dstem(request, progress) -> Run:
     native = build_native(request)
     limit = _check_angles(request, native, request.scan.max_angle_mrad or request.probe.semiangle_mrad)
     engine = backend.abtem
@@ -476,7 +480,10 @@ def run_4dstem(request, progress):
     angular = [float(v) for v in pattern.angular_sampling]
     reciprocal = [float(v) for v in pattern.sampling]
     half = [(size // 2) for size in data.shape[2:]]
-    kx, ky = ((np.arange(size) - middle) * spacing for size, middle, spacing in zip(data.shape[2:], half, angular))
+    kx, ky = (
+        (np.arange(size) - middle) * spacing
+        for size, middle, spacing in zip(data.shape[2:], half, angular, strict=True)
+    )
     radius = np.hypot(kx[:, None], ky[None])
     inside = radius <= request.probe.semiangle_mrad
     total = data.sum(axis=(2, 3))
@@ -508,7 +515,7 @@ def run_4dstem(request, progress):
     return channels, {"data_4d": data}, record
 
 
-def run_cbed(request, progress):
+def run_cbed(request, progress) -> Run:
     native = build_native(request)
     _check_angles(request, native, request.probe.semiangle_mrad)
     position = specimen_middle(native) + np.array(request.probe.position_angstrom, float)
@@ -538,7 +545,7 @@ def run_cbed(request, progress):
     return channels, {}, record
 
 
-def run_exit_wave(request, progress):
+def run_exit_wave(request, progress) -> Run:
     native = build_native(request)
     wave = native.wave.multislice(native.potential).compute()
     planes = backend._thickness_planes(native.potential, options_from(request))

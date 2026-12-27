@@ -15,8 +15,8 @@ import importlib.metadata
 import json
 from pathlib import Path
 
-from ase.build import bulk
 import numpy as np
+from ase.build import bulk
 from py4DSTEM.process.diffraction import Crystal
 
 K_MAX = 4.0

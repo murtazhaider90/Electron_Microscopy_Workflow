@@ -8,11 +8,11 @@ meanwhile. Each time is the median of three runs; memory is the largest resident
 
 import json
 import os
-from pathlib import Path
 import platform
 import statistics
 import subprocess
 import sys
+from pathlib import Path
 
 SETUP = """
 import resource, sys, tempfile, time

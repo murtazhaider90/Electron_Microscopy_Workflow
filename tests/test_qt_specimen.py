@@ -14,12 +14,13 @@ pytestmark = pytest.mark.gui
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt  # noqa: E402
 from PySide6.QtGui import QKeyEvent  # noqa: E402
-from PySide6.QtWidgets import QApplication, QFileDialog  # noqa: E402
+from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QFileDialog  # noqa: E402
 
 from abtem_ase_workbench.backend import apply_view_rotation  # noqa: E402
 from abtem_ase_workbench.core import WorkbenchError  # noqa: E402
 from abtem_ase_workbench.gui_qt import specimen_dialogs as dialogs  # noqa: E402
 from abtem_ase_workbench.gui_qt.specimen_view import SpecimenView  # noqa: E402
+from abtem_ase_workbench.gui_qt.theme import COLORS  # noqa: E402
 from abtem_ase_workbench.specimen import model as recipes  # noqa: E402
 from abtem_ase_workbench.specimen.widget import length_text, nice_length  # noqa: E402
 
@@ -137,7 +138,7 @@ def test_tilt_buttons_match_ase_rotation(cluster, direction, axis, angle):
     expected = apply_view_rotation(view.model.atoms, view.view_axes(), recenter=False)
     expected.rotate(angle, axis)
     view.step.setValue(12)
-    view.tilt_buttons[direction].click()
+    view.orientation_bar.widgetForAction(view.actions[f"tilt_{direction}"]).click()
     result = apply_view_rotation(view.model.atoms, view.view_axes(), recenter=False)
     np.testing.assert_allclose(result.positions, expected.positions, atol=1e-10)
     assert view.orientation_source == {"orientation_source": "tilt_step"}
@@ -192,10 +193,10 @@ def test_nearest_zone_readout(crystal):
 
 def test_finite_particles_have_no_zone_axis(cluster):
     view = cluster
-    assert view.badge.text() == "Finite particle" and view.zone_text() == ""
+    assert view.facts()[1] == "Finite particle" and view.zone_text() == ""
     assert not view.actions["zone_axis"].isEnabled()
-    assert not view.zone_buttons[(1, 1, 0)].isEnabled()
-    assert "lattice" in view.zone_buttons[(1, 1, 0)].toolTip()
+    assert not view.actions["zone_110"].isEnabled()
+    assert "lattice" in view.actions["zone_110"].toolTip()
     before = view.view_axes()
     view.align((1, 1, 0))
     assert "repeating crystal" in error_text(view)
@@ -279,7 +280,7 @@ def test_rubber_band_matches_projected_coordinates(view):
     rng = np.random.default_rng(4)
     view.set_specimen(Atoms("C40", positions=rng.uniform(0, 20, (40, 3))), "random")
     drag(view.canvas, (200, 200), (270, 140))
-    view.mode_buttons["select"].click()
+    view.toolbar.widgetForAction(view.actions["select"]).click()
     xy = view.canvas.displayed_coordinates()[0]
     low, high = np.percentile(xy, 30, axis=0), np.percentile(xy, 75, axis=0)
     expected = set(np.flatnonzero(((xy >= low) & (xy <= high)).all(axis=1)).tolist())
@@ -291,7 +292,7 @@ def test_rubber_band_matches_projected_coordinates(view):
     other = next(i for i in range(40) if i not in expected)
     drag(view.canvas, xy[other] - 5, xy[other] + 5, modifiers=["Control"])
     assert expected | {other} <= view.model.selection
-    assert "selected" in view.beam_label.full_text()
+    assert "selected" in view.beam_label.text()
     drag(view.canvas, (1, 1), (1, 1))
     assert not view.model.selection
 
@@ -346,7 +347,7 @@ def test_documents_are_isolated_from_the_caller(view):
 def test_finite_cluster_gets_a_box_and_says_so(view):
     atoms = chiral_cluster()
     view.set_specimen(atoms, "cluster")
-    assert not view.notice.isHidden() and "does not make the specimen repeat" in view.notice_label.text()
+    assert view.notice_text and "does not make the specimen repeat" in view.notice_text
     result = view.model.atoms
     assert not result.pbc.any() and not atoms.cell.any()
     np.testing.assert_allclose(result.get_all_distances(), atoms.get_all_distances(), atol=1e-12)
@@ -354,7 +355,7 @@ def test_finite_cluster_gets_a_box_and_says_so(view):
         drag(view.canvas, (200, 200), (277, 243))
         apply_view_rotation(view.model.atoms, view.view_axes())  # raises if outside the box
     view.set_specimen(chiral_crystal(), "crystal")
-    assert view.notice.isHidden()
+    assert not view.notice_text
 
 
 def test_invalid_input_keeps_the_present_specimen(crystal):
@@ -667,7 +668,7 @@ def test_particle_counts_are_exact_before_building():
 @pytest.mark.parametrize("shape", [key for _, key in dialogs.ParticlePage.SHAPES])
 def test_particles_are_finite_and_survive_any_tilt(view, shape):
     atoms, text = build(view, "Nanoparticle", lambda page: page.shape.setCurrentIndex(page.shape.findData(shape)))
-    assert not atoms.pbc.any() and view.notice.isHidden()
+    assert not atoms.pbc.any() and (not view.notice_text)
     count = int(text.removeprefix("About ").split()[0].replace(",", ""))
     assert abs(count - len(atoms)) <= (0.1 * count if shape == "sphere" else 0)
     for dx, dy in [(0.7, 0.3), (-1.1, 0.8), (2.1, -0.4)]:
@@ -765,7 +766,7 @@ def test_failed_save_keeps_the_old_file(crystal, tmp_path, monkeypatch):
         open(name, "w").close()
         raise RuntimeError("disk")
 
-    monkeypatch.setattr("abtem_ase_workbench.gui_qt.specimen_view.ase_io.write", failing)
+    monkeypatch.setattr("abtem_ase_workbench.gui_qt.specimen_files.ase_io.write", failing)
     with pytest.raises(WorkbenchError):
         crystal.save_path(path)
     assert path.read_text() == "precious" and list(tmp_path.iterdir()) == [path]
@@ -927,9 +928,9 @@ def test_bonds_default_off_for_metals_until_the_next_specimen(view):
 def test_bonds_are_skipped_for_large_specimens(view, monkeypatch):
     monkeypatch.setattr("abtem_ase_workbench.specimen.widget.MAX_BOND_ATOMS", 100)
     view.set_specimen(bulk("Si", cubic=True).repeat(3), "large")
-    assert not view.canvas.bonds.visible and "Bonds hidden" in view.beam_label.full_text()
+    assert not view.canvas.bonds.visible and "Bonds hidden" in view.beam_label.text()
     view.actions["show_bonds"].trigger()
-    assert "Bonds hidden" not in view.beam_label.full_text()
+    assert "Bonds hidden" not in view.beam_label.text()
 
 
 def test_scale_bar_and_triad(crystal):
@@ -964,7 +965,7 @@ def test_narrow_layout_themes_and_text_summary(crystal):
     assert view.minimumSizeHint().width() <= 420
     for theme in ("light", "dark", "unknown"):
         view.set_theme(theme)
-    assert view.canvas.canvas.bgcolor.hex == "#0f141a"
+    assert view.canvas.canvas.bgcolor.hex == COLORS["light"]["viewer"]
     assert "4 atoms" in view.summary() and "3D periodic crystal" in view.summary()
     assert "4 atoms" in view.canvas.accessibleDescription()
     view.set_specimen(Atoms(), "")
@@ -977,6 +978,6 @@ def test_narrow_layout_themes_and_text_summary(crystal):
 def test_every_number_field_has_an_accessible_name(crystal):
     for kind in (dialogs.BuildDialog, dialogs.CellDialog, dialogs.CutDialog, dialogs.DatabaseDialog):
         dialog = kind(crystal)
-        for field in dialog.findChildren(dialogs.QAbstractSpinBox):
+        for field in dialog.findChildren(QAbstractSpinBox):
             assert field.accessibleName()
         dialog.reject()

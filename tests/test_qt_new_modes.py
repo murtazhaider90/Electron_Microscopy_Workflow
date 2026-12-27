@@ -1,42 +1,45 @@
 """The window's controls for the modes added in 2.1, scripts, and the ASE window."""
 
-from dataclasses import replace
 import json
-from pathlib import Path
 import sys
+from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
-from ase.build import bulk  # noqa: E402
-from ase.io import read  # noqa: E402
-from PySide6.QtCore import QProcess  # noqa: E402
-from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QMessageBox  # noqa: E402
+from ase.build import bulk
+from ase.io import read
+from PySide6.QtCore import QProcess
+from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QMessageBox
+from test_qt_main import finish, make_window, settings, window  # noqa: F401
 
-from abtem_ase_workbench.application.project_store import load_project  # noqa: E402
-from abtem_ase_workbench.application.sweeps import SweepPlan  # noqa: E402
+from abtem_ase_workbench.application.project_store import load_project
+from abtem_ase_workbench.application.sweeps import SweepPlan
 from abtem_ase_workbench.core import (
     Channel,
     MicroscopeSettings,
     NumericalSettings,
-    ProbeSettings,  # noqa: E402
+    ProbeSettings,
     ScanSettings,
     SimulationRequest,
     SimulationResult,
     SpecimenSnapshot,
     ThermalSettings,
 )
-from abtem_ase_workbench.core.api import run_simulation  # noqa: E402
-from abtem_ase_workbench.core.models import DEFAULT_DETECTORS, Detector  # noqa: E402
-from abtem_ase_workbench.gui_qt.compare_view import CompareView  # noqa: E402
-from abtem_ase_workbench.gui_qt.microscope_panel import EXTRA_FIELDS, MicroscopePanel, setting_value  # noqa: E402
-from abtem_ase_workbench.gui_qt.results_view import ResultsView, changed_inputs, detail_rows, export_items  # noqa: E402
-from abtem_ase_workbench.gui_qt.script_window import ScriptWindow  # noqa: E402
-from abtem_ase_workbench.gui_qt.setting_dialogs import AberrationsDialog, DetectorsDialog, parse_amplitudes  # noqa: E402
-from abtem_ase_workbench.gui_qt.sweep_dialog import SweepDialog  # noqa: E402
-from test_qt_main import finish, make_window, settings, window  # noqa: E402,F401
+from abtem_ase_workbench.core.api import run_simulation
+from abtem_ase_workbench.core.models import DEFAULT_DETECTORS, Detector
+from abtem_ase_workbench.gui_qt.compare_view import CompareView
+from abtem_ase_workbench.gui_qt.export_dialog import export_items
+from abtem_ase_workbench.gui_qt.microscope_panel import MicroscopePanel
+from abtem_ase_workbench.gui_qt.result_text import changed_inputs, detail_rows
+from abtem_ase_workbench.gui_qt.results_view import ResultsView
+from abtem_ase_workbench.gui_qt.script_window import ScriptWindow
+from abtem_ase_workbench.gui_qt.setting_dialogs import AberrationsDialog, DetectorsDialog, parse_amplitudes
+from abtem_ase_workbench.gui_qt.setting_fields import EXTRA_FIELDS, setting_value
+from abtem_ase_workbench.gui_qt.sweep_dialog import SweepDialog
 
 pytestmark = pytest.mark.gui
 SILICON = SpecimenSnapshot.from_atoms(bulk("Si", cubic=True))
@@ -65,6 +68,11 @@ EVERYTHING = dict(
 )
 
 
+def setup_message(window):  # noqa: F811
+    (message,) = window.message_area.messages("setup")
+    return message.text()
+
+
 def full(mode, **changes):
     return SimulationRequest(SILICON, np.eye(3), mode=mode, **{**EVERYTHING, **changes})
 
@@ -84,7 +92,7 @@ def test_every_setting_survives_the_panel_without_rounding(qtbot, settings, mode
     if mode in ("stem", "cbed", "4dstem"):  # these have no thickness series
         assert got.pop("thickness_step_angstrom") is None and expected.pop("thickness_step_angstrom")
     assert got == expected
-    assert changed_inputs(request, back) == ([] if mode not in ("stem",) else [])
+    assert changed_inputs(request, back) == []
 
 
 def test_only_settings_that_matter_are_shown(qtbot, settings):  # noqa: F811
@@ -144,10 +152,10 @@ def test_an_unreadable_amplitude_blocks_the_run(window):  # noqa: F811
     assert window.simulate_button.isEnabled()
     window.panel.amplitudes.setText("silicon much")
     window.panel._amplitudes_changed()
-    assert not window.simulate_button.isEnabled() and "amplitudes" in window.notice.text()
+    assert not window.simulate_button.isEnabled() and "amplitudes" in setup_message(window)
     window.panel.amplitudes.setText("Au 0.08")  # the other elements have no value
     window.panel._amplitudes_changed()
-    assert not window.simulate_button.isEnabled() and "every element" in window.notice.text()
+    assert not window.simulate_button.isEnabled() and "every element" in setup_message(window)
 
 
 def test_detector_dialog(qtbot):
@@ -346,7 +354,7 @@ workbench.open_atoms(atoms, "moved")
     asked = []
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.No)
     window.open_script_window()
-    dialog = window._script_window
+    dialog = window.tools.script_window
     assert not dialog.run_button.isEnabled()
     dialog.path.setText(str(script))
     qtbot.wait(100)
@@ -360,13 +368,13 @@ workbench.open_atoms(atoms, "moved")
     result = window.results.current
     assert result.request.mode == "script" and result.channel == "Ramp" and result.pixel_size == (0.5, 0.25)
     np.testing.assert_array_equal(result.channels[0].array, np.arange(12.0).reshape(3, 4))
-    assert not window.results.is_stale and not window.results.use_button.isEnabled()
+    assert not window.results.is_stale and not window.results.actions["use"].isEnabled()
     assert len(asked) == 1 and "Replace the current specimen" in asked[0]
 
 
 def test_script_errors_and_stop(window, qtbot, tmp_path):  # noqa: F811
     window.open_script_window()
-    dialog = window._script_window
+    dialog = window.tools.script_window
     broken, endless = tmp_path / "broken.py", tmp_path / "endless.py"
     broken.write_text("print('first')\nraise ValueError('my own mistake')\n")
     endless.write_text("import time\nprint('started', flush=True)\nwhile True: time.sleep(0.1)\n")
@@ -392,7 +400,7 @@ def test_opening_documents_never_runs_code(window, tmp_path):  # noqa: F811
     script.write_text(f"open({str(marker)!r}, 'w')")
     window._dirty = False
     assert window.open_document(script) is False
-    assert not marker.exists() and window._script_window is None
+    assert not marker.exists() and window.tools.script_window is None
 
 
 def test_missing_program_is_explained(window, qtbot, tmp_path):  # noqa: F811
@@ -472,12 +480,14 @@ def test_engine_refusals_reach_the_window(make_window, qtbot):  # noqa: F811
     window.panel.set_settings(SimulationRequest(SILICON, np.eye(3), mode="stem", numerics=NumericalSettings(64)))
     window.simulate()
     finish(window, qtbot)
-    texts = [box.text() for box in window.findChildren(QMessageBox) if box.isVisible()]
-    assert len(texts) == 1 and "detector reaches 150 mrad" in texts[0]
-    box = next(box for box in window.findChildren(QMessageBox) if box.isVisible())
+    (box,) = window.message_area.messages("run")
+    assert box.isVisible() and "detector reaches 150 mrad" in box.text()
     button = next(b for b in box.buttons() if "grid points" in b.text())
+    text = button.text()
     button.click()
-    assert f"Use {window.panel.settings()['numerics'].grid_points} grid points" == button.text()
+    qtbot.waitUntil(lambda: not window.message_area.messages("run"))
+    qtbot.wait(20)
+    assert f"Use {window.panel.settings()['numerics'].grid_points} grid points" == text
 
 
 @pytest.mark.slow

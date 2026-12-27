@@ -2,11 +2,14 @@
 
 import logging
 import sys
+
 import numpy as np
-from PySide6 import QtCore, QtGui, QtWidgets as Qt
-from vispy import app, scene
 from ase.data import chemical_symbols
 from ase.data.colors import jmol_colors
+from PySide6 import QtCore, QtGui
+from PySide6 import QtWidgets as Qt
+from vispy import app, scene
+
 from ..core.specimen_tools import fixed_mask, occupancy_problem
 from .model import Specimen, build_specimen, change_elements, display_radii, element_number
 
@@ -66,7 +69,8 @@ class CanvasOverlay(Qt.QWidget):
                 self._legend(painter)
                 self._scale(painter)
                 self._triad(painter)
-                self._note(painter, self.owner.beam_note)
+                if self.owner.beam_note:
+                    self._note(painter, self.owner.beam_note)
             else:
                 painter.setPen(QtGui.QColor(self.owner.text_color))
                 painter.drawText(self.rect(), QtCore.Qt.AlignmentFlag.AlignCenter, self.owner.empty_text)
@@ -86,9 +90,7 @@ class CanvasOverlay(Qt.QWidget):
         box = QtCore.QRectF(metrics.boundingRect(rect.toRect(), flags, text)).adjusted(-5, -2, 5, 2)
         plate = QtGui.QColor(self.owner.background)
         plate.setAlpha(205)
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.setBrush(plate)
-        painter.drawRoundedRect(box, 4, 4)
+        painter.fillRect(box, plate)
         painter.setPen(QtGui.QColor(self.owner.text_color))
         painter.drawText(rect, flags, text)
 
@@ -105,9 +107,7 @@ class CanvasOverlay(Qt.QWidget):
         width = max(painter.fontMetrics().horizontalAdvance(text) for text, _ in rows) + 34
         plate = QtGui.QColor(self.owner.background)
         plate.setAlpha(205)
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.setBrush(plate)
-        painter.drawRoundedRect(QtCore.QRectF(10, 10, width, 8 + 18 * len(rows)), 4, 4)
+        painter.fillRect(QtCore.QRectF(8, 8, width, 8 + 18 * len(rows)), plate)
         for row, (text, number) in enumerate(rows):
             middle = 23 + 18 * row
             if number is not None:
@@ -130,12 +130,10 @@ class CanvasOverlay(Qt.QWidget):
 
     def _triad(self, painter):
         names, vectors = self.axis_vectors()
-        origin = np.array([50.0, self.height() - 50.0])
+        origin = np.array([48.0, self.height() - 48.0])
         plate = QtGui.QColor(self.owner.background)
         plate.setAlpha(170)
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.setBrush(plate)
-        painter.drawEllipse(QtCore.QPointF(*origin), 44, 44)
+        painter.fillRect(QtCore.QRectF(4, self.height() - 92, 88, 88), plate)
         screen = vectors @ self.owner.model.view.axes
         font = painter.font()
         font.setBold(True)
@@ -495,7 +493,7 @@ class SpecimenCanvas(Qt.QWidget):
 def numbers(text, count=None, integer=False):
     result = [int(v) if integer else float(v) for v in text.replace(",", " ").split()]
     if count is not None and len(result) != count:
-        raise ValueError("Enter {} numbers separated by spaces.".format(count))
+        raise ValueError(f"Enter {count} numbers separated by spaces.")
     if not np.isfinite(result).all():
         raise ValueError("Numbers must be finite.")
     return result
@@ -642,7 +640,7 @@ class SpecimenEditor(Qt.QWidget):
     def safe(self, callback):
         try:
             callback()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  ASE raises every kind
             Qt.QMessageBox.warning(self, "Specimen operation", str(error))
 
     def update_status(self):

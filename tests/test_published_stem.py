@@ -1,8 +1,7 @@
 """STEM detector signals against published measurements. Values and sources: published_stem.py."""
 
-import pytest
-
 import published_stem as published
+import pytest
 
 pytestmark = pytest.mark.slow
 

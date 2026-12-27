@@ -30,7 +30,7 @@ def sweep_fields(mode):
         names = ["defocus_angstrom", "voltage_kv", "probe.semiangle_mrad"]
     else:
         names = ["defocus_angstrom", "focal_spread_angstrom", "angular_spread_mrad", "voltage_kv"]
-    return names + ["numerics.grid_points", "numerics.slice_thickness_angstrom"]
+    return [*names, "numerics.grid_points", "numerics.slice_thickness_angstrom"]
 
 
 def _path(name):
@@ -79,7 +79,9 @@ class SweepPlan:
         names = list(self.values)
         out = []
         for number, combination in enumerate(product(*self.values.values()), 1):
-            settings = {n: round(v) if n in WHOLE_NUMBERS else float(v) for n, v in zip(names, combination)}
+            settings = {
+                n: round(v) if n in WHOLE_NUMBERS else float(v) for n, v in zip(names, combination, strict=True)
+            }
             label = ", ".join(f"{SWEEP_FIELDS[n][0]} {v:g} {SWEEP_FIELDS[n][1]}" for n, v in settings.items())
             out.append(
                 self.base.with_changes(

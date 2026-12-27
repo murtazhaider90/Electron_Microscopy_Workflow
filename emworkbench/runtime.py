@@ -2,13 +2,13 @@
 
 import faulthandler
 import logging
-from logging.handlers import RotatingFileHandler
 import os
-from pathlib import Path
 import shutil
 import sys
 import tempfile
 import time
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from platformdirs import PlatformDirs
 

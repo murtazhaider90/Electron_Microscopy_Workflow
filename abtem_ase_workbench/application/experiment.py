@@ -10,10 +10,10 @@ This module makes pictures easier to compare by eye, with normalised values. For
 :mod:`.measured` (raw data and their history), :mod:`.registration` and :mod:`.analysis`.
 """
 
-from dataclasses import asdict, dataclass, replace
 import hashlib
 import json
 import math
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np

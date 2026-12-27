@@ -10,12 +10,12 @@ import json
 import logging
 import multiprocessing
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from pathlib import Path
 
 from .runtime import APP_ID, APP_NAME, allow_script_folder, configure_runtime, use_software_opengl
 
@@ -44,6 +44,7 @@ def ase_workbench(files, smoke=False):
     from ase import Atoms
     from ase.gui.gui import GUI
     from ase.io import read
+
     from abtem_ase_workbench.launcher import register_tool
 
     register_tool()
@@ -69,6 +70,7 @@ def ase_workbench(files, smoke=False):
         def callback_error(kind, value, tb):
             logging.error("Workbench callback failed", exc_info=(kind, value, tb))
             from tkinter import messagebox
+
             from .runtime import user_paths
 
             messagebox.showerror(
@@ -199,6 +201,7 @@ def _smoke_specimen():
     """Four different elements without symmetry, finite, tilted off every axis."""
     from ase import Atoms
     from ase.utils import rotate
+
     from abtem_ase_workbench.core.specimen_tools import fit_tilt_safe_box
 
     atoms = Atoms("AuCuSiC", positions=[[0, 0, 0], [2.7, 0.6, 1.1], [-1.4, 2.9, 0.4], [0.7, -2.1, 2.6]])
@@ -220,9 +223,10 @@ def signal_blocks(array, blocks=8):
 
 def _run_smoke(paths, report):
     import numpy as np
+    from ase.io import write
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
-    from ase.io import write
+
     from abtem_ase_workbench.application.jobs import JobService
     from abtem_ase_workbench.application.project_store import ProjectState, load_project, save_project, save_request
     from abtem_ase_workbench.core import NumericalSettings, ProbeSettings, SimulationRequest, SpecimenSnapshot

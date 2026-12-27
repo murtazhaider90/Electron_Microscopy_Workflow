@@ -46,7 +46,7 @@ def trajectory(tmp_path):
 
 
 def notice(view):
-    return "" if view.notice.isHidden() else view.notice_label.text()
+    return view.notice_text
 
 
 def test_opening_keeps_constraints_and_results(view, tmp_path):
@@ -63,26 +63,26 @@ def test_opening_keeps_constraints_and_results(view, tmp_path):
 
 def test_frames_can_be_stepped_edited_and_played(view, trajectory, qtbot):
     view.open_path(trajectory)
-    assert not view.frame_bar.isHidden() and view.frame_label.text() == "Frame 4 of 4"  # the last, as in ASE
+    assert not view.frame_bar.isHidden() and view.frame_bar.label.text() == "Frame 4 of 4"  # the last, as in ASE
     view.tilt("left")
     axes, document, scale = view.view_axes(), view.document_id, view.canvas.model.view.scale
     view.model.select([0])
     view.model.move([0, 0, 1])
-    view.previous_frame.click()
+    view.frame_bar.previous.click()
     assert view.frame_index == 2 and "(frame 3 of 4)" in view.source
     span = view.model.structure.get_distance(1, 3)
     assert span == pytest.approx(ase.io.read(trajectory, index=2).get_distance(1, 3))
     assert np.array_equal(view.view_axes(), axes) and view.document_id == document
     assert view.model.view.scale == scale
-    view.next_frame.click()
+    view.frame_bar.next.click()
     assert view.model.structure.get_distance(0, 1) != pytest.approx(molecule().get_distance(0, 1))  # the edit is kept
-    view.play_timer.setInterval(1)
+    view.frame_bar.timer.setInterval(1)
     seen = []
     view.model.observers.append(lambda: seen.append(view.source[-8:]))
-    view.play_button.click()
-    qtbot.waitUntil(lambda: view.frame_index == 3 and not view.play_timer.isActive(), timeout=5000)
-    assert len(set(seen)) == 4 and view.play_button.text() == "Play"
-    view.frame_slider.setValue(1)
+    view.frame_bar.play.click()
+    qtbot.waitUntil(lambda: view.frame_index == 3 and not view.frame_bar.timer.isActive(), timeout=5000)
+    assert len(set(seen)) == 4 and view.frame_bar.play.accessibleName() == "Play"
+    view.frame_bar.slider.setValue(1)
     assert view.frame_index == 1
     view.set_specimen(molecule(), "another")
     assert view.frame_bar.isHidden() and not view.frames
@@ -124,8 +124,8 @@ def test_readout_measures_the_selected_atoms(view):
         ([0, 1, 2, 3], f"{a.get_dihedral(0, 1, 2, 3):.1f}°"),
     ):
         view.model.select(chosen)
-        assert value in view.beam_label.full_text()
-    assert "Dihedral O1–C2–S3–N4" in view.beam_label.full_text()
+        assert value in view.beam_label.text()
+    assert "Dihedral O1–C2–S3–N4" in view.beam_label.text()
 
 
 def test_rotate_dialog_turns_only_the_selection(view, qtbot):

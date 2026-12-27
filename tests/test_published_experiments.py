@@ -7,9 +7,8 @@ that the documentation stays true, and would catch any change to it.
 """
 
 import numpy as np
-import pytest
-
 import published_experiments as lab
+import pytest
 
 pytestmark = pytest.mark.slow
 

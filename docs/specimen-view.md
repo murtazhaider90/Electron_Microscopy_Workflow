@@ -38,7 +38,8 @@ VisPy needs a working OpenGL context; software Mesa is enough for CI.
 | `specimen/model.py` | `Specimen` (structure, view matrix, undo), `View`, and the build recipes. No Qt. |
 | `specimen/widget.py` | `SpecimenCanvas` (VisPy rendering, mouse, overlay) and the small stand-alone `SpecimenEditor` (`abtem-specimen`). |
 | `gui_qt/specimen_view.py` | `SpecimenView`: the specimen half of the main window, with toolbar, readouts and actions. |
-| `gui_qt/specimen_dialogs.py` | Build, import, edit and orientation dialogs, and their help texts. |
+| `gui_qt/specimen_actions.py`, `specimen_files.py`, `frame_bar.py` | Its commands, reading and writing of files, and the control for several frames. |
+| `gui_qt/specimen_dialogs.py` | One name for the dialogs in `build_dialog.py`, `import_dialogs.py`, `atom_dialogs.py`, `cell_dialogs.py` and `orientation_dialogs.py`. |
 
 ## Using the view
 

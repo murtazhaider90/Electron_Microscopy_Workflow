@@ -8,9 +8,8 @@ calculated from the formulas in the page.
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import Rectangle
-
 from math_figures import BLUE, DARK, GREY, ORANGE, OUT, arrow, canvas, label
+from matplotlib.patches import Rectangle
 
 GREEN = "#4B7F52"
 

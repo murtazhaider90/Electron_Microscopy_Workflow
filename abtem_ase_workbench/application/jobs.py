@@ -9,16 +9,16 @@ events it returns.
     queued -> running -> succeeded | failed | cancelled | interrupted
 """
 
-from collections import OrderedDict
-from dataclasses import dataclass, field
 import logging
 import multiprocessing
 import os
 import sys
 import time
 import traceback
-from typing import Any
 import uuid
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from typing import Any
 
 from ..core.errors import WorkbenchError, translate_exception
 from .processes import OwnGroup, end_with_parent, kill_group
@@ -72,7 +72,7 @@ def _worker_main(connection, runner):
     # library that prints would fail in the middle of a calculation.
     for name in ("stdout", "stderr"):
         if getattr(sys, name) is None:
-            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115  for the life of the process
     if runner is None:
         from ..core.api import run_simulation as runner
 
@@ -92,11 +92,11 @@ def _worker_main(connection, runner):
             return
         job_id, request = message
         try:
-            result = runner(request, lambda stage: connection.send(("stage", job_id, stage)))
+            result = runner(request, lambda stage, job=job_id: connection.send(("stage", job, stage)))
             connection.send(("done", job_id, result))
         except BrokenPipeError:
             return  # the window is gone
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  every failure is reported to the window
             connection.send(("failed", job_id, translate_exception(exc), traceback.format_exc()))
 
 

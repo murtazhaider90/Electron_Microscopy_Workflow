@@ -138,8 +138,8 @@ diffraction, with the same backend. The newer modes are in the Qt window and in 
 3. Add its limits to `core/validation.py`, with a message that says what to do.
 4. Test it against abTEM called directly, and against a law or a program that is not abTEM.
    Use a specimen without symmetry. `tests/test_audit_abtem_layer.py` has the pattern.
-5. In `gui_qt/microscope_panel.py`, add a line to `EXTRA_FIELDS` with the modes that use it.
-   Add help in `help_texts.py`, and the staleness rule in `results_view.py`.
+5. In `gui_qt/setting_fields.py`, add a line to `EXTRA_FIELDS` with the modes that use it.
+   Add help in `help_texts.py`, and the staleness rule in `result_text.py`.
 6. Add it to [the capability table](capabilities/ABTEM_CAPABILITIES.md) and to
    [Microscopy physics](MICROSCOPY_PHYSICS.md).
 

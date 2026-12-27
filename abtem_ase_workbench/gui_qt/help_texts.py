@@ -307,4 +307,139 @@ HELP = {
         "Size of one pixel in your experimental image, in nm. Without it, physical "
         "scales cannot be matched and the comparison is labelled uncalibrated.",
     ),
+    # -- display and comparison of results --------------------------------
+    "compress": (
+        "Compress brightness",
+        "Shows weak and strong spots together. Each step down in brightness then "
+        "means a tenfold drop, over the number of steps (decades) you choose. Only the display changes; "
+        "the pixel values shown below the image and the saved result stay linear.",
+    ),
+    "central_beam_hidden": (
+        "Central beam hidden",
+        "The unscattered beam was left out of this calculation. Its "
+        "intensity is not kept, so it cannot be shown without simulating again.",
+    ),
+    "log_scaled": (
+        "Log-scaled result",
+        "This result was stored on a logarithmic scale. Its values are not proportional to intensity.",
+    ),
+    "measure": (
+        "Measure distance",
+        "Drag a line on the image. With the keyboard, move the cross with the arrow "
+        "keys and press Space at each end of the line.",
+    ),
+    "alignment": (
+        "Alignment",
+        "Moves and turns a copy of your image over the simulation. Positive shifts go right "
+        "and up; positive angles turn counter-clockwise. Your file and the simulated specimen do not change.",
+    ),
+    "mirror": (
+        "Mirror left-right",
+        "Flips your image. This changes its handedness: a left-handed structure looks "
+        "right-handed. Use it only if you know that your microscope or camera mirrors images.",
+    ),
+    "beam_centre": (
+        "Beam centre",
+        "Pixel of your pattern where the unscattered beam lies, counted from the top "
+        "left. It is placed on the centre of the simulated pattern, and the pattern turns about it.",
+    ),
+    "opacity": ("Experiment opacity", "0 % shows only the simulation, 100 % only the experiment."),
+    "profile": (
+        "Line profile",
+        "Brightness along a line, after the contrast settings. Equal heights do not mean "
+        "equal scattering, because both images are scaled separately.",
+    ),
+    "figure_contents": (
+        "Figure and result",
+        "The figure is what you see: contrast, colours, compressed brightness "
+        "and scale bar. The result image keeps the linear values from 0 to 1. Neither "
+        "contains detector counts.",
+    ),
+    # -- building and editing ----------------------------------------------
+    "material": ("Material", "A common compound with its lattice constant filled in, or any element you choose below."),
+    "structure": (
+        "Crystal structure",
+        "How the atoms are stacked. The usual structure of each element is chosen for you.",
+    ),
+    "lattice": (
+        "Lattice constant",
+        "Edge length of the conventional unit cell, in Å. The starting value is a "
+        "room-temperature reference value. Change it to match your own sample.",
+    ),
+    "cell_shape": (
+        "Rectangular cell",
+        "Builds the crystal from its conventional cell, so zone axis numbers have their "
+        "usual meaning. Switch off to use the smallest possible cell.",
+    ),
+    "surface": (
+        "Surface (h k l)",
+        "The crystal plane that faces the beam. The slab repeats in its plane only, with vacuum above and below.",
+    ),
+    "layers": (
+        "Layers",
+        "Thickness of the slab, counted in repeats of the cell along the surface normal. One repeat "
+        "can contain more than one plane of atoms.",
+    ),
+    "particle": (
+        "Particle shape",
+        "Closed-shell shapes commonly seen for metal nanoparticles, or a sphere cut from "
+        "a crystal. Particles never repeat.",
+    ),
+    "shells": (
+        "Shells",
+        "Number of atomic shells around the centre, counting the central atom. More shells make a larger particle.",
+    ),
+    "decahedron": (
+        "Decahedron size",
+        "Number of atoms along the edges of the end faces and side faces, and the depth "
+        "of the notches (Marks re-entrance). Zero means no notches.",
+    ),
+    "octahedron": (
+        "Octahedron size",
+        "Number of atoms along each edge of the full octahedron, and the number of layers removed from each corner.",
+    ),
+    "cuboctahedron": ("Cuboctahedron size", "Number of atoms along each edge."),
+    "phase": ("Stacking", "2H has the upper and lower atoms aligned above each other. 1T has them rotated."),
+    "sheet_thickness": ("Layer thickness", "Distance between the top and bottom atoms of the layer, in Å."),
+    "chiral": (
+        "Chiral indices (n, m)",
+        "Two numbers that fix the diameter and twist of the tube. Equal numbers give "
+        "an armchair tube; m = 0 gives a zigzag tube.",
+    ),
+    "bond": ("Bond length", "Distance between neighbouring atoms, in Å. About 1.42 Å for carbon."),
+    "tube_periodic": (
+        "Endless tube",
+        "Makes the tube repeat along its axis. The simulation engine does not accept "
+        "specimens that repeat along one axis only, so leave this off to simulate the tube.",
+    ),
+    "fractional": (
+        "Keep fractional positions",
+        "Stretches the atoms together with the cell. Off, the atoms stay where they are and only the cell changes.",
+    ),
+    "supercell": (
+        "Supercell",
+        "Builds new cell edges as whole-number combinations of the present edges a, b and c. "
+        "Use it to change the shape of the repeating cell.",
+    ),
+    "matrix": (
+        "Exact view matrix",
+        "The three directions that define the view, in specimen coordinates. The simulation "
+        "uses this matrix directly. Rounded numbers are adjusted to the nearest true rotation.",
+    ),
+    "isolate": (
+        "Repeat in the plane only",
+        "Databases store 2D materials as cells that repeat in all directions. "
+        "This makes the layer repeat in its plane only and centres it with vacuum on both sides.",
+    ),
+    "database": (
+        "2D database",
+        "A 2DMatPedia file (JSON or JSON lines), or a folder of structure files such as a C2DB "
+        "download. Nothing is sent over the network.",
+    ),
+    "rotate_atoms": (
+        "Rotate selected atoms",
+        "Positive angles turn anticlockwise when the axis points towards you. "
+        "To turn the whole specimen, drag it in the picture instead.",
+    ),
+    "frame": ("Frame", "This file contains several structures, for example the steps of a relaxation. Choose one."),
 }

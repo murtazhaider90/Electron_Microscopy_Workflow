@@ -20,9 +20,9 @@ import importlib.metadata
 import json
 from pathlib import Path
 
+import numpy as np
 from ase import Atoms
 from ase.build import bulk
-import numpy as np
 from py4DSTEM.process.diffraction import Crystal
 
 
@@ -107,7 +107,7 @@ def main():
                     case["wave"] = {
                         "repeats": repeats[index],
                         "beams": {
-                            "{:.0f} {:.0f} {:.0f}".format(h, k, l): [float(f"{a.real:.6g}"), float(f"{a.imag:.6g}")]
+                            f"{h:.0f} {k:.0f} {l:.0f}": [float(f"{a.real:.6g}"), float(f"{a.imag:.6g}")]
                             for h, k, l, a in zip(*(pattern.data[key] for key in ("h", "k", "l", "amplitude")))
                             if abs(a) > 1e-4
                         },

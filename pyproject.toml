@@ -153,42 +153,20 @@ known-first-party = ["abtem_ase_workbench", "emworkbench", "abtem_tem", "abtem_t
 "tests/test_diffraction_references.py" = ["E501"]
 "tests/test_specimen.py" = ["E501"]
 "tests/test_scientific_pipeline.py" = ["E741"]  # Miller index l
-# Not cleaned yet, because other people were working on these files when the rules were
-# extended. Remove a line when its file passes; do not add new ones.
-"abtem_ase_workbench/application/experiment.py" = ["I001"]
-"abtem_ase_workbench/application/jobs.py" = ["B023", "BLE001", "I001", "SIM115"]
-"abtem_ase_workbench/application/project_store.py" = ["I001"]
-"abtem_ase_workbench/application/sweeps.py" = ["B905", "RUF005"]
-"abtem_ase_workbench/core/engine.py" = ["ANN201", "B905", "I001"]
-"abtem_ase_workbench/gui_qt/compare_view.py" = ["B905", "I001"]
-"abtem_ase_workbench/gui_qt/help_texts.py" = ["E501"]
-"abtem_ase_workbench/gui_qt/image_canvas.py" = ["B008", "B905"]
-"abtem_ase_workbench/gui_qt/main_window.py" = ["BLE001", "I001"]
-"abtem_ase_workbench/gui_qt/microscope_panel.py" = ["B905", "I001", "RUF059"]
-"abtem_ase_workbench/gui_qt/results_view.py" = ["BLE001", "I001", "RUF005", "RUF021"]
-"abtem_ase_workbench/gui_qt/script_window.py" = ["BLE001", "I001"]
-"abtem_ase_workbench/gui_qt/specimen_dialogs.py" = ["B008", "B905", "BLE001", "E501", "RUF012", "RUF046", "UP032"]
-"abtem_ase_workbench/gui_qt/specimen_view.py" = ["B905", "BLE001", "E501", "I001"]
-"abtem_ase_workbench/gui_qt/sweep_dialog.py" = ["I001"]
-"abtem_ase_workbench/gui_qt/theme.py" = ["E501"]
-"abtem_ase_workbench/gui_qt/widgets.py" = ["BLE001"]
-"abtem_ase_workbench/specimen/model.py" = ["C401", "I001", "RUF046"]
-"abtem_ase_workbench/specimen/widget.py" = ["B905", "BLE001", "E501", "I001", "RUF005", "UP032"]
-"benchmarks/run.py" = ["E501", "I001", "S603"]
+"abtem_ase_workbench/{gui_qt,specimen}/*.py" = [
+    "B905",    # rows of a form and their fields, written side by side
+    "B008",    # Qt's own signatures have QModelIndex() as a default
+    "RUF012",  # Qt reads class attributes such as tables of columns
+    "RUF005", "RUF046",
+]
+"abtem_ase_workbench/gui_qt/{help_texts,theme}.py" = ["E501"]  # sentences and style sheets
+"abtem_ase_workbench/specimen/widget.py" = ["E501"]
+"benchmarks/run.py" = ["E501", "S603"]
 "docs/figures/math_figures.py" = ["B905"]
-"docs/figures/physics_figures.py" = ["I001"]
-"emworkbench/desktop.py" = ["BLE001", "I001", "S101", "S603", "SIM115"]
-"emworkbench/runtime.py" = ["I001"]
-"examples/scripts/vibration_from_dynamics.py" = ["I001"]
+"emworkbench/desktop.py" = ["BLE001", "S101", "S603", "SIM115"]  # last line of defence, and the smoke test
 "packaging/make_icon.py" = ["RUF005"]
-"packaging/windows/build.py" = ["I001", "S603"]
-"packaging/windows/installer_smoke.py" = ["B023", "I001", "S101", "S603"]
-"tests/convergence_modes.py" = ["B008", "I001"]
+"packaging/windows/build.py" = ["S603"]
+"packaging/windows/installer_smoke.py" = ["B023", "S101", "S603"]  # a test
+"tests/convergence_modes.py" = ["B008"]
 "tests/published_stem.py" = ["B008", "B023"]
-"tests/reference_data/make_bloch_references.py" = ["E741", "I001", "UP032"]
-"tests/reference_data/make_cbed_references.py" = ["E741", "I001"]
-"tests/test_published_experiments.py" = ["I001"]
-"tests/test_published_stem.py" = ["I001"]
-"tests/test_qt_main.py" = ["I001"]
-"tests/test_qt_new_modes.py" = ["I001", "RUF034", "RUF100"]
-"tests/test_qt_results.py" = ["C420", "I001", "RUF100"]
+"tests/reference_data/make_*_references.py" = ["E741"]  # Miller index l

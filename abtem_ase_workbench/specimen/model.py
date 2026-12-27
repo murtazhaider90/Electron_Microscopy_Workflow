@@ -5,15 +5,15 @@ from itertools import product
 from math import gcd
 
 import numpy as np
-from ase import Atom, Atoms
+from ase import Atom, Atoms, build, io
 from ase.calculators.singlepoint import SinglePointCalculator
+from ase.cell import Cell
+from ase.cluster import Decahedron, Icosahedron, Octahedron
 from ase.constraints import FixAtoms
 from ase.data import atomic_masses, atomic_numbers, chemical_symbols, covalent_radii, reference_states
-from ase import build, io
-from ase.cell import Cell
-from ase.cluster import Icosahedron, Decahedron, Octahedron
 from ase.neighborlist import natural_cutoffs
 from scipy.spatial import cKDTree
+
 from ..core.errors import WorkbenchError
 from ..core.specimen_tools import (
     carry_constraints,
@@ -24,7 +24,7 @@ from ..core.specimen_tools import (
     with_fixed,
     zone_axis_view,
 )
-from ..orientation import set_view_axes, zone_axis_direction, plane_normal_direction
+from ..orientation import plane_normal_direction, set_view_axes, zone_axis_direction
 
 MAX_ATOMS = 200_000  # refuse to build or repeat beyond this
 HISTORY_ATOM_BUDGET = 4_000_000  # atoms kept alive by undo history
@@ -463,7 +463,7 @@ class Specimen:
         )
 
     def select(self, indices):
-        indices = set(int(i) for i in indices)
+        indices = {int(i) for i in indices}
         if any(i < 0 or i >= len(self._atoms) for i in indices):
             raise ValueError("Atom index outside structure.")
         self.selection = indices

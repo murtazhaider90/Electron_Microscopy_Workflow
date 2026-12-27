@@ -1,20 +1,19 @@
-"""Microscope, simulation type and calculation settings."""
+"""The simulation settings, as a compact form with sections that open and close."""
 
-from dataclasses import asdict, fields, replace
 import json
+from dataclasses import asdict, fields, replace
 
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QFrame,
-    QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
-    QSpinBox,
+    QSplitter,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -37,195 +36,58 @@ from ..core.api import (
     preset_settings,
     probe_pixel_angstrom,
 )
-from ..core.models import PROBE_MODES
+from .help import FieldLabel, HelpPane, attach_help
+from .icons import set_icon
 from .setting_dialogs import AberrationsDialog, DetectorsDialog, detector_text, format_amplitudes, parse_amplitudes
-from .widgets import HelpButton, NumberField, attach_help, labelled_row, role_label, section_title
+from .setting_fields import (
+    ALL_MODES,
+    CHOICES,
+    EXTRA_FIELDS,
+    LENS_FIELDS,
+    MICROSCOPE_FIELDS,
+    MODES,
+    PROBES,
+    QUALITIES,
+    SCANS,
+    START,
+    WHOLE_NUMBERS,
+    setting_value,
+)
+from .widgets import (
+    GAP,
+    GROUP,
+    IntField,
+    NumberField,
+    Section,
+    form_grid,
+    labelled_row,
+    push_button,
+    role_label,
+    show_row,
+)
 
-QUALITIES = [(256, "Quick look (256)"), (512, "Standard (512)"), (1024, "Fine (1024)")]
-MODES = [
-    ("tem", "TEM image"),
-    ("diffraction", "Diffraction"),
-    ("both", "TEM image and diffraction"),
-    ("stem", "STEM image"),
-    ("cbed", "Convergent-beam diffraction (CBED)"),
-    ("4dstem", "4D-STEM"),
-    ("exit_wave", "Exit wave"),
-]
-# 5 nm underfocus gives visible phase contrast with the corrected presets.
-# It is a starting value, not an optimum for any instrument.
-START = replace(preset_settings("hr200"), defocus_angstrom=50.0)
-
-# setting -> (label, help key, unit, display units per core unit, low, high, decimals, step)
-MICROSCOPE_FIELDS = {
-    "voltage_kv": ("Voltage", "voltage", "kV", 1.0, 20, 1500, 1, 10),
-    "defocus_angstrom": ("Defocus", "defocus", "nm", 0.1, -1e5, 1e5, 2, 1),
-    "cs_angstrom": ("Spherical aberration (Cs)", "cs", "µm", 1e-4, -1e5, 1e5, 4, 10),
-    "c5_angstrom": ("Fifth-order (C5)", "c5", "µm", 1e-4, -1e6, 1e6, 3, 100),
-    "astigmatism_angstrom": ("Astigmatism", "astigmatism", "nm", 0.1, 0, 1e4, 2, 0.5),
-    "astigmatism_angle_deg": ("Astigmatism direction", "astigmatism_angle", "°", 1.0, -180, 180, 1, 5),
-    "coma_angstrom": ("Coma", "coma", "nm", 0.1, 0, 1e6, 2, 10),
-    "coma_angle_deg": ("Coma direction", "coma_angle", "°", 1.0, -180, 180, 1, 5),
-    "focal_spread_angstrom": ("Focus spread", "focal_spread", "nm", 0.1, 0, 1e3, 2, 0.1),
-    "angular_spread_mrad": ("Beam angular spread", "angular_spread", "mrad", 1.0, 0, 50, 3, 0.1),
-}
-
-LENS_FIELDS = list(MICROSCOPE_FIELDS)[1:8]  # used by images and by probes
-ALL_MODES = frozenset({"tem", "diffraction", "stem", "cbed", "4dstem", "exit_wave"})
-PROBES = frozenset(PROBE_MODES)
-SCANS = frozenset({"stem", "4dstem"})
-
-# Everything else, one line per number. "section.name" is where the request keeps it.
-# -> (label, help key, unit, display units per core unit, low, high, decimals, step, text for "not set", modes).
-# A field with a text for "not set" shows it at its lowest value and stores None there.
-EXTRA_FIELDS = {
-    "probe.semiangle_mrad": ("Probe semi-angle", "semiangle", "mrad", 1.0, 0.05, 200, 2, 1, None, PROBES),
-    "probe.source_size_angstrom": ("Source size (FWHM)", "source_size", "Å", 1.0, 0, 100, 2, 0.1, None, SCANS),
-    "probe.position_angstrom.0": (
-        "Probe position, right",
-        "probe_position",
-        "Å",
-        1.0,
-        -1e4,
-        1e4,
-        3,
-        0.1,
-        None,
-        frozenset({"cbed"}),
-    ),
-    "probe.position_angstrom.1": (
-        "Probe position, up",
-        "probe_position",
-        "Å",
-        1.0,
-        -1e4,
-        1e4,
-        3,
-        0.1,
-        None,
-        frozenset({"cbed"}),
-    ),
-    "scan.step_angstrom": ("Scan step", "scan_step", "Å", 1.0, 0, 100, 3, 0.05, "Automatic", SCANS),
-    "scan.dose_per_angstrom2": (
-        "Electron dose",
-        "scan_dose",
-        "e⁻/Å²",
-        1.0,
-        0,
-        1e12,
-        2,
-        1e4,
-        "No noise",
-        frozenset({"stem"}),
-    ),
-    "scan.max_angle_mrad": (
-        "Largest pattern angle",
-        "pattern_angle",
-        "mrad",
-        1.0,
-        0,
-        1000,
-        1,
-        5,
-        "Automatic",
-        frozenset({"4dstem"}),
-    ),
-    "scan.prism_interpolation": ("PRISM interpolation", "prism", "", 1, 0, 8, 0, 1, "Off (exact)", SCANS),
-    "probe.minimum_box_angstrom": ("Smallest box for the probe", "probe_box", "Å", 1.0, 0, 1000, 1, 5, None, PROBES),
-    "thermal.configurations": ("Vibrating copies", "vibration", "", 1, 0, 1000, 0, 8, "Off", ALL_MODES - {"exit_wave"}),
-    "thermal.seed": ("Vibration seed", "vibration_seed", "", 1, 0, 2**31 - 1, 0, 1, None, ALL_MODES - {"exit_wave"}),
-    "thickness_step_angstrom": (
-        "Thickness series step",
-        "thickness_series",
-        "Å",
-        1.0,
-        0,
-        1e5,
-        2,
-        5,
-        "Off",
-        frozenset({"tem", "diffraction", "exit_wave"}),
-    ),
-    "microscope.objective_aperture_mrad": (
-        "Objective aperture",
-        "aperture",
-        "mrad",
-        1.0,
-        0,
-        500,
-        1,
-        1,
-        "None",
-        frozenset({"tem"}),
-    ),
-    "microscope.beam_tilt_right_mrad": ("Beam tilt, right", "beam_tilt", "mrad", 1.0, -50, 50, 2, 1, None, ALL_MODES),
-    "microscope.beam_tilt_up_mrad": ("Beam tilt, up", "beam_tilt", "mrad", 1.0, -50, 50, 2, 1, None, ALL_MODES),
-    "numerics.slice_thickness_angstrom": ("Slice thickness", "slices", "Å", 1.0, 0.1, 10, 2, 0.1, None, ALL_MODES),
-    "numerics.focal_samples": (
-        "Focus steps",
-        "focus_steps",
-        "",
-        1,
-        0,
-        101,
-        0,
-        2,
-        "Automatic",
-        frozenset({"tem"}) | PROBES,
-    ),
-}
-WHOLE_NUMBERS = {"scan.prism_interpolation", "thermal.configurations", "thermal.seed", "numerics.focal_samples"}
-CHOICES = {  # setting -> (label, help key, [(value, label)])
-    "numerics.parametrization": (
-        "Atom model",
-        "atom_model",
-        [("lobato", "Lobato and Van Dyck"), ("kirkland", "Kirkland"), ("peng", "Peng")],
-    ),
-    "numerics.projection": (
-        "Atom slicing",
-        "projection",
-        [("infinite", "Whole atoms (fast)"), ("finite", "Cut by slices (slow)")],
-    ),
-    "numerics.device": ("Calculate on", "device", [("cpu", "Processor"), ("gpu", "Graphics card (NVIDIA)")]),
+TEM = frozenset({"tem"})
+DIFFRACTION = frozenset({"diffraction"})
+LENS = TEM | PROBES  # simulation types that form an image or a probe with the lens
+AREA_ROWS = ("Area centre, right", "Area centre, up", "Area width", "Area height")
+# key -> (title, open at first)
+SECTIONS = {
+    "simulation": ("Type and quality", True),
+    "microscope": ("Microscope", True),
+    "lens": ("Lens aberrations and focus spread", False),
+    "imaging": ("Illumination, aperture and dose", False),
+    "scan": ("Probe and scan", False),
+    "diffraction": ("Diffraction pattern", False),
+    "specimen": ("Vibration and thickness", False),
+    "calculation": ("Calculation details", False),
 }
 
 
-def setting_value(source, path):
-    """Read ``"section.name"``, ``"section.name.index"`` or ``"name"`` from a request."""
-    for part in path.split("."):
-        source = source[int(part)] if part.isdigit() else getattr(source, part)
-    return source
-
-
-class Expander(QWidget):
-    """Progressive disclosure: a toggle button with collapsible contents."""
-
-    toggled = Signal(bool)
-
-    def __init__(self, title, parent=None):
-        super().__init__(parent)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        self.button = QToolButton()
-        self.button.setText(title)
-        self.button.setCheckable(True)
-        self.button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.content = QWidget()
-        layout.addWidget(self.button)
-        layout.addWidget(self.content)
-        self.button.toggled.connect(self._toggle)
-        self._toggle(False)
-
-    def _toggle(self, expanded):
-        self.button.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
-        self.content.setVisible(expanded)
-        self.toggled.emit(expanded)
-
-
-class MicroscopePanel(QFrame):
+class MicroscopePanel(QWidget):
     """Edits settings without rounding them.
 
     ``_microscope`` holds full-precision values. A field rewrites its value only
-    when the user edits that field, so loading a preset or project never loses
+    when the person edits that field, so loading a preset or project never loses
     digits to the number of decimals on screen.
     """
 
@@ -234,7 +96,6 @@ class MicroscopePanel(QFrame):
 
     def __init__(self, settings, parent=None):
         super().__init__(parent)
-        self.setObjectName("panel")
         self.store = settings
         self._microscope = START
         self.numerics, self.probe, self.scan, self.thermal = (
@@ -244,187 +105,204 @@ class MicroscopePanel(QFrame):
             ThermalSettings(),
         )
         self.thickness_step_angstrom = None
-        self.extra, self.choices, self.extra_rows = {}, {}, {}
+        self.fields, self.extra, self.choices = {}, {}, {}
+        self.rows = {}  # name -> (section, grid, row, simulation types that use it)
+        self._build_frame()
+        self._build_simulation()
+        self._build_microscope()
+        self._build_lens()
+        self._build_imaging()
+        self._build_scan()
+        self._build_diffraction()
+        self._build_specimen()
+        self._build_calculation()
+        for combo in self.findChildren(QComboBox):  # long names must not widen the panel
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(8)
+            combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        for combo, texts in (
+            (self.mode, [text for _, text in MODES]),
+            (self.preset, [text for _, text in preset_choices()]),
+        ):
+            combo.setMinimumWidth(max(combo.fontMetrics().horizontalAdvance(text) for text in texts) + 26)
+        self._fill_presets()
+        self._show_microscope()
+        self._show_extra()
+        self._changed()
+        self.help_pane.watch(self)
+
+    # -- construction --------------------------------------------------------
+    def _build_frame(self):
+        body = QWidget()
+        column = QVBoxLayout(body)
+        column.setContentsMargins(GAP, GAP, GAP, GAP)
+        column.setSpacing(GAP)
+        self.sections, self.grids = {}, {}
+        for key, (title, expanded) in SECTIONS.items():
+            section = Section(title, expanded)
+            self.sections[key], self.grids[key] = section, form_grid()
+            section.body.addLayout(self.grids[key])
+            column.addWidget(section)
+        column.addStretch(1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.scroll.setWidget(body)
+        self._body = body
+        self.help_pane = HelpPane(self)
+        self.splitter = QSplitter(Qt.Orientation.Vertical)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.addWidget(self.scroll)
+        self.splitter.addWidget(self.help_pane)
+        self.splitter.setStretchFactor(0, 1)
+        self.splitter.setStretchFactor(1, 0)
         layout = QVBoxLayout(self)
-        layout.addWidget(section_title("3  Microscope", "preset"))
-        self.preset = QComboBox()
-        self.preset.setAccessibleName("Microscope preset")
-        self.preset.activated.connect(self._preset_chosen)
-        row = QHBoxLayout()
-        row.addWidget(self.preset, 1)
-        self.save_preset = QPushButton("Save…")
-        self.save_preset.setToolTip("Save these values as your own microscope")
-        self.save_preset.clicked.connect(self._save_preset)
-        row.addWidget(self.save_preset)
-        layout.addLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.splitter)
 
-        self.fields, self.rows = {}, {}
-        main = QGridLayout()
-        main.setColumnStretch(1, 1)
-        for name in ("voltage_kv", "defocus_angstrom"):
-            self._add_field(main, name)
-        layout.addLayout(main)
+    def minimumSizeHint(self):
+        # The form scrolls up and down but never sideways.
+        bar = self.scroll.verticalScrollBar().sizeHint().width()
+        return QSize(self._body.minimumSizeHint().width() + bar, 180)
 
-        self.modified = role_label(role="muted")
-        layout.addWidget(self.modified)
-        layout.addWidget(section_title("Simulation type", "mode"))
+    def _add(self, section, name, label, widget, help_key, modes):
+        """One row of a section, shown only for the simulation types that read it."""
+        grid = self.grids[section]
+        self.rows[name] = (section, grid, labelled_row(grid, label, widget, help_key), modes)
+
+    def _add_wide(self, section, name, widget, modes):
+        grid = self.grids[section]
+        row = grid.rowCount()
+        grid.addWidget(widget, row, 0, 1, 2)
+        self.rows[name] = (section, grid, row, modes)
+
+    def _add_choice_row(self, section, name, label, combo, key, *extra):
+        """A list with long names: it gets all the width beside its short label."""
+        holder = QWidget()
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(GROUP)
+        row.addWidget(FieldLabel(label, combo, key))
+        row.addWidget(combo, 1)
+        for widget in extra:
+            row.addWidget(widget)
+        attach_help(combo, key)
+        self._add_wide(section, name, holder, ALL_MODES)
+
+    def _add_field(self, section, name, modes):
+        label, key, unit, factor, low, high, decimals, step = MICROSCOPE_FIELDS[name]
+        field = NumberField(0, low, high, decimals, step, unit)
+        field.valueChanged.connect(lambda value, n=name, f=factor: self._edited(n, value / f))
+        self.fields[name] = field
+        self._add(section, name, label, field, key, modes)
+
+    def _add_extra(self, section, path):
+        label, key, unit, _factor, low, high, decimals, step, unset, modes = EXTRA_FIELDS[path]
+        field = NumberField(low, low, high, decimals, step, unit)
+        if unset:
+            field.setSpecialValueText(unset)
+        field.valueChanged.connect(lambda value, p=path: self._extra_edited(p, value))
+        self.extra[path] = field
+        self._add(section, path, label, field, key, modes)
+
+    def _add_choice(self, section, path):
+        label, key, options = CHOICES[path]
+        combo = QComboBox()
+        for value, text in options:
+            combo.addItem(text, value)
+        combo.currentIndexChanged.connect(lambda _index, p=path, c=combo: self._store(p, c.currentData()))
+        self.choices[path] = combo
+        self._add(section, path, label, combo, key, ALL_MODES)
+
+    def _build_simulation(self):
         self.mode = QComboBox()
-        self.mode.setAccessibleName("Simulation type")
         for key, label in MODES:
             self.mode.addItem(label, key)
         self.mode.currentIndexChanged.connect(self._changed)
-        attach_help(self.mode, "mode")
-        layout.addWidget(self.mode)
-        probe_grid = QGridLayout()
-        probe_grid.setColumnStretch(1, 1)
-        self._add_extra(probe_grid, "probe.semiangle_mrad")
+        self._add_choice_row("simulation", "mode", "Type", self.mode, "mode")
+        self.mode.setAccessibleName("Simulation type")
+        self._add_extra("simulation", "probe.semiangle_mrad")
         self.detectors_button = QPushButton("Edit…")
         self.detectors_button.clicked.connect(self.edit_detectors)
-        self.detectors_label = role_label(role="muted")
-        self.extra_rows["detectors"] = (
-            probe_grid,
-            labelled_row(probe_grid, "Detectors", self.detectors_button, "detectors"),
-            frozenset({"stem"}),
-        )
-        probe_grid.addWidget(self.detectors_label, probe_grid.rowCount(), 0, 1, 3)
-        layout.addLayout(probe_grid)
-
-        grid = QGridLayout()
-        grid.setColumnStretch(1, 1)
+        self._add("simulation", "detectors", "Detectors", self.detectors_button, "detectors", frozenset({"stem"}))
+        self.detectors_label = role_label()
+        self._add_wide("simulation", "detector list", self.detectors_label, frozenset({"stem"}))
         self.quality = QComboBox()
         for points, label in QUALITIES:
             self.quality.addItem(label, points)
         self.quality.addItem("Custom", 0)
         self.quality.setCurrentIndex(1)
-        labelled_row(grid, "Quality", self.quality, "quality")
-        self.grid_points = QSpinBox()
-        self.grid_points.setRange(16, MAX_GRID)
+        self._add("simulation", "quality", "Quality", self.quality, "quality", ALL_MODES)
+        self.grid_points = IntField(512, 16, MAX_GRID, "points")
         self.grid_points.setSingleStep(64)
-        self.grid_points.setValue(512)
-        self.grid_points.setKeyboardTracking(False)
-        self.grid_points.setSuffix(" points")
-        self.grid_points.setAccessibleName("Grid points")
-        grid.addWidget(self.grid_points, grid.rowCount(), 1)
-        layout.addLayout(grid)
+        self._add("simulation", "grid points", "Grid", self.grid_points, "quality", ALL_MODES)
         self.quality.currentIndexChanged.connect(self._quality_changed)
         self.grid_points.valueChanged.connect(self._changed)
-        self.pixel_label = role_label(role="muted")
-        layout.addWidget(self.pixel_label)
+        self.pixel_label = role_label()
+        self._add_wide("simulation", "pixel size", self.pixel_label, ALL_MODES)
 
-        self.advanced = Expander("Advanced settings")
-        advanced = QVBoxLayout(self.advanced.content)
-        advanced.setContentsMargins(4, 4, 0, 0)
-        self.lens_box, self.tem_box, self.diffraction_box, self.scan_box, self.specimen_box = (
-            QWidget() for _ in range(5)
-        )
+    def _build_microscope(self):
+        self.preset = QComboBox()
+        self.preset.activated.connect(self._preset_chosen)
+        self.save_preset = QToolButton()
+        set_icon(self.save_preset, "save")
+        self.save_preset.setAccessibleName("Save as my microscope")
+        self.save_preset.setToolTip("Save these values as your own microscope")
+        self.save_preset.clicked.connect(self._save_preset)
+        self.save_preset.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._add_choice_row("microscope", "preset", "Preset", self.preset, "preset", self.save_preset)
+        self.preset.setAccessibleName("Microscope preset")
+        self._add_field("microscope", "voltage_kv", ALL_MODES)
+        self._add_field("microscope", "defocus_angstrom", LENS)
+        self.modified = role_label()
+        self._add_wide("microscope", "modified", self.modified, ALL_MODES)
 
-        def grid_in(box):
-            inner = QGridLayout(box)
-            inner.setContentsMargins(0, 0, 0, 0)
-            inner.setColumnStretch(1, 1)
-            return inner
-
-        lens, tem = grid_in(self.lens_box), grid_in(self.tem_box)
-        for name in LENS_FIELDS[1:]:
-            self._add_field(lens, name)
-        self._add_field(lens, "focal_spread_angstrom")
+    def _build_lens(self):
+        for name in (*LENS_FIELDS[1:], "focal_spread_angstrom"):
+            self._add_field("lens", name, LENS)
         self.higher_button = QPushButton()
         self.higher_button.clicked.connect(self.edit_aberrations)
-        labelled_row(lens, "Higher aberrations", self.higher_button, "higher_aberrations")
-        self._add_field(tem, "angular_spread_mrad")
-        self._add_extra(tem, "microscope.objective_aperture_mrad")
+        self._add("lens", "higher", "Higher aberrations", self.higher_button, "higher_aberrations", LENS)
+
+    def _build_imaging(self):
+        self._add_field("imaging", "angular_spread_mrad", TEM)
+        self._add_extra("imaging", "microscope.objective_aperture_mrad")
         self.dose = NumberField(5e4, 0.01, 1e12, 2, 1e4, "e⁻/Å²")
-        labelled_row(tem, "Electron dose", self.dose, "dose")
-        self.seed = QSpinBox()
-        self.seed.setRange(0, 2**31 - 1)
-        self.seed.setValue(12345)
-        labelled_row(tem, "Noise seed", self.seed, "seed")
-        diffraction = grid_in(self.diffraction_box)
+        self._add("imaging", "dose", "Electron dose", self.dose, "dose", TEM)
+        self.seed = IntField(12345, 0, 2**31 - 1)
+        self._add("imaging", "seed", "Noise seed", self.seed, "seed", TEM)
+        for field in (self.dose, self.seed):
+            field.valueChanged.connect(self._changed)
+
+    def _build_diffraction(self):
+        pattern = frozenset({"diffraction", "cbed"})
         self.auto_angle = QCheckBox("Automatic angle range")
-        diffraction.addWidget(self.auto_angle, 0, 0, 1, 2)
+        attach_help(self.auto_angle, "max_angle")
+        self._add_wide("diffraction", "automatic angle", self.auto_angle, pattern)
         self.max_angle = NumberField(50, 0.1, 1000, 1, 5, "mrad")
-        labelled_row(diffraction, "Largest angle", self.max_angle, "max_angle")
+        self._add("diffraction", "largest angle", "Largest angle", self.max_angle, "max_angle", pattern)
         self.block_direct = QCheckBox("Hide central beam")
         self.block_direct.setChecked(True)
-        number = diffraction.rowCount()
-        diffraction.addWidget(self.block_direct, number, 0, 1, 2)
-        self.block_help = HelpButton("block_direct")
-        diffraction.addWidget(self.block_help, number, 2)
         attach_help(self.block_direct, "block_direct")
-        self.lens_title = role_label("Lens and coherence", "sectionTitle")
-        self.diffraction_title = role_label("Diffraction", "sectionTitle")
-        self.scan_title = role_label("Probe and scan", "sectionTitle")
-        self._build_scan(grid_in(self.scan_box))
-        self._build_specimen(grid_in(self.specimen_box))
-        for widget in (
-            self.lens_title,
-            self.lens_box,
-            self.tem_box,
-            self.diffraction_title,
-            self.diffraction_box,
-            self.scan_title,
-            self.scan_box,
-            role_label("Vibration and thickness", "sectionTitle"),
-            self.specimen_box,
-        ):
-            advanced.addWidget(widget)
-        layout.addWidget(self.advanced)
-
-        self.expert = Expander("Calculation details")
-        expert = QVBoxLayout(self.expert.content)
-        expert.setContentsMargins(4, 4, 0, 0)
-        expert.addWidget(
-            role_label("The usual values suit most work. Change them to test how much a result depends on them.")
-        )
-        details = QGridLayout()
-        details.setColumnStretch(1, 1)
-        expert.addLayout(details)
-        self._add_extra(details, "numerics.slice_thickness_angstrom")
-        for path in ("numerics.parametrization", "numerics.projection"):
-            self._add_choice(details, path)
-        for path in (
-            "numerics.focal_samples",
-            "microscope.beam_tilt_right_mrad",
-            "microscope.beam_tilt_up_mrad",
-            "probe.minimum_box_angstrom",
-        ):
-            self._add_extra(details, path)
-        self._add_choice(details, "numerics.device")
-        layout.addWidget(self.expert)
-
-        for combo in (
-            self.preset,
-            self.mode,
-            self.quality,
-            self.area,
-            *self.choices.values(),
-        ):  # let long names shrink the rail
-            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            combo.setMinimumContentsLength(8)
-            combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        for field in (self.dose, self.seed, self.max_angle):
-            field.valueChanged.connect(self._changed)
+        self._add_wide("diffraction", "central beam", self.block_direct, DIFFRACTION)
+        self.max_angle.valueChanged.connect(self._changed)
         self.auto_angle.toggled.connect(lambda on: self.max_angle.setEnabled(not on))
         for box in (self.auto_angle, self.block_direct):
             box.toggled.connect(self._changed)
-        self._fill_presets()
-        self._show_microscope()
-        self._show_extra()
-        self._changed()
 
-    def _build_scan(self, grid):
-        for path in ("scan.step_angstrom",):
-            self._add_extra(grid, path)
+    def _build_scan(self):
+        self._add_extra("scan", "scan.step_angstrom")
         self.area = QComboBox()
         for key, label in ((False, "Automatic"), (True, "Chosen area")):
             self.area.addItem(label, key)
-        self.extra_rows["area"] = (grid, labelled_row(grid, "Scan area", self.area, "scan_area"), SCANS)
+        self._add("scan", "area", "Scan area", self.area, "scan_area", SCANS)
         self.area_fields = []
-        for label, value in (("Area centre, right", 0), ("Area centre, up", 0), ("Area width", 5), ("Area height", 5)):
+        for label, value in zip(AREA_ROWS, (0, 0, 5, 5)):
             low = -1e4 if "centre" in label else 0.01
             field = NumberField(value, low, 1e4, 3, 0.5, "Å")
             field.valueChanged.connect(self._area_changed)
-            self.extra_rows[label] = (grid, labelled_row(grid, label, field, "scan_area"), SCANS)
+            self._add("scan", label, label, field, "scan_area", SCANS)
             self.area_fields.append(field)
         self.area.currentIndexChanged.connect(self._area_changed)
         for path in (
@@ -435,10 +313,36 @@ class MicroscopePanel(QFrame):
             "probe.position_angstrom.0",
             "probe.position_angstrom.1",
         ):
-            self._add_extra(grid, path)
-        self.centre_button = QPushButton("Centre on selected atoms")
-        self.centre_button.clicked.connect(self.centre_requested)
-        grid.addWidget(self.centre_button, grid.rowCount(), 0, 1, 3)
+            self._add_extra("scan", path)
+        self.centre_button = push_button(
+            "Centre on selected atoms",
+            self.centre_requested.emit,
+            "Move the scan area or the still probe to the middle of the atoms selected in the specimen view.",
+        )
+        self._add_wide("scan", "centre", self.centre_button, PROBES)
+
+    def _build_specimen(self):
+        vibrating = ALL_MODES - {"exit_wave"}
+        self._add_extra("specimen", "thermal.configurations")
+        self.amplitudes = QLineEdit()
+        self.amplitudes.setPlaceholderText("0.08, or Si 0.076, O 0.1")
+        self.amplitudes.editingFinished.connect(self._amplitudes_changed)
+        self._add("specimen", "amplitudes", "Vibration amplitude (Å)", self.amplitudes, "amplitude", vibrating)
+        for path in ("thermal.seed", "thickness_step_angstrom"):
+            self._add_extra("specimen", path)
+
+    def _build_calculation(self):
+        self._add_extra("calculation", "numerics.slice_thickness_angstrom")
+        for path in ("numerics.parametrization", "numerics.projection"):
+            self._add_choice("calculation", path)
+        for path in (
+            "numerics.focal_samples",
+            "microscope.beam_tilt_right_mrad",
+            "microscope.beam_tilt_up_mrad",
+            "probe.minimum_box_angstrom",
+        ):
+            self._add_extra("calculation", path)
+        self._add_choice("calculation", "numerics.device")
 
     def place_probe(self, right, up):
         """Put the still probe, or the scan area, at this distance from the specimen's middle."""
@@ -450,18 +354,16 @@ class MicroscopePanel(QFrame):
         self._show_extra()
         self._changed()
 
-    def _build_specimen(self, grid):
-        self._add_extra(grid, "thermal.configurations")
-        self.amplitudes = QLineEdit()
-        self.amplitudes.setPlaceholderText("0.08, or Si 0.076, O 0.1")
-        self.amplitudes.editingFinished.connect(self._amplitudes_changed)
-        self.extra_rows["amplitudes"] = (
-            grid,
-            labelled_row(grid, "Vibration amplitude (Å)", self.amplitudes, "amplitude"),
-            ALL_MODES - {"exit_wave"},
-        )
-        for path in ("thermal.seed", "thickness_step_angstrom"):
-            self._add_extra(grid, path)
+    # -- layout that is remembered --------------------------------------------
+    def expanded_sections(self):
+        return [key for key, section in self.sections.items() if section.expanded]
+
+    def set_expanded_sections(self, keys):
+        for key, section in self.sections.items():
+            section.set_expanded(key in keys)
+
+    def reset_layout(self):
+        self.set_expanded_sections([key for key, (_, expanded) in SECTIONS.items() if expanded])
 
     # -- reading and writing settings --------------------------------------
     def requested_modes(self):
@@ -531,7 +433,9 @@ class MicroscopePanel(QFrame):
         self.pixel_label.setText(
             f"About {pixel:.3g} Å per pixel" + (" before tilting" if all(specimen.pbc) else "") if pixel else ""
         )
-        self.pixel_label.setVisible(bool(pixel))
+        _section, grid, row, _modes = self.rows["pixel size"]
+        show_row(grid, row, bool(pixel))
+        self._settle()
 
     # -- presets ------------------------------------------------------------
     def _user_presets(self):
@@ -601,40 +505,14 @@ class MicroscopePanel(QFrame):
         return self.preset.currentText()
 
     # -- internals ----------------------------------------------------------
-    def _add_field(self, layout, name):
-        label, key, unit, factor, low, high, decimals, step = MICROSCOPE_FIELDS[name]
-        field = NumberField(0, low, high, decimals, step, unit)
-        field.valueChanged.connect(lambda value, n=name, f=factor: self._edited(n, value / f))
-        self.fields[name] = field
-        self.rows[name] = (layout, labelled_row(layout, label, field, key))
-
     def _edited(self, name, value):
         # Trim binary noise from the unit factor (5.1 / 0.1 = 50.99999999999999).
         self._microscope = replace(self._microscope, **{name: float(f"{value:.12g}")})
         self._changed()
 
-    def _used(self, path):
+    def _used(self, name):
         """Whether the chosen simulation types read this setting."""
-        modes = EXTRA_FIELDS[path][-1] if path in EXTRA_FIELDS else self.extra_rows[path][2]
-        return bool(modes & set(self.requested_modes()))
-
-    def _add_extra(self, layout, path):
-        label, key, unit, factor, low, high, decimals, step, unset, modes = EXTRA_FIELDS[path]
-        field = NumberField(low, low, high, decimals, step, unit)
-        if unset:
-            field.setSpecialValueText(unset)
-        field.valueChanged.connect(lambda value, p=path: self._extra_edited(p, value))
-        self.extra[path] = field
-        self.extra_rows[path] = (layout, labelled_row(layout, label, field, key), modes)
-
-    def _add_choice(self, layout, path):
-        label, key, options = CHOICES[path]
-        combo = QComboBox()
-        for value, text in options:
-            combo.addItem(text, value)
-        labelled_row(layout, label, combo, key)
-        combo.currentIndexChanged.connect(lambda _index, p=path, c=combo: self._store(p, c.currentData()))
-        self.choices[path] = combo
+        return bool(self.rows[name][3] & set(self.requested_modes()))
 
     def _extra_edited(self, path, value):
         factor, low, unset = EXTRA_FIELDS[path][3], EXTRA_FIELDS[path][4], EXTRA_FIELDS[path][8]
@@ -745,38 +623,35 @@ class MicroscopePanel(QFrame):
         self.grid_points.setValue(points)
 
     def _changed(self, *_):
-        modes = set(self.requested_modes())
-        tem, probe, diffraction = "tem" in modes, bool(modes & PROBES), bool(modes & {"diffraction", "cbed"})
-        lens = tem or probe
-        self.grid_points.setVisible(self.quality.currentData() == 0)
-        for widget, visible in (
-            (self.lens_title, lens),
-            (self.lens_box, lens),
-            (self.tem_box, tem),
-            (self.diffraction_title, diffraction),
-            (self.diffraction_box, diffraction),
-            (self.block_direct, "diffraction" in modes),
-            (self.block_help, "diffraction" in modes),
-            (self.scan_title, probe),
-            (self.scan_box, probe),
-            (self.detectors_label, "stem" in modes),
-        ):
-            widget.setVisible(visible)
-        for layout, row, used in self.extra_rows.values():
-            for column in range(3):
-                layout.itemAtPosition(row, column).widget().setVisible(bool(used & modes))
-        if not self.area.currentData():
-            for label in ("Area centre, right", "Area centre, up", "Area width", "Area height"):
-                layout, row, _ = self.extra_rows[label]
-                for column in range(3):
-                    layout.itemAtPosition(row, column).widget().setVisible(False)
-        self._show_summaries()
-        layout, row = self.rows["defocus_angstrom"]
-        for column in range(3):
-            layout.itemAtPosition(row, column).widget().setVisible(lens)
+        hidden = set() if self.area.currentData() else set(AREA_ROWS)
+        if self.quality.currentData():
+            hidden.add("grid points")
         changes = self._changed_from_preset()
         self.modified.setText(
             "Changed from preset: " + ", ".join(c[0].lower() + c[1:] for c in changes) if changes else ""
         )
-        self.modified.setVisible(bool(changes))
+        if not changes:
+            hidden.add("modified")
+        if not self.pixel_label.text():
+            hidden.add("pixel size")
+        used = set()
+        for name, (section, grid, row, _modes) in self.rows.items():
+            visible = self._used(name) and name not in hidden
+            show_row(grid, row, visible)
+            if visible:
+                used.add(section)
+        for key, section in self.sections.items():
+            section.setVisible(key in used)
+        self._show_summaries()
+        self._settle()
         self.changed.emit()
+
+    def _settle(self):
+        """Qt keeps the old height of a section whose rows were hidden, and would spread the others."""
+        for section in self.sections.values():
+            section.content.layout().invalidate()
+            section.content.updateGeometry()
+            section.layout().invalidate()
+            section.updateGeometry()
+        self._body.layout().invalidate()
+        self._body.layout().activate()

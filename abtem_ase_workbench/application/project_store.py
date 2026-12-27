@@ -13,12 +13,10 @@ can leave them in the file and read parts on demand (:class:`StoredArray`).
 Writes go to a temporary file and replace the destination only when complete.
 """
 
-from dataclasses import MISSING, dataclass, field
 import json
 import logging
 import math
 import os
-from pathlib import Path
 import struct
 import sys
 import tempfile
@@ -29,7 +27,8 @@ import typing
 import weakref
 import zipfile
 import zlib
-
+from dataclasses import MISSING, dataclass, field
+from pathlib import Path
 from typing import Any, ClassVar
 
 import numpy as np

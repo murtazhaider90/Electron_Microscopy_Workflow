@@ -10,8 +10,8 @@ each detector's image against the finest calculation, as a fraction of its mean.
 import json
 import sys
 
-from ase import Atoms
 import numpy as np
+from ase import Atoms
 
 from abtem_ase_workbench import backend
 from abtem_ase_workbench.core import (

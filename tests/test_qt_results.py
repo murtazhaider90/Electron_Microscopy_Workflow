@@ -1,8 +1,8 @@
 """Results, export and comparison widgets."""
 
-from dataclasses import replace
 import json
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -10,26 +10,29 @@ from ase.build import bulk
 from PIL import Image
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
-from PySide6.QtWidgets import QLabel, QMessageBox  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtWidgets import QLabel, QMessageBox, QWidget
 
-from abtem_ase_workbench.application.experiment import Alignment, load_comparison_record  # noqa: E402
+from abtem_ase_workbench.application.experiment import Alignment, load_comparison_record
 from abtem_ase_workbench.core import (
     DiffractionSettings,
     MicroscopeSettings,
-    NumericalSettings,  # noqa: E402
+    NumericalSettings,
     SimulationRequest,
     SpecimenSnapshot,
     TemSettings,
     WorkbenchError,
 )
-from abtem_ase_workbench.core.api import run_simulation  # noqa: E402
-from abtem_ase_workbench.core.models import SimulationResult  # noqa: E402
-from abtem_ase_workbench.gui_qt import compare_view, results_view  # noqa: E402
-from abtem_ase_workbench.gui_qt.compare_view import CompareView  # noqa: E402
-from abtem_ase_workbench.gui_qt.image_canvas import ImageCanvas, guarded  # noqa: E402
-from abtem_ase_workbench.gui_qt.results_view import ExportDialog, ResultsView, changed_inputs, export_items  # noqa: E402
-from abtem_ase_workbench.gui_qt.theme import apply_theme  # noqa: E402
+from abtem_ase_workbench.core.api import run_simulation
+from abtem_ase_workbench.core.models import SimulationResult
+from abtem_ase_workbench.gui_qt import compare_view, export_dialog, result_text
+from abtem_ase_workbench.gui_qt.boundary import guarded
+from abtem_ase_workbench.gui_qt.compare_view import CompareView
+from abtem_ase_workbench.gui_qt.export_dialog import ExportDialog, export_items
+from abtem_ase_workbench.gui_qt.image_canvas import ImageCanvas
+from abtem_ase_workbench.gui_qt.result_text import changed_inputs
+from abtem_ase_workbench.gui_qt.results_view import ResultsView
+from abtem_ase_workbench.gui_qt.theme import apply_theme
 
 pytestmark = pytest.mark.gui
 SILICON = SpecimenSnapshot.from_atoms(bulk("Si", cubic=True))
@@ -179,9 +182,8 @@ def test_guarded_slots_show_a_message_instead_of_raising(qtbot):
 
 
 # -------------------------------------------------------------- stale logic
-TEM_ONLY = {
-    name: 1.5
-    for name in (
+TEM_ONLY = dict.fromkeys(
+    (
         "defocus_angstrom",
         "cs_angstrom",
         "c5_angstrom",
@@ -191,8 +193,9 @@ TEM_ONLY = {
         "coma_angle_deg",
         "focal_spread_angstrom",
         "angular_spread_mrad",
-    )
-}
+    ),
+    1.5,
+)
 
 
 def variants():
@@ -241,7 +244,7 @@ def test_only_relevant_changes_make_a_result_stale(qtbot, change, modes):
         assert not view.is_stale
         view.set_current_setup(base.with_changes(**change))
         assert view.is_stale == (mode in modes)
-        assert view.stale_badge.isHidden() == (mode not in modes)
+        assert view.stale_label.isHidden() == (mode not in modes)
         assert bool(changed_inputs(base, base.with_changes(**change))) == (mode in modes)
         view.set_current_setup(None)
         assert not view.is_stale
@@ -249,26 +252,19 @@ def test_only_relevant_changes_make_a_result_stale(qtbot, change, modes):
 
 # ------------------------------------------------------------- results view
 def test_empty_state_and_narrow_layout(qtbot):
-    view = shown(qtbot, ResultsView(), 420, 700)
-    assert view.empty.isVisible() and not view.content.isVisible() and view.current is None
+    view = shown(qtbot, ResultsView(), 360, 600)
+    panels = [shown(qtbot, w, 250, 220) for w in (view.explorer, view.display, view.table)]
+    assert "No results yet" in view.canvas.placeholder and view.current is None and not view.display.isEnabled()
+    assert not any(view.actions[key].isEnabled() for key in ("use", "compare", "export", "remove", "measure"))
     view.export_current(), view.compare_current()
     view.add_result(make("diffraction"))
-    view.details_button.setChecked(True)
     qtbot.wait(20)
-    for widget in (
-        view.use_button,
-        view.compare_button,
-        view.export_button,
-        view.contrast,
-        view.canvas,
-        view.history,
-        view.table,
-        view.colormap,
-        view.compressed_badge,
-        view.beam_badge,
-    ):
-        right = widget.mapTo(view, QPoint(widget.width(), 0)).x()
-        assert widget.isVisible() and right <= 420, widget
+    assert view.display.isEnabled() and view.table.rowCount() > 10 and "Central beam hidden" in view.state_label.text()
+    for root in (view, *panels):
+        for widget in (root.canvas, root.toolbar) if root is view else root.findChildren(QWidget):
+            if widget.isVisible() and root is not view.table and not view.history.isAncestorOf(widget):
+                right = widget.mapTo(root, QPoint(widget.width(), 0)).x()
+                assert right <= root.width(), widget
 
 
 def test_history_selection_and_reuse(qtbot):
@@ -283,7 +279,7 @@ def test_history_selection_and_reuse(qtbot):
     view.history.setCurrentRow(0)
     assert view.current is first and view.brightness.isHidden()
     with qtbot.waitSignal(view.use_settings_requested) as signal:
-        view.use_button.click()
+        view.actions["use"].trigger()
     assert signal.args[0] is first.request
     view.clear()
     assert view.current is None and view.results == []
@@ -298,7 +294,7 @@ def test_display_changes_touch_neither_result_nor_staleness(qtbot):
     view.contrast.auto()
     view.colormap.setCurrentIndex(1)
     view.canvas.zoom_by(3)
-    view.measure_button.setChecked(True)
+    view.actions["measure"].setChecked(True)
     assert not view.is_stale
     np.testing.assert_array_equal(view.current.image, before)
     assert view.contrast.limits != (0.0, 1.0)
@@ -321,7 +317,7 @@ def test_diffraction_readout_and_compressed_brightness(qtbot):
     image[10, 15], image[6, 18], image[0, 0] = 1.0, 0.01, 1e-6
     view = shown(qtbot, ResultsView())
     view.add_result(make("diffraction", image))
-    assert view.compressed_badge.isVisible() and view.beam_badge.isVisible() and view.log_badge.isHidden()
+    assert view.display_notes()[:2] == ["Brightness compressed (display only)", "Central beam hidden"]
     assert view.canvas._shown[6, 18] == pytest.approx(0.5) and view.canvas._shown[0, 0] == 0
     view.canvas.set_cursor(18, 6)
     g = math.hypot(3 * 0.1, 4 * 0.05)
@@ -333,15 +329,19 @@ def test_diffraction_readout_and_compressed_brightness(qtbot):
     view.brightness.decades.setValue(2)
     assert view.canvas._shown[6, 18] == 0
     view.brightness.box.setChecked(False)
-    assert view.compressed_badge.isHidden() and view.canvas._shown[6, 18] == 0.01
+    assert "compressed" not in view.state_label.text() and view.canvas._shown[6, 18] == 0.01
 
 
 def test_older_log_scaled_results_are_not_compressed_again(qtbot):
     view = shown(qtbot, ResultsView())
     view.add_result(make("diffraction", log_scale=True))
-    assert view.log_badge.isVisible() and view.compressed_badge.isHidden() and not view.brightness.state[0]
+    assert (
+        "logarithmic scale" in view.state_label.text()
+        and "compressed" not in view.state_label.text()
+        and not view.brightness.state[0]
+    )
     view.add_result(make("diffraction"))
-    assert view.brightness.state == (True, 4.0) and view.log_badge.isHidden()
+    assert view.brightness.state == (True, 4.0) and "logarithmic" not in view.state_label.text()
 
 
 def test_display_state_round_trip(qtbot):
@@ -352,13 +352,13 @@ def test_display_state_round_trip(qtbot):
     view.colormap.setCurrentIndex(2)
     view.history.setCurrentRow(0)
     view.brightness.decades.setValue(6)
-    view.details_button.setChecked(True)
+    view.actions["axes"].setChecked(False)
     state = json.loads(json.dumps(view.display_state(), allow_nan=False))
     other = shown(qtbot, ResultsView())
     other.set_results(results)
     other.set_display_state(state)
     assert other.display_state() == state and other.current is results[0]
-    assert other.brightness.state == (True, 6.0)
+    assert other.brightness.state == (True, 6.0) and not other.canvas.show_axes
     other.history.setCurrentRow(1)
     assert other.contrast.limits == pytest.approx((0.2, 0.7))
     for damaged in (
@@ -376,7 +376,7 @@ def test_details_use_human_units(qtbot):
     request = SimulationRequest(SILICON, np.eye(3), microscope=microscope, provenance={"zone_axis_uvw": [1, 1, 0]})
     view = shown(qtbot, ResultsView())
     view.add_result(make(request=request, ctf_unsupported_ignored={"C5": 1.0}))
-    rows = dict(results_view.detail_rows(view.current))
+    rows = dict(result_text.detail_rows(view.current))
     assert rows["Defocus"] == "-6 nm (overfocus)" and rows["Spherical aberration (Cs)"] == "1.2 µm"
     assert rows["Thickness along beam (box)"] == "4.34 nm" and rows["Atoms simulated"] == "64"
     assert rows["Pixel size"] == "0.2 × 0.4 Å" and rows["Field of view"] == "0.6 × 0.8 nm"
@@ -403,6 +403,8 @@ def test_export_writes_everything_and_replaces_nothing(qtbot, tmp_path):
         dialog = ExportDialog(view.current, view.canvas, view)
         dialog.folder.setText(str(tmp_path))
         dialog.stem.setText("run")
+        assert dialog.decorated.isChecked()  # as on screen
+        dialog.decorated.setChecked(False)
         for box in dialog.boxes.values():
             box.setChecked(True)
         assert "already exists" in dialog.preview.text()
@@ -431,7 +433,7 @@ def test_export_reports_partial_failure(qtbot, tmp_path, monkeypatch):
     def fail(*_args):
         raise PermissionError("raw detail")
 
-    monkeypatch.setattr(results_view, "save_oriented_specimen", fail)
+    monkeypatch.setattr(export_dialog, "save_oriented_specimen", fail)
     dialog = ExportDialog(view.current, view.canvas, view)
     dialog.folder.setText(str(tmp_path))
     dialog.boxes["specimen"].setChecked(True)
@@ -472,12 +474,12 @@ def comparison(qtbot, tmp_path):
 
 def test_linking_needs_calibration(comparison):
     view = comparison
-    assert not view.calibrated and not view.link_box.isEnabled() and view.calibration_label.isVisible()
+    assert not view.calibrated and not view.actions["link"].isEnabled() and view.calibration_label.isVisible()
     assert "ncalibrated" in view.experiment_pane.caption.text() and view.experiment_canvas.scale_bar() is None
     view.pixel_field.setValue(0.02)
-    assert view.calibrated and view.experiment.calibration_source == "entered" and view.link_box.isEnabled()
+    assert view.calibrated and view.experiment.calibration_source == "entered" and view.actions["link"].isEnabled()
     assert view.calibration_label.isHidden() and view.experiment_canvas.scale_bar() is not None
-    view.link_box.setChecked(True)
+    view.actions["link"].setChecked(True)
     view.experiment_canvas.zoom_by(3, QPointF(60, 70))
     (a, scale_a), (b, scale_b) = view.experiment_canvas.view(), view.simulation_canvas.view()
     assert a == pytest.approx(b) and scale_a == pytest.approx(scale_b)
@@ -488,7 +490,7 @@ def test_linking_needs_calibration(comparison):
         offsets += [(spot.x() - canvas.width() / 2, spot.y() - canvas.height() / 2)]
     assert offsets[0] == pytest.approx(offsets[1], abs=1.5)
     view.pixel_field.setValue(0)
-    assert not view.link_box.isChecked() and not view.link_box.isEnabled()
+    assert not view.actions["link"].isChecked() and not view.actions["link"].isEnabled()
 
 
 def test_alignment_undo_reset_and_untouched_originals(comparison):
@@ -516,15 +518,15 @@ def test_overlay_blink_and_profile(comparison):
     view = comparison
     view.pixel_field.setValue(0.02)
     view.set_view("overlay")
-    assert view.experiment_pane.isHidden() and view.overlay_panel.isVisible()
+    assert view.experiment_pane.isHidden() and view.sections["overlay"].isVisible()
     view.opacity_slider.setValue(0)
     np.testing.assert_allclose(view.simulation_canvas._shown, view.result_data.image)
     view.set_view("blink")
     assert "Simulation" in view.simulation_pane.caption.text()
-    view.switch_button.click()
+    view.actions["switch"].trigger()
     assert "Experiment" in view.simulation_pane.caption.text()
     view.set_view("side")
-    view.profile_button.setChecked(True)
+    view.actions["profile"].setChecked(True)
     view.simulation_canvas.set_line(((10, 10), (20, 10)))
     distance, unit, curves = view.profiles()
     assert unit == "nm" and distance[-1] == pytest.approx(0.2)
@@ -539,7 +541,7 @@ def test_comparison_is_saved_with_a_complete_record(comparison, tmp_path):
     view = comparison
     view.pixel_field.setValue(0.02)
     view.set_alignment(Alignment(1.0, -0.5, 12.0, True, view.alignment.centre))
-    view.profile_button.setChecked(True)
+    view.actions["profile"].setChecked(True)
     (tmp_path / "cmp.json").write_text("mine")
     for mode, expected in (("side", "cmp_2"), ("overlay", "cmp_3")):
         view.set_view(mode)
@@ -579,9 +581,9 @@ def test_unreadable_experiment_is_explained(qtbot, tmp_path, monkeypatch):
     with pytest.raises(WorkbenchError):
         view.open_experiment(tmp_path / "a.dm4")
     monkeypatch.setattr(compare_view.QFileDialog, "getOpenFileName", lambda *a, **k: (str(tmp_path / "a.dm4"), ""))
-    view.open_button.click()
-    box = view.findChild(QMessageBox)
-    assert "TIFF" in box.informativeText()
+    view.actions["open"].trigger()
+    (box,) = view.message_area.messages()
+    assert box.isVisible() and "TIFF" in box.informativeText()
     box.close()
 
 
