@@ -322,3 +322,11 @@ def test_a_probe_box_holds_whole_repeats():
     assert record["commensurate_search_max_repetitions"] is None and record["potential_periodic"] is False
     _, record = prepare_potential(sheet(), 32)
     assert record["specimen_type"] == "2d_periodic" and record["prepared_cell_angstrom"][2][2] == 9
+
+
+def test_a_thickness_series_takes_the_slice_ends_nearest_to_each_step():
+    """Eight slices of 1.25 Å end at 1.25, 2.5 … 10 Å; every 3 Å gives 2.5, 6.25, 8.75 and the end."""
+    potential = SimpleNamespace(slice_thickness=(1.25,) * 8)
+    assert _planes_nearest(potential, 3.0) == (-1, 1, 4, 6, 7)
+    assert _planes_nearest(potential, 5.0) == (-1, 3, 7)  # 10 Å is the end, and counted once
+    assert _planes_nearest(potential, 40.0) == (-1, 7)
