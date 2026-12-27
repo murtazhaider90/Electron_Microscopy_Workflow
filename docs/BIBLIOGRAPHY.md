@@ -9,7 +9,9 @@ was read at the publisher.
 | --- | --- |
 | M. I. Aroyo (ed.), *International Tables for Crystallography*, vol. A, *Space-group symmetry*, 2nd online edition, IUCr (2016). [doi:10.1107/97809553602060000114](https://doi.org/10.1107/97809553602060000114) | Crystallography |
 | J. M. Cowley and A. F. Moodie, "The scattering of electrons by atoms and crystals. I. A new theoretical approach", *Acta Cryst.* **10**, 609 (1957). [doi:10.1107/S0365110X57002194](https://doi.org/10.1107/S0365110X57002194) | Physics |
+| R. Datta, S. Kobri M. and S. Mahato, "Fundamentals and applications of aberration corrected high resolution transmission electron microscopy in materials science", [arXiv:2603.23958](https://arxiv.org/abs/2603.23958) | Physics |
 | M. De Graef, *Introduction to Conventional Transmission Electron Microscopy*, Cambridge University Press (2003). [doi:10.1017/CBO9780511615092](https://doi.org/10.1017/CBO9780511615092) | Crystallography, Physics |
+| R. Erni, *Aberration-Corrected Imaging in Transmission Electron Microscopy*, Imperial College Press (2015). Cited through Datta *et al.* [doi:10.1142/p960](https://doi.org/10.1142/p960) | Physics |
 | K. Fan and A. J. Hoffman, "Some metric inequalities in the space of matrices", *Proc. Am. Math. Soc.* **6**, 111 (1955). [doi:10.1090/S0002-9939-1955-0067841-7](https://doi.org/10.1090/S0002-9939-1955-0067841-7) | Mathematics |
 | M. Gajdardziska-Josifovska *et al.*, *Ultramicroscopy* **50**, 285 (1993), abstract. [doi:10.1016/0304-3991(93)90197-6](https://doi.org/10.1016/0304-3991%2893%2990197-6) | Verification |
 | D. Goldberg, "What every computer scientist should know about floating-point arithmetic", *ACM Comput. Surv.* **23**, 5 (1991). [doi:10.1145/103162.103163](https://doi.org/10.1145/103162.103163) | Mathematics |
@@ -28,8 +30,10 @@ was read at the publisher.
 | I. Lobato and D. Van Dyck, "An accurate parameterization for scattering factors, electron densities and electrostatic potentials for neutral atoms that obey all physical constraints", *Acta Cryst.* A **70**, 636 (2014). [doi:10.1107/S205327331401643X](https://doi.org/10.1107/S205327331401643X) | Physics |
 | J. Madsen and T. Susi, "The abTEM code: transmission electron microscopy from first principles", *Open Res. Europe* **1**, 24 (2021). [doi:10.12688/openreseurope.13015.2](https://doi.org/10.12688/openreseurope.13015.2) | Mathematics, Physics |
 | J. C. Meyer *et al.*, *Nature* **446**, 60 (2007). [doi:10.1038/nature05545](https://doi.org/10.1038/nature05545) | Verification |
+| C. A. Mizzi and L. D. Marks, "The role of surfaces in flexoelectricity", *J. Appl. Phys.* **129**, 224102 (2021). [doi:10.1063/5.0048920](https://doi.org/10.1063/5.0048920) | Physics |
 | K. Müller *et al.*, "Atomic electric fields revealed by a quantum mechanical approach to electron picodiffraction", *Nat. Commun.* **5**, 5653 (2014). [doi:10.1038/ncomms6653](https://doi.org/10.1038/ncomms6653) | Physics |
 | P. D. Nellist and S. J. Pennycook, "Incoherent imaging using dynamically scattered coherent electrons", *Ultramicroscopy* **78**, 111 (1999). [doi:10.1016/S0304-3991(99)00017-0](https://doi.org/10.1016/S0304-3991%2899%2900017-0) | Physics |
+| M. O'Keeffe and J. C. H. Spence, "On the average Coulomb potential (Φ₀) and constraints on the electron density in crystals", *Acta Cryst.* A **50**, 33 (1994), abstract. [doi:10.1107/S010876739300474X](https://doi.org/10.1107/S010876739300474X) | Physics |
 | C. Ophus, "A fast image simulation algorithm for scanning transmission electron microscopy", *Adv. Struct. Chem. Imaging* **3**, 13 (2017). [doi:10.1186/s40679-017-0046-1](https://doi.org/10.1186/s40679-017-0046-1) | Physics |
 | L.-M. Peng, G. Ren, S. L. Dudarev and M. J. Whelan, "Robust parameterization of elastic and absorptive electron atomic scattering factors", *Acta Cryst.* A **52**, 257 (1996). [doi:10.1107/S0108767395014371](https://doi.org/10.1107/S0108767395014371) | Physics |
 | A. P. Pogany and P. S. Turner, "Reciprocity in electron diffraction and microscopy", *Acta Cryst.* A **24**, 103 (1968). [doi:10.1107/S0567739468000136](https://doi.org/10.1107/S0567739468000136) | Physics |
@@ -43,6 +47,7 @@ was read at the publisher.
 | T. Susi *et al.*, *Ultramicroscopy* **197**, 16 (2019). [doi:10.1016/j.ultramic.2018.11.002](https://doi.org/10.1016/j.ultramic.2018.11.002) | Verification |
 | E. Tillotson *et al.*, *2D Mater.* **13**, 025007 (2026), an interlaboratory study. Its ± is the expanded uncertainty (k = 2). [doi:10.1088/2053-1583/ae2ca1](https://doi.org/10.1088/2053-1583/ae2ca1) | Verification |
 | M. Tripathi *et al.*, "Implanting germanium into graphene", *ACS Nano* **12**, 4641 (2018). [doi:10.1021/acsnano.8b01191](https://doi.org/10.1021/acsnano.8b01191) | Verification |
+| S. Uhlemann and M. Haider, "Residual wave aberrations in the first spherical aberration corrected transmission electron microscope", *Ultramicroscopy* **72**, 109 (1998), not read. [doi:10.1016/S0304-3991(97)00102-2](https://doi.org/10.1016/S0304-3991%2897%2900102-2) | Physics |
 | D. Van Dyck, "Is the frozen phonon model adequate to describe inelastic phonon scattering?", *Ultramicroscopy* **109**, 677 (2009). [doi:10.1016/j.ultramic.2009.01.001](https://doi.org/10.1016/j.ultramic.2009.01.001) | Physics |
 | S. Yamashita *et al.*, "Atomic number dependence of Z contrast in scanning transmission electron microscopy", *Sci. Rep.* **8**, 12325 (2018). [doi:10.1038/s41598-018-30941-5](https://doi.org/10.1038/s41598-018-30941-5) | Verification |
 

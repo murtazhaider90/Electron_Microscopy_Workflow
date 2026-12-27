@@ -177,6 +177,12 @@ Therefore the IAM can be good for diffracted beams and poor for $`V_0`$.
 [Verification](VERIFICATION.md#strength-of-the-potential) compares five crystals. Do not derive
 thickness from the phase between a specimen and vacuum.
 
+This is a limit of the model, not of the program. Mizzi and Marks [22] add up published factors of
+neutral atoms and get 13.8 V for silicon and 18.4 V for MgO, against 13.95 V and 18.55 V here. Factors
+of Mg²⁺ and O²⁻ ions give them 12.6 V, close to the measured 13.0 V: MgO is wrong here because
+its charge transfer is missing. O'Keeffe and Spence [23] explain why this number depends so much on
+the outermost electrons. *(*`test_mean_inner_potential_is_a_sum_over_free_atoms`*)*
+
 ### Projection and slices
 
 **Established.** A thin layer only needs the potential integrated through it,
@@ -204,8 +210,8 @@ requested, with half slices at both ends of a crystal. The record holds the list
   Low angles hardly notice. High angles do: a single carbon atom under a 20 mrad probe at 200
   kV loses 43<!--=between256--> % of its signal between 80 and 135 mrad when it lies between the points of a
   0.059 Å grid, and 13<!--=between512--> % with 0.029 Å. Equal atoms can therefore differ in a dark-field image
-  for no physical reason. Use a fine grid for high-angle detectors, and compare with finite
-  projection, which does not place atoms this way.
+  for no physical reason. The setting `projection="infinite_exact"` removes this error, see
+  [Numerics](NUMERICS.md#atoms-between-grid-points).
 - *The box wraps sideways.* All FFTs are periodic across the beam. For a finite specimen
   `periodic=False` stops atoms from being repeated, but the tail of an atom at the edge of the
   box still appears on the other side, and so does the wave. Vacuum around the specimen is the
@@ -371,7 +377,60 @@ and $m$ the symmetry about the axis:
 | Fifth order $`C_5`$ and others | $`C_{50}`$, $`C_{52}, C_{54}, C_{56}`$ | $`\tfrac16\alpha^6(\dots)`$ | As above |
 
 Books differ in the sign of $\chi$, in what they call the coefficient of coma (here with the
-factor 1/3), and in the reference of $`\phi`$. Convert before copying numbers.
+factor 1/3), and in the reference of $`\phi`$. Convert before copying numbers, as follows.
+
+### Other notations for aberrations
+
+`core.aberrations` converts between three notations. All give the same path difference
+$`W = \lambda\chi/2\pi`$. Write $`\omega = \alpha e^{i\phi}`$, with $`\phi`$ counted from screen
+right to screen up.
+
+- **Krivanek** [10] uses two components for each term instead of a size and a direction:
+  $`W = \sum \frac{\alpha^{n+1}}{n+1}\,(C_{nm,a}\cos m\phi + C_{nm,b}\sin m\phi)`$. So
+  $`C_{nm,a} = C_{nm}\cos m\phi_{nm}`$ and $`C_{nm,b} = C_{nm}\sin m\phi_{nm}`$.
+- **Uhlemann and Haider** [24] use complex coefficients. In the form given by Erni [25] and in the
+  review [26], eq. 5, $W$ is the real part of
+
+```math
+\begin{aligned}
+&\tfrac12C_1\omega\bar\omega+\tfrac12A_1\bar\omega^2+B_2\omega^2\bar\omega+\tfrac13A_2\bar\omega^3
++\tfrac14C_3(\omega\bar\omega)^2+S_3\omega^3\bar\omega+\tfrac14A_3\bar\omega^4
++B_4\omega^3\bar\omega^2+D_4\omega^4\bar\omega+\tfrac15A_4\bar\omega^5\\
+&+\tfrac16C_5(\omega\bar\omega)^3+S_5\omega^4\bar\omega^2+R_5\omega^5\bar\omega+\tfrac16A_5\bar\omega^6 .
+\end{aligned}
+```
+
+| Aberration | abTEM | Uhlemann, Haider | $`C_{nm}`$ = | $`\phi_{nm}`$ = |
+| --- | --- | --- | --- | --- |
+| Defocus | C10 = −defocus | $`C_1`$ | $`C_1`$ | |
+| Twofold astigmatism | C12 | $`A_1`$ | $`\lvert A_1\rvert`$ | $`+\arg(A_1)/2`$ |
+| Axial coma | C21 | $`B_2`$ | $`3\lvert B_2\rvert`$ | $`-\arg B_2`$ |
+| Threefold astigmatism | C23 | $`A_2`$ | $`\lvert A_2\rvert`$ | $`+\arg(A_2)/3`$ |
+| Spherical, third order | C30 | $`C_3`$ | $`C_3`$ | |
+| Star | C32 | $`S_3`$ | $`4\lvert S_3\rvert`$ | $`-\arg(S_3)/2`$ |
+| Fourfold astigmatism | C34 | $`A_3`$ | $`\lvert A_3\rvert`$ | $`+\arg(A_3)/4`$ |
+| Fourth-order coma | C41 | $`B_4`$ | $`5\lvert B_4\rvert`$ | $`-\arg B_4`$ |
+| Three-lobe | C43 | $`D_4`$ | $`5\lvert D_4\rvert`$ | $`-\arg(D_4)/3`$ |
+| Fivefold astigmatism | C45 | $`A_4`$ | $`\lvert A_4\rvert`$ | $`+\arg(A_4)/5`$ |
+| Spherical, fifth order | C50 | $`C_5`$ | $`C_5`$ | |
+| Fifth-order star | C52 | $`S_5`$ | $`6\lvert S_5\rvert`$ | $`-\arg(S_5)/2`$ |
+| Fifth-order rosette | C54 | $`R_5`$ | $`6\lvert R_5\rvert`$ | $`-\arg(R_5)/4`$ |
+| Sixfold astigmatism | C56 | $`A_5`$ | $`\lvert A_5\rvert`$ | $`+\arg(A_5)/6`$ |
+
+The factors follow by comparing both sums term by term. The minus signs appear where $\omega$ has the
+higher power. Some published tables and programs give 1/4 in place of 1/5 for $`B_4`$ and $`D_4`$.
+That does not follow from the formula above; ask which formula your program uses.
+
+```python
+from abtem_ase_workbench.core.aberrations import from_haider, microscope_settings
+
+report = {"C1": -40.0, "A1": (25.0, 23.0), "B2": (300.0, -63.0)}  # Å, phase in degrees
+lens = MicroscopeSettings(voltage_kv=300, **microscope_settings(from_haider(report)))
+```
+
+**What this cannot settle.** The direction in which *your* corrector program counts $\phi$, how the
+picture is turned against the lens, and the sign of its defocus. Record a tableau with one strong,
+known aberration and compare. No report of a real corrector was available here.
 
 *Weak phase object.* With $`\psi = 1 + i\sigma v`$ and an even $\chi$, the image intensity to
 first order is
@@ -732,8 +791,11 @@ s \le \frac{\lambda}{4\alpha_0} .
 ```
 
 At 200 kV and 20 mrad this is 0.313<!--=nyquist--> Å. The program's automatic step is 0.9 of it, 0.282<!--=step--> Å,
-reduced so that a whole number fits the area. The end point is left out, because it equals the
-start for a repeating crystal. A coarser step may hide detail or produce moiré patterns with
+reduced so that a whole number fits the area. The area
+is divided into whole pixels, and **the probe stands in the middle of each**, at
+$`x_k = x_0 + (k + \tfrac12)\,s_x`$. So the picture, its scale and the chosen area show true positions, and the
+picture of a crystal is exactly one repeat. Until version 2.1 the probe stood at the left and lower
+edge of its pixel, which displaced every scan by half a step to the right and up. A coarser step may hide detail or produce moiré patterns with
 the lattice.
 
 **Source size.** The electron source has a finite image on the specimen. Its points are
@@ -826,9 +888,9 @@ more positions than plane waves.
 
 **Interpolation.** With a factor $f$ only one plane wave in $f$ along each direction is used,
 $f^2$ times fewer. A coarser aperture means a smaller period, $L/f$, and the probe is cut out
-of a window of that size. $f = 1$ is exact. For $f > 1$ the probe has to fit into the window: a
-box of 15 Å with $f = 2$ leaves 7.5 Å. **The minimum box is not enlarged for you.** Multiply it
-by $f$ to keep the same room.
+of a window of that size. $f = 1$ is exact. For $f > 1$ the probe has to fit into the window, so the
+program repeats a crystal until its box is $f$ times the smallest box that you set. The grid is
+not enlarged: raise it by $f$ to keep the pixel. [Numerics](NUMERICS.md#prism) has measured errors.
 
 **Limits here.** PRISM is refused
 
@@ -899,6 +961,30 @@ Anisotropic amplitudes are not available in the window.
 `test_vibration_amplitude_is_per_axis_and_independent` and
 `test_vibration_equals_native_frozen_phonons`.
 
+### Partly occupied sites
+
+The same average describes a random alloy. With `occupancy.configurations` above 0, every copy fills
+each shared or partly empty site at random, with the fractions of the file, after the crystal has been
+repeated to the size of the box. Averaged intensities then hold
+
+```math
+\underbrace{\Bigl\lvert\sum_j \bar f_j\,e^{-2\pi i g\cdot r_j}\Bigr\rvert^2}_{\text{spots of the mean crystal}}
++ \underbrace{\sum_j \overline{\lvert f_j - \bar f_j\rvert^2}}_{\text{between the spots}},
+\qquad \overline{\lvert f-\bar f\rvert^2} = c(1-c)\,\lvert f_A - f_B\rvert^2
+```
+
+for one thin layer, where $c$ is the fraction of element $A$. The second part is the monotonic
+scattering of Laue. *A virtual crystal*, one averaged potential on every site, gives only the first part:
+too little signal at high angles, for the reason given above for $`f_e`$ with a Debye–Waller factor.
+abTEM has no setting for it. A script can add the arrays of two potentials.
+
+**Assumptions.** Sites are independent: no ordering, no clusters, no neighbours that avoid each other.
+Atoms stay on the average site although their sizes differ. The box repeats sideways, so correlations
+over the length of the box exist. Copies are few compared with the columns of a real specimen.
+
+**Checked by** `test_random_alloy_has_the_mean_spots_and_laue_diffuse_scattering`: both parts agree
+within three standard errors of 2 % for a layer of Cu₀.₆C₀.₄, with values from pure elements.
+
 ## 15. Beam tilt and thickness series
 
 **Beam tilt.** A plane wave tilted by $\tau$ shifts sideways by $\delta z\tan\tau$ in each
@@ -967,6 +1053,9 @@ Tests without a file name are in `test_documented_physics.py` or `test_audit_abt
 | Centre of mass, quadrants | `engine.run_4dstem`, `engine._dpc` | `test_4dstem_equals_native_abtem_and_adds_up`, `test_electrons_are_deflected_towards_an_atom` |
 | PRISM and its refusals | `engine._scan`, `core.api.validate_request` | `test_prism_without_interpolation_equals_multislice`, `test_impossible_settings_are_explained` |
 | Vibration | `backend._add_vibration` | `test_vibration_weakens_spots_by_the_debye_waller_factor` |
+| Notations of aberrations | `core.aberrations` | `test_aberration_notation.py` |
+| Partly occupied sites | `specimen_tools.occupied_copies`, `backend._add_arrangements` | `test_random_copies.py` |
+| Atoms placed exactly | `core.placement` | `test_atom_placement.py` |
 | Beam tilt, thickness | `backend._plane_wave`, `backend._thickness_planes` | `test_positive_beam_tilt_sends_electrons_to_the_right`, `test_thickness_series_equals_separate_thinner_crystals` |
 
 Run them with
@@ -1038,6 +1127,21 @@ slices that were used, the engine's defocus, the noise seed and the versions of 
 21. A. H. Larsen *et al.*, "The atomic simulation environment—a Python library for working with
     atoms", *J. Phys.: Condens. Matter* **29**, 273002 (2017).
     [doi:10.1088/1361-648X/aa680e](https://doi.org/10.1088/1361-648X/aa680e)
+
+22. C. A. Mizzi and L. D. Marks, "The role of surfaces in flexoelectricity", *J. Appl. Phys.* **129**,
+    224102 (2021). [doi:10.1063/5.0048920](https://doi.org/10.1063/5.0048920)
+23. M. O'Keeffe and J. C. H. Spence, "On the average Coulomb potential (Φ₀) and constraints on the
+    electron density in crystals", *Acta Cryst.* A **50**, 33 (1994).
+    [doi:10.1107/S010876739300474X](https://doi.org/10.1107/S010876739300474X). Abstract read
+24. S. Uhlemann and M. Haider, "Residual wave aberrations in the first spherical aberration corrected
+    transmission electron microscope", *Ultramicroscopy* **72**, 109 (1998).
+    [doi:10.1016/S0304-3991(97)00102-2](https://doi.org/10.1016/S0304-3991%2897%2900102-2). Not
+    read here; the formula was taken from 26
+25. R. Erni, *Aberration-Corrected Imaging in Transmission Electron Microscopy*, Imperial
+    College Press (2015). [doi:10.1142/p960](https://doi.org/10.1142/p960). Cited through 26
+26. R. Datta, S. Kobri M. and S. Mahato, "Fundamentals and applications of aberration corrected high
+    resolution transmission electron microscopy in materials science",
+    [arXiv:2603.23958](https://arxiv.org/abs/2603.23958)
 
 What abTEM does was read from the source of versions 1.1.0 and 1.0.10. Both were run by the
 tests.

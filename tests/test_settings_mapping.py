@@ -245,3 +245,23 @@ def test_every_atom_keeps_its_identity_up_to_the_engine(atoms, seed):
             assert len(source) == 1 and turned.numbers[source[0]] == number
             steps = (place - turned.positions[source[0]]) @ np.linalg.inv(cell)
             assert np.allclose(steps, np.rint(steps), atol=1e-9)
+
+
+@pytest.mark.parametrize("page", ["ABTEM", "ASE"])
+def test_capability_tables_are_complete_and_modest(page):
+    """Every feature has a class, and nothing counts as tested whose own row says that it was not."""
+    text = (PAGE.parent / f"{page}_CAPABILITIES.md").read_text(encoding="utf-8")
+    seen = 0
+    for table in re.split(r"\n\s*\n", text):
+        lines = [line for line in table.splitlines() if line.startswith("|")]
+        if not lines or not lines[0].rstrip(" |").endswith("Class"):
+            continue
+        for line in lines[2:]:
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            letters = set(cells[-1].split())
+            assert len(cells) == lines[0].count("|") - 1 and "S" in letters and letters <= set("GSTtIR"), line
+            assert len(letters & set("TtI")) == 1, line
+            if re.search(r"^(Not verified|Never run|\*\*Never|Loads|Ran$)", cells[-2]):
+                assert "I" in letters, line
+            seen += 1
+    assert seen > 40

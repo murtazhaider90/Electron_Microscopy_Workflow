@@ -57,7 +57,8 @@ Each was found by measurement. None is changed inside abTEM.
 | PRISM has no beam tilt | Both | Refuses the combination |
 | PRISM with interpolation *f* uses only 1/*f* of the box | Both | Makes the box *f* times larger |
 | An atom at −10⁻¹⁷ Å is left out | 1.0.10 | Rounds to zero; counts the atoms |
-| An atom between grid points loses scattering at high angles, up to 43 % in one coarse case | Both | Warns, with the grid that is needed |
+| An atom between grid points loses scattering at high angles, up to 43 % in one coarse case. The correction in `integrals.sinc` lacks a factor π | Both | Warns, with the grid that is needed. The option `infinite_exact` places atoms exactly |
+| A ring detector within one probe semi-angle of the grid's limit is accepted, and its signal is up to 43 % too weak | Both | Warns since 2.2 |
 | Slices may be thinner than requested, so a fixed number of them is not a fixed thickness | 1.1.0 | Picks the slice boundary nearest to each multiple |
 | Probe defocus counts from the entrance face, image defocus from the exit face | Both | Converts both to the middle of the specimen |
 | Angular spread in mrad, other angles in radians | Both | Converts, with tests |
@@ -80,6 +81,8 @@ Saving and opening a project, and repeating a run, return the same numbers (A
 ## Open points
 
 - Graphics cards are untested.
-- The names of higher aberrations follow abTEM. They were not compared with a real corrector.
-- Scan pixels are drawn from their position to the right and up, so a scan appears shifted by half
-  a step against the true positions.
+- The names of higher aberrations follow abTEM. Conversions from two other notations are tested against the
+  published formulas, not against a real corrector.
+
+Closed in 2.2: scan pixels were drawn from their position to the right and up, so a scan appeared
+shifted by half a step. The probe now stands in the middle of each pixel (`test_scan_geometry.py`).
