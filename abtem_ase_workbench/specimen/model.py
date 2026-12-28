@@ -5,14 +5,17 @@ from math import gcd
 
 import numpy as np
 from ase import Atom, Atoms
-from ase.data import atomic_numbers, covalent_radii, reference_states
+from ase.calculators.singlepoint import SinglePointCalculator
+from ase.constraints import FixAtoms
+from ase.data import atomic_masses, atomic_numbers, chemical_symbols, covalent_radii, reference_states
 from ase import build, io
 from ase.cell import Cell
 from ase.cluster import Icosahedron, Decahedron, Octahedron
 from ase.neighborlist import natural_cutoffs
 from scipy.spatial import cKDTree
 from ..core.errors import WorkbenchError
-from ..core.specimen_tools import cut_finite_specimen, fit_tilt_safe_box, zone_axis_view
+from ..core.specimen_tools import (cut_finite_specimen, fit_tilt_safe_box, fixed_mask,
+                                   make_supercell, with_fixed, zone_axis_view)
 from ..orientation import set_view_axes, zone_axis_direction, plane_normal_direction
 
 MAX_ATOMS = 200_000            # refuse to build or repeat beyond this
@@ -63,6 +66,80 @@ def bonded_pairs(atoms, cutoffs):
     keep = (pairs["v"] < cutoffs[i] + cutoffs[j]) & ((i != j) | shifts.any(axis=1))
     i, j, shifts = i[keep], j[keep], shifts[keep]
     return i, j, shifts - home[j] + home[i]
+
+
+def same_structure(a, b):
+    """Whether two structures agree in everything stored with them.
+
+    ``Atoms.__eq__`` compares elements, positions, cell and boundaries only, so
+    an edit of tags, moments or fixed atoms would count as "nothing changed".
+    """
+    def described(atoms):
+        out = []
+        for constraint in atoms.constraints:
+            try:
+                out.append(constraint.todict())
+            except (AttributeError, NotImplementedError):
+                out.append(repr(constraint))
+        return repr(out)
+    return (a == b and a.arrays.keys() == b.arrays.keys()
+            and all(np.array_equal(v, b.arrays[k]) for k, v in a.arrays.items())
+            and np.array_equal(a.get_celldisp(), b.get_celldisp())
+            and described(a) == described(b) and repr(a.info) == repr(b.info))
+
+
+def change_elements(atoms, indices, numbers):
+    """Assign atomic numbers in place, as ASE does, and reset masses set by hand.
+
+    ASE keeps an explicit mass when the element changes. A mass of gold on a
+    carbon atom would silently spoil later dynamics or vibration amplitudes.
+    """
+    indices = np.asarray(indices, int)
+    numbers = np.broadcast_to(np.asarray(numbers, int), indices.shape)
+    changed = atoms.numbers[indices] != numbers
+    atoms.numbers[indices] = numbers
+    if atoms.has("masses"):
+        atoms.arrays["masses"][indices[changed]] = atomic_masses[numbers[changed]]
+
+
+def measure(atoms, indices):
+    """Text for one to four atoms in the order given; distances in Å, angles in degrees.
+
+    Values are ASE's ``get_distance``, ``get_angle`` and ``get_dihedral`` for the
+    atoms as drawn (``mic=False``). In a repeating specimen the value between the
+    nearest copies (``mic=True``) is added where it differs.
+    """
+    i = [int(k) for k in indices]
+    names = [f"{chemical_symbols[atoms.numbers[k]]}{k + 1}" for k in i]
+    if len(i) == 1:
+        text = "{} at ({:.3f}, {:.3f}, {:.3f}) Å".format(names[0], *atoms.positions[i[0]])
+        for name, array in (("tag", "tags"), ("moment", "initial_magmoms"), ("charge", "initial_charges")):
+            if atoms.has(array) and np.any(atoms.arrays[array][i[0]]):
+                text += f", {name} {np.array2string(np.asarray(atoms.arrays[array][i[0]]), precision=3)}"
+        return text + (", fixed" if fixed_mask(atoms)[i[0]] else "")
+    if not 2 <= len(i) <= 4:
+        return ""
+    nearest = bool(atoms.pbc.any()) and atoms.cell.rank == 3
+
+    def value(function, *args, unit):
+        drawn = function(*args)
+        digits = 3 if unit == " Å" else 1
+        text = f"{drawn:.{digits}f}{unit}"
+        if nearest:
+            close = function(*args, mic=True)
+            if abs(close - drawn) > 0.5 * 10 ** -digits:
+                text += f" (nearest copies {close:.{digits}f}{unit})"
+        return text
+    try:
+        if len(i) == 2:
+            return f"{names[0]}–{names[1]} {value(atoms.get_distance, *i, unit=' Å')}"
+        if len(i) == 3:
+            corners = [(1, 0, 2), (0, 1, 2), (0, 2, 1)]
+            return "Angles " + ", ".join(
+                f"at {names[b]} {value(atoms.get_angle, i[a], i[b], i[c], unit='°')}" for a, b, c in corners)
+        return f"Dihedral {'–'.join(names)} {value(atoms.get_dihedral, *i, unit='°')}"
+    except (ZeroDivisionError, ValueError):  # coincident or collinear atoms
+        return "–".join(names) + ": no angle is defined"
 
 
 def validated_axes(value):
@@ -165,7 +242,7 @@ class Specimen:
     """
     def __init__(self, atoms=None, history_limit=100):
         self._atoms = deepcopy(atoms if atoms is not None else Atoms())
-        self.selection = set()
+        self._selection, self._order = set(), []
         self.view = View()
         if not isinstance(history_limit, int) or history_limit < 1:
             raise ValueError("History limit must be a positive integer.")
@@ -175,6 +252,22 @@ class Specimen:
         self.edits = ()            # labels of the structure edits since reset()
         self._undo, self._redo = [], []
         self.observers = []
+
+    @property
+    def selection(self):
+        return self._selection
+
+    @selection.setter
+    def selection(self, indices):
+        chosen = set(indices)
+        kept = [i for i in self._order if i in chosen]
+        self._order = kept + sorted(chosen.difference(kept))
+        self._selection = chosen
+
+    @property
+    def selection_order(self):
+        """Selected atoms in the order they were chosen (needed for dihedrals)."""
+        return list(self._order)
 
     def __len__(self):
         return len(self._atoms)
@@ -244,8 +337,12 @@ class Specimen:
         if result is not None:
             candidate = result
         self._validated(candidate)
-        if not force and candidate == self._atoms and candidate.arrays.keys() == self._atoms.arrays.keys():
+        if not force and same_structure(candidate, self._atoms):
             return False
+        # Stored energies and forces belong to the old geometry. ASE's writers
+        # would save them as if they were true of the new one.
+        if isinstance(candidate.calc, SinglePointCalculator) and candidate.calc.calculation_required(candidate, []):
+            candidate.calc = None
         self._atoms = candidate
         self.revision += 1
         keep = self.selection if selection is None else selection
@@ -362,9 +459,38 @@ class Specimen:
     def change(self, symbol):
         indices = sorted(self.selection)
         number = element_number(symbol)
-        def change(a):
-            a.numbers[indices] = number
-        self.edit("Change element", change)
+        self.edit("Change element", lambda a: change_elements(a, indices, number))
+
+    def rotate_selected(self, angle, axis, center=None):
+        """Turn the selected atoms by ``angle`` degrees (right-hand rule) about
+        ``axis`` through ``center``, by default their mean position. Uses ASE."""
+        indices = sorted(self.selection)
+        axis = np.asarray(axis, dtype=float)
+        if not np.isfinite(axis).all() or np.linalg.norm(axis) < 1e-9 or not np.isfinite(angle):
+            raise WorkbenchError("bad_direction", "The rotation needs an angle and a direction that is not zero.")
+
+        def rotate(a):
+            if indices:
+                part = Atoms(numbers=a.numbers[indices], positions=a.positions[indices])
+                part.rotate(angle, axis, center=part.positions.mean(axis=0) if center is None else center)
+                a.positions[indices] = part.positions
+        self.edit("Rotate atoms", rotate)
+
+    def set_fixed(self, fixed):
+        """Add the selected atoms to the ``FixAtoms`` constraint, or release them.
+
+        Fixed atoms matter to relaxation and dynamics only. As in ASE's own
+        window, they can still be moved by hand and never affect an image.
+        """
+        indices = sorted(self.selection)
+
+        def edit(a):
+            mask = fixed_mask(a)
+            mask[indices] = fixed
+            others = [c for c in a.constraints if not isinstance(c, FixAtoms)]
+            with_fixed(a, mask)
+            a.set_constraint([*a.constraints, *others])
+        self.edit("Fix atoms" if fixed else "Release atoms", edit)
 
     def set_cell(self, cell, scale_atoms=False):
         self.edit("Cell", lambda a: a.set_cell(cell, scale_atoms=scale_atoms))
@@ -382,7 +508,7 @@ class Specimen:
         p = np.asarray(matrix)
         if p.shape != (3, 3) or not np.isfinite(p).all() or np.any(p != np.rint(p)) or abs(np.linalg.det(p)) < 0.5:
             raise ValueError("Supercell matrix must be nonsingular integer 3×3.")
-        self.edit("Supercell", lambda a: build.make_supercell(a, p.astype(int)), selection=())
+        self.edit("Supercell", lambda a: make_supercell(a, p.astype(int)), selection=())
 
     def wrap(self):
         self.edit("Wrap", lambda a: a.wrap())
@@ -442,12 +568,14 @@ class Specimen:
             segments = np.stack([start, end], axis=1).reshape(-1, 3)
         edges = []
         if cell and a.cell.array.any():
+            origin = a.get_celldisp().ravel()  # ASE draws the cell from here
             for corner in product((0, 1), repeat=3):
                 for axis in range(3):
                     if corner[axis] == 0:
                         other = list(corner)
                         other[axis] = 1
-                        edges.extend([np.asarray(corner) @ a.cell.array, np.asarray(other) @ a.cell.array])
+                        edges.extend([origin + np.asarray(corner) @ a.cell.array,
+                                      origin + np.asarray(other) @ a.cell.array])
         return segments, np.asarray(edges, dtype=float).reshape(-1, 3)
 
 

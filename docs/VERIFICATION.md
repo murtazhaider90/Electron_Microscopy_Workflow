@@ -7,14 +7,38 @@ program: ASE's own drawing, a second simulation program, and published measureme
 **In short.** Angles, spot positions and missing spots agree. Spot intensities agree
 with other software, and with experiment to within about 15 % for the strong graphene
 spots. Most of that difference is chemical bonding, which this kind of simulation
-leaves out. One bilayer ratio and the average potential of some crystals are
-clearly too high. No complete micrograph has been compared with experiment.
+leaves out. Dark-field signals of atoms and thin sheets are within about 10 % of
+published measurements. One bilayer ratio and the average potential of some crystals
+are clearly too high. No complete micrograph has been compared with experiment.
 
+- [Three kinds of checks](#three-kinds-of-checks)
 - [Is it the angle you see?](#is-it-the-angle-you-see)
 - [Does it agree with other software?](#does-it-agree-with-other-software)
 - [Does it agree with experiment?](#does-it-agree-with-experiment)
 - [Found and fixed on the way](#found-and-fixed-on-the-way)
 - [What has not been checked](#what-has-not-been-checked)
+
+## Three kinds of checks
+
+They answer different questions, and one cannot replace another.
+
+| Kind | Question | Compared with | Where |
+| --- | --- | --- | --- |
+| **Numerical verification** | Are the equations solved correctly? | abTEM and ASE called directly, formulas, a multislice written by hand, Bloch waves | [abTEM audit](audit/ABTEM_LAYER_AUDIT.md), [ASE audit](audit/ASE_LAYER_AUDIT.md), below |
+| **Regression** | Is it still what it was? | Stored reference values, storage and replay, all tests on every change | [Testing](../TESTING.md) |
+| **Experimental validation** | Do the equations describe the measurement? | Published measurements | [Below](#does-it-agree-with-experiment) |
+
+How large a difference is accepted:
+
+| Comparison | Tolerance in the tests | Reason |
+| --- | --- | --- |
+| With ASE or abTEM, same settings | 10⁻¹² Å; 2 × 10⁻⁵ of the maximum | Rounding of 64-bit and 32-bit numbers |
+| With a formula | 1 to 5 % | The formula's own approximation, or the number of random copies |
+| With Bloch waves | 1.6 % of the beam for silicon, 2.5 % for gold | The reference averages the crystal along the beam |
+| With experiment | 12 % for detector signals, others as listed below | Independent atoms, unknown details of the experiments |
+
+A tolerance was never widened to make a failing comparison pass. Comparisons that disagree are
+listed as such. The error from grid and slices is a separate matter: see [Numerics](NUMERICS.md).
 
 ## Is it the angle you see?
 
@@ -56,6 +80,21 @@ The scattering factors are the published Lobato tables in both programs, so thes
 checks test the calculation, not the tables. The reference file also holds results
 with the independent Weickenmeier-Kohl tables. At about 60 Å they differ from the
 Lobato ones by 0.4 to 4 %, and by 9 % for gold.
+
+**Convergent beams.** For a cone of 5 mrad at 200 kV the discs do not overlap, so each point of
+each disc belongs to one direction of the beam. py4DSTEM solved the problem separately for about
+350 directions.
+
+| Crystal along [001] | Thickness | Largest rms difference in a disc, incident beam = 1 | Lowest correlation of a disc |
+| --- | --- | --- | --- |
+| Silicon | 109 Å | 0.014 | 0.985 |
+| Silicon | 217 Å | 0.009 | 0.999 |
+| Gold | 20 Å | 0.021 | 0.89 |
+| Gold | 61 Å | 0.021 | **−0.68** (220 disc) |
+
+In silicon the intensity inside a disc changes by up to 0.73 of the beam, and the program follows
+it. In gold the discs differ clearly, for the reason given next. Print every disc with
+`python tests/test_cbed_references.py`.
 
 **Why gold agrees less.** The reference averages the crystal along the beam. The
 program keeps its atomic layers, which scatter some electrons into extra rings. This
@@ -109,6 +148,25 @@ calculated. The sign depends on the stacking.
   calculates 3.8 for ideal layers. Real layers are rippled by a few degrees [3], which
   weakens the second order.
 
+### Dark-field signals
+
+| Quantity | Measured | Program | Difference |
+| --- | --- | --- | --- |
+| Germanium over carbon atom in graphene, 60 kV, 80 to 300 mrad | 21.5 ± 0.9 [9] | 19.4 | −10 % |
+| MoS₂ over graphene, 80 kV, exponent *n* for detectors from 48, 62 and 97 mrad | 1.69, 1.74, 1.90 [10] | 1.70, 1.80, 1.84 | Signal +2, +10, −10 % |
+| WS₂ over MoS₂, the same detectors | 1.33, 1.30, 1.33 [10] | 1.25, 1.33, 1.48 | Signal −5, +2, +10 % |
+
+The exponent *n* describes the mean signal as the sum of Z^n over the atoms per area.
+
+- The authors of [9] simulate 21.8 with another program and other scattering factors. The value here
+  is for a sharp probe and a germanium atom in the plane of the sheet. A blurred source lowers it to
+  17.3 at 1 Å. The published text does not give the source size.
+- The probe angle of [10] is not stated. The values are for 25 mrad with vibration. Between 20 and
+  30 mrad they change by up to 0.07.
+- For the widest detector the exponent between MoS₂ and WS₂ rises in the simulation, but not in the
+  experiment. This has not been explained. Real detectors are not equally sensitive everywhere,
+  which is not modelled.
+
 ### Strength of the potential
 
 | Quantity | Measured | Program | Difference |
@@ -149,6 +207,10 @@ for those.
    [doi:10.1016/0304-3991(93)90197-6](https://doi.org/10.1016/0304-3991%2893%2990197-6)
 8. Table 2 of [PMC8086158](https://pmc.ncbi.nlm.nih.gov/articles/PMC8086158/table/table2),
    57.7 and 59.5 × 10⁻⁴ Å².
+9. M. Tripathi *et al.*, *ACS Nano* **12**, 4641 (2018).
+   [doi:10.1021/acsnano.8b01191](https://doi.org/10.1021/acsnano.8b01191)
+10. S. Yamashita *et al.*, *Sci. Rep.* **8**, 12325 (2018).
+   [doi:10.1038/s41598-018-30941-5](https://doi.org/10.1038/s41598-018-30941-5)
 
 Numbers were taken from the text, tables and abstracts of these papers. No curve was
 read off a published figure.
@@ -156,6 +218,9 @@ read off a published figure.
 Run it with `pytest --run-slow tests/test_published_experiments.py`, or print every
 value and redraw the figure with
 `python tests/published_experiments.py docs/images/experiment_check.png`.
+
+The dark-field values come from `python tests/published_stem.py`, tested in
+`tests/test_published_stem.py`.
 
 ## Found and fixed on the way
 
@@ -168,7 +233,9 @@ These checks are not a formality. They found errors that no internal test had sh
 | Driving the ASE window | Fixed atoms not turned, repeated views stacked, settings changed by the preview |
 | Published graphene intensities | With abTEM 1.0.10, an atom whose coordinate was a rounding error below zero was left out without a message. Fe along [111] lost 4 of 12 atoms |
 
-The last one is corrected before the engine is called, and a run now stops if the
+| A published ratio of atom signals | A chosen scan area was placed relative to the calculation box, not the specimen (before release) |
+
+The graphene one is corrected before the engine is called, and a run now stops if the
 engine would use fewer atoms than the specimen has. The Windows installer was never
 affected, because it contains abTEM 1.1.0.
 
@@ -182,4 +249,7 @@ affected, because it contains abTEM 1.1.0.
 - The published numbers are for thin, light materials and for silicon. Thick or heavy
   specimens were compared with software only.
 - The comparisons use a flat, clean, resting specimen. Real ones are none of these.
-- STEM, thermal vibration, beam damage and detector blur are not modelled.
+- Source size, dose, beam tilt, higher aberrations, 4D-STEM and differential phase contrast were
+  compared with formulas and with abTEM, not with measurements.
+- Calculation on a graphics card was never run.
+- [Limitations](LIMITATIONS.md) lists what is not modelled.

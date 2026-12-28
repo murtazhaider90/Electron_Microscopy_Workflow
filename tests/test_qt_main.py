@@ -421,10 +421,10 @@ def test_small_windows_show_one_complete_pane(window, qtbot, size):
     qtbot.waitUntil(lambda: not window.pane_button.isVisible() and window.results.width() > 400)
 
 
-def test_diffraction_sweep_varies_voltage_only(qtbot):
+def test_diffraction_sweep_offers_no_lens_settings(qtbot):
     dialog = SweepDialog(request(mode="diffraction"))
     qtbot.addWidget(dialog)
-    assert list(dialog.rows) == ["voltage_kv"]
+    assert list(dialog.rows) == ["voltage_kv", "numerics.grid_points", "numerics.slice_thickness_angstrom"]
     dialog.accept()
     assert {r.mode for r in dialog.plan.requests()} == {"diffraction"}
 

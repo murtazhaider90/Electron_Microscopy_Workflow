@@ -44,6 +44,8 @@ xvfb-run -a -s "-screen 0 1600x1000x24" pytest --run-slow --run-gui   # Linux
 - a scientific fix has a test that fails without it, and an orientation fix has a
   test with an asymmetric specimen
 - new scientific controls have help text, including the unit
+- numbers in the science pages that carry a hidden tag such as `<!--=key-->` still match;
+  a test recomputes them
 - user-visible changes are listed in `CHANGELOG.md`
 - the pull request does one thing, on its own branch
 
@@ -57,10 +59,12 @@ xvfb-run -a -s "-screen 0 1600x1000x24" pytest --run-slow --run-gui   # Linux
 | `abtem_ase_workbench/specimen` | Specimen editing model and the 3D canvas |
 | `abtem_ase_workbench/backend.py` | Calls to ASE and abTEM |
 | `abtem_ase_workbench/gui.py` | The legacy ASE/Tk plugin |
+| `abtem_ase_workbench/scripting.py`, `examples/scripts` | Running a user's own Python files |
 | `emworkbench` | Start-up, logs and the installation check |
 | `packaging` | Icon and Windows installer |
 
 `core` and `application` must not import Qt, VisPy or Tk. A test checks this.
+[Architecture](docs/ARCHITECTURE.md#adding-a-simulation-type) lists the steps for a new simulation type.
 
 ## Release
 

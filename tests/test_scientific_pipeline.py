@@ -305,8 +305,13 @@ def test_hidden_abtem_orthogonalization_is_recorded(monkeypatch):
     prepared = captured[0]
     assert len(prepared) > len(atoms)
     np.testing.assert_allclose(prepared.cell.array, direct.cell.array, atol=1e-8, rtol=0)
-    np.testing.assert_allclose(prepared.positions, direct.positions, atol=1e-8, rtol=0)
-    np.testing.assert_array_equal(prepared.numbers, direct.numbers)
+    # Every atom of abTEM's own cut is present exactly once. The order may differ,
+    # and an atom may sit at the opposite, equivalent face of the box.
+    apart = (prepared.positions[:, None] - direct.positions[None]) / np.diag(direct.cell.array)
+    apart = np.abs((apart - np.rint(apart)) * np.diag(direct.cell.array)).max(axis=2)
+    same = (apart < 1e-8) & (prepared.numbers[:, None] == direct.numbers[None])
+    np.testing.assert_array_equal(same.sum(axis=0), 1)
+    np.testing.assert_array_equal(same.sum(axis=1), 1)
     from test_scientific_resolution import assert_lattice_equivalent
     assert_lattice_equivalent(prepared, oriented)
     preparation = meta['preparation']
@@ -314,7 +319,7 @@ def test_hidden_abtem_orthogonalization_is_recorded(monkeypatch):
     assert preparation['preparation_occurred'] is True
     assert preparation['orthogonalization_occurred'] is True
     assert preparation['exact_rigid_geometry_preserved'] is True
-    assert preparation['method'] == 'abtem_unstrained_commensurate_cut'
+    assert preparation['method'] == 'exact_integer_supercell'
     assert preparation['prepared_atom_count'] == len(prepared)
     assert preparation['source_oriented_atom_count'] == len(atoms)
     np.testing.assert_allclose(preparation['prepared_cell_angstrom'], prepared.cell.array,

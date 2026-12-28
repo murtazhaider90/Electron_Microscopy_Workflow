@@ -5,7 +5,8 @@
 
 A desktop application that shows how a specimen may look in a transmission
 electron microscope. Open or build an atomic model, turn it to the angle you want,
-choose a microscope, and simulate a TEM image or a diffraction pattern. The view
+choose a microscope, and simulate images (TEM, STEM) or diffraction patterns (parallel
+beam, CBED, 4D-STEM). The view
 on screen is exactly the orientation that is simulated. You do not need to write
 code. Atomic structures are handled by [ASE](https://ase-lib.org) and electron
 scattering by [abTEM](https://abtem.readthedocs.io).
@@ -67,14 +68,19 @@ through each step, and what to do when a simulation stops.
 - Build crystals, surfaces, nanoparticles, nanotubes and 2D sheets, then edit
   atoms, cell, repeats and vacuum, with undo
 - Orient by dragging, zone axis [u v w], plane normal (h k l) or an exact matrix
-- Simulate TEM images with defocus, Cs, C5, astigmatism, coma, focus spread,
-  angular spread and electron dose
+- Simulate TEM images with defocus, Cs, C5, astigmatism, coma and higher aberrations,
+  focus spread, angular spread, objective aperture and electron dose
+- Simulate STEM images with any ring detectors (BF, ADF, HAADF) or quadrants (DPC),
+  convergent-beam diffraction, 4D-STEM and exit waves
+- Include thermal vibration (frozen phonons), beam tilt and thickness series
 - Simulate plane-wave diffraction, similar to selected-area diffraction, and read
   d-spacings from it
 - Run defocus series and other parameter sweeps
 - Compare a result with your own image side by side
 - Save everything in one project file, export images with a full record of the
-  settings, and export a bundle that repeats a run
+  settings, unscaled numbers for analysis, and a bundle that repeats a run
+- Run your own Python scripts with all of ASE and abTEM, and send the results back to
+  the window
 
 ## Limits
 
@@ -84,11 +90,11 @@ through each step, and what to do when a simulation stops.
   specimen to tilt freely.
 - **2D materials** that repeat can only be viewed face on. Cut a finite piece to
   tilt one.
-- **Not modelled:** thermal vibration, inelastic scattering, bonding, beam damage,
-  the detector response, the objective aperture, and convergent beams (STEM,
-  CBED).
-- **Grey levels are relative.** Each result is scaled from its own darkest to its
-  own brightest pixel, so it is not a detector count.
+- **Not modelled:** inelastic scattering, bonding, beam damage and the detector
+  response. [All limitations](docs/LIMITATIONS.md).
+- **Grey levels are relative.** Each picture is scaled from its own darkest to its
+  own brightest pixel. The unscaled numbers assume an ideal detector.
+- **Scans take time.** A STEM image needs one calculation for every probe position.
 - **Presets are starting points,** not calibrations. Enter your instrument's
   values.
 - A simulated image that matches yours does not prove that the model is right.
@@ -102,6 +108,7 @@ support, and how to compare them with your own.
 | --- | --- |
 | ASE's own drawing, ten specimens at many angles | Atoms within 0.08 Å |
 | py4DSTEM, an independent program, seven crystals | Spot intensities within a few per cent, gold 7 % |
+| py4DSTEM, every point of convergent-beam discs | Silicon: correlation 0.985 or better. Gold: within 0.02 of the beam |
 | Published tilt data for two-layer graphene | Spots vanish and peak within 1° of the published angles |
 | Measured spot intensities of graphene | Within about 15 %, mostly because bonding is not modelled |
 | A complete experimental micrograph | Not done yet |
@@ -157,7 +164,8 @@ Tkinter (`sudo apt install python3-tk` on Debian and Ubuntu).
 abtem-ase-gui structure.cif
 ```
 
-In the ASE window, choose **Tools → Electron Microscopy Workbench**. `run_gui.py`
+`emw --ase-workbench structure.cif` and **Tools → Open specimen in the ASE window…** open it
+too. In the ASE window, choose **Tools → Electron Microscopy Workbench**. `run_gui.py`
 does the same from a source folder. `install.py` adds the tool to your ASE
 installation permanently by editing ASE's own files, keeping a backup; `python
 install.py --uninstall` reverses it.
@@ -179,9 +187,13 @@ result that disagrees with your microscope?
 
 - [User guide](docs/USER_GUIDE.md)
 - [For experimentalists](docs/EXPERIMENTALISTS.md)
-- [Methods, with equations](docs/METHODS.md)
+- [Scripts](docs/SCRIPTING.md)
+- [Microscopy physics](docs/MICROSCOPY_PHYSICS.md), [mathematics of orientation](docs/MATHEMATICAL_FOUNDATIONS.md),
+  [crystallography](docs/CRYSTALLOGRAPHY.md) and [numerics](docs/NUMERICS.md)
+- What is available: [ASE](docs/capabilities/ASE_CAPABILITIES.md), [abTEM](docs/capabilities/ABTEM_CAPABILITIES.md)
 - [Science notes](docs/SCIENCE_NOTES.md)
 - [Verification against software and experiment](docs/VERIFICATION.md)
+- [Limitations](docs/LIMITATIONS.md)
 - [Changelog](CHANGELOG.md)
 - [All documents](docs/README.md)
 

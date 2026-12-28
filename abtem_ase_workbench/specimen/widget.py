@@ -6,7 +6,8 @@ from PySide6 import QtCore, QtGui, QtWidgets as Qt
 from vispy import app, scene
 from ase.data import chemical_symbols
 from ase.data.colors import jmol_colors
-from .model import Specimen, build_specimen, display_radii, element_number
+from ..core.specimen_tools import fixed_mask, occupancy_problem
+from .model import Specimen, build_specimen, change_elements, display_radii, element_number
 
 app.use_app('pyside6')
 log = logging.getLogger(__name__)
@@ -201,7 +202,8 @@ class SpecimenCanvas(Qt.QWidget):
         self.bonds = scene.visuals.Line(color='#8b98a8', width=3, **line)
         self.markers = scene.visuals.Markers(parent=self.viewport.scene, spherical=True, light_ambient=0.35)
         self.rings = scene.visuals.Markers(parent=self.viewport.scene)
-        for order, visual in enumerate((self.cell, self.bonds, self.markers, self.rings)):
+        self.fixed_marks = scene.visuals.Markers(parent=self.viewport.scene)
+        for order, visual in enumerate((self.cell, self.bonds, self.markers, self.fixed_marks, self.rings)):
             visual.order = order
             visual.visible = False
             visual.set_gl_state('translucent', depth_test=visual is not self.rings)
@@ -215,7 +217,7 @@ class SpecimenCanvas(Qt.QWidget):
         self._action = None
         self._geometry_key = None
         self._geometry = None
-        self._atom_key = None
+        self._atom_key = self._fixed_key = None
         self.canvas.events.mouse_press.connect(self._mouse_press)
         self.canvas.events.mouse_move.connect(self._mouse_move)
         self.canvas.events.mouse_release.connect(self._mouse_release)
@@ -274,6 +276,13 @@ class SpecimenCanvas(Qt.QWidget):
             self._atom_cache = (colors, display_radii(atoms, self.show_bonds), np.unique(atoms.numbers).tolist())
             self._atom_key = key
         return self._atom_cache
+
+    def _fixed(self):
+        """Mask of the atoms held by FixAtoms, rebuilt only when needed."""
+        if self._fixed_key != self.model.revision:
+            self._fixed_cache = fixed_mask(self.model.structure)
+            self._fixed_key = self.model.revision
+        return self._fixed_cache
 
     def element_list(self):
         return self._atom_data()[2]
@@ -352,6 +361,14 @@ class SpecimenCanvas(Qt.QWidget):
         if chosen:
             self.rings.set_data(pos=pos[chosen], face_color=(0, 0, 0, 0), edge_color='#ffffff',
                                 size=np.maximum(2 * radii[chosen] * scale, 4) + 3, edge_width=2)
+        fixed = np.flatnonzero(self._fixed())
+        self.fixed_marks.visible = len(fixed) > 0
+        if len(fixed):  # a cross, as in ASE's own window
+            # Just in front of its own atom, so that a nearer atom hides it. VisPy gives
+            # a sphere a depth of one diameter, not one radius.
+            front = pos[fixed] - np.column_stack([np.zeros((len(fixed), 2)), 2 * radii[fixed] * scale + 2])
+            self.fixed_marks.set_data(pos=front.astype(np.float32), symbol='x', face_color='#10161d', edge_color='#ffffff',
+                                      size=np.clip(1.1 * radii[fixed] * scale, 5, 40), edge_width=1)
         bonds = self.show_bonds and not self.bonds_hidden()
         key = (self.model.revision, bonds, self.show_cell)
         if key != self._geometry_key:
@@ -441,7 +458,7 @@ class SpecimenCanvas(Qt.QWidget):
             i = self.atom_at(event.pos)
             selection = set(self.model.selection) if toggle else set()
             if i is not None:
-                selection.symmetric_difference_update({i})
+                selection.symmetric_difference_update({i})  # the model remembers the order
             self.model.select(selection)
 
     def _wheel(self, event):
@@ -596,6 +613,9 @@ class SpecimenEditor(Qt.QWidget):
         if path:
             self.model.open(path)
             self.viewer.fit()
+            problem = occupancy_problem(self.model.structure)
+            if problem:
+                Qt.QMessageBox.warning(self, 'Specimen', problem)
 
     def save_file(self):
         path, _ = Qt.QFileDialog.getSaveFileName(self, 'Save structure', 'specimen.extxyz', 'Extended XYZ (*.extxyz);;All files (*)')
@@ -619,7 +639,7 @@ class SpecimenEditor(Qt.QWidget):
             def edit(a):
                 a.positions[selected] += displacement
                 if number is not None:
-                    a.numbers[selected] = number
+                    change_elements(a, selected, number)
             self.model.edit('Edit selected atoms', edit)
 
     def direction(self, plane):
