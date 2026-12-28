@@ -104,5 +104,5 @@ from abtem_ase_workbench.core import SimulationRequest, SpecimenSnapshot
 from abtem_ase_workbench.core.api import run_simulation
 
 result = run_simulation(SimulationRequest(SpecimenSnapshot.from_atoms(read("particle.xyz")), np.eye(3)))
-numbers = result.named("No noise").array      # unscaled, row 0 at the top
+numbers = result.named("No noise").array  # unscaled, row 0 at the top
 ```

@@ -1,0 +1,1729 @@
+{
+ "2.0.0": {
+  "axes": [
+   [
+    0.43415327406296383,
+    0.8520737766754295,
+    0.29237170472273677
+   ],
+   [
+    -0.8321047088941657,
+    0.25497576785407916,
+    0.4925333605385309
+   ],
+   [
+    0.3451270607422211,
+    -0.4571188433102413,
+    0.8197131663174273
+   ]
+  ],
+  "checksum": "533530ce2e48ed6aea809978f33ce9ac3010cc0ba464fb1887420c8b54e8af86",
+  "results": [
+   {
+    "arrays": {},
+    "channels": {},
+    "image": [
+     [
+      64,
+      64
+     ],
+     "<f8",
+     "df4f5d5441d119044977d17a65fc0cc924e61df7e81e0caef669a1eb5e53c998"
+    ],
+    "metadata": {
+     "abtem_version": "1.1.0",
+     "accelerating_voltage": 80000.0,
+     "actual_sampling_angstrom": [
+      0.22987390121593648,
+      0.22987390121593648
+     ],
+     "ase_version": "3.30.0",
+     "ase_view_axes": [
+      [
+       0.43415327406296383,
+       0.8520737766754295,
+       0.29237170472273677
+      ],
+      [
+       -0.8321047088941657,
+       0.25497576785407916,
+       0.4925333605385309
+      ],
+      [
+       0.3451270607422211,
+       -0.4571188433102413,
+       0.8197131663174273
+      ]
+     ],
+     "boundary_kind": "finite",
+     "crop_origin_xy_pixels": [
+      0,
+      0
+     ],
+     "crop_shape_xy": [
+      64,
+      64
+     ],
+     "ctf_parameters": {
+      "C5": 0.0,
+      "Cs": 1200.0,
+      "angular_spread": 0.0012,
+      "angular_spread_units": "rad",
+      "astigmatism": 0.0,
+      "astigmatism_angle": 0.0,
+      "coma": 0.0,
+      "coma_angle": 0.0,
+      "engine_angular_spread_mrad": 1.2,
+      "focal_spread": 8.0,
+      "gaussian_spread": null
+     },
+     "ctf_unsupported_ignored": {},
+     "defocus": 0.0,
+     "defocus_reference": "specimen_centre",
+     "display_normalization": "min_max_to_0_1",
+     "electron_dose": 50000.0,
+     "electron_dose_units": "electrons/angstrom^2",
+     "engine_defocus_angstrom": 7.355964838909967,
+     "field_of_view_angstrom": [
+      14.711929677819935,
+      14.711929677819935
+     ],
+     "grid_control": "potential_gpts",
+     "image_presentation": "ase_gui_screen",
+     "image_size": 64,
+     "input_file": null,
+     "measurement_axis_order": [
+      "x",
+      "y"
+     ],
+     "measurement_shape_xy": [
+      64,
+      64
+     ],
+     "noise_applied": true,
+     "orientation_transform": "ase_view_matrix",
+     "orthogonalized": false,
+     "output_image": null,
+     "pixel_area_angstrom2": 0.05284201046023412,
+     "preparation": {
+      "commensurate_search_max_repetitions": null,
+      "engine_settings": {
+       "device": "cpu",
+       "origin_angstrom": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "parametrization": "lobato",
+       "plane": "xy",
+       "projection": "infinite"
+      },
+      "exact_rigid_geometry_preserved": true,
+      "geometry_tolerance_angstrom": 1e-08,
+      "method": "finite_axis_aligned_box",
+      "oriented_cell_angstrom": [
+       [
+        14.711929677819935,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        14.711929677819935,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        14.711929677819935
+       ]
+      ],
+      "orthogonalization_occurred": false,
+      "pbc": [
+       false,
+       false,
+       false
+      ],
+      "potential_periodic": false,
+      "preparation_occurred": false,
+      "prepared_atom_count": 4,
+      "prepared_cell_angstrom": [
+       [
+        14.711929677819935,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        14.711929677819935,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        14.711929677819935
+       ]
+      ],
+      "real_space_grid_sampling_angstrom": [
+       0.22987390121593648,
+       0.22987390121593648
+      ],
+      "real_space_grid_shape_xy": [
+       64,
+       64
+      ],
+      "slice_thickness_angstrom": [
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623
+      ],
+      "source_oriented_atom_count": 4,
+      "specimen_centre_to_exit_face_angstrom": 7.355964838909967,
+      "specimen_type": "finite"
+     },
+     "request_id": "f70bea271d3548fbb8ca155aa96cdf5a",
+     "requested_sampling_angstrom": 0.05,
+     "returned_array_shape": [
+      64,
+      64
+     ],
+     "returned_axis_order": [
+      "y_down",
+      "x"
+     ],
+     "rng_seed": 12345,
+     "rotate_cell": false,
+     "rotation_angle": 0.0,
+     "rotation_applied": true,
+     "rotation_axis": "z",
+     "rotation_mode": "finite_particle",
+     "sampling": 0.05,
+     "sampling_semantics": "legacy_requested_real_space_sampling",
+     "source_cell_angstrom": [
+      [
+       14.711929677819935,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       14.711929677819935,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       14.711929677819935
+      ]
+     ],
+     "specimen_checksum_sha256": "533530ce2e48ed6aea809978f33ce9ac3010cc0ba464fb1887420c8b54e8af86",
+     "structure_pbc": [
+      false,
+      false,
+      false
+     ],
+     "timestamp": "2026-12-27T15:16:50",
+     "wave_resolution": 64,
+     "xyz_rotation": null
+    },
+    "request": {
+     "diffraction": {
+      "block_direct_beam": true,
+      "log_scale": false,
+      "max_angle_mrad": null
+     },
+     "label": "Gr\u00f6\u00dfe \u00fc",
+     "microscope": {
+      "angular_spread_mrad": 1.2,
+      "astigmatism_angle_deg": 0.0,
+      "astigmatism_angstrom": 0.0,
+      "c5_angstrom": 0.0,
+      "coma_angle_deg": 0.0,
+      "coma_angstrom": 0.0,
+      "cs_angstrom": 1200.0,
+      "defocus_angstrom": 0.0,
+      "focal_spread_angstrom": 8.0,
+      "preset_id": "lv80",
+      "voltage_kv": 80.0
+     },
+     "mode": "tem",
+     "numerics": {
+      "grid_points": 64
+     },
+     "provenance": {},
+     "purpose": "full",
+     "request_id": "f70bea271d3548fbb8ca155aa96cdf5a",
+     "schema": 1,
+     "specimen": {
+      "atoms": 4,
+      "boundary_kind": "finite",
+      "checksum": "533530ce2e48ed6aea809978f33ce9ac3010cc0ba464fb1887420c8b54e8af86",
+      "pbc": [
+       false,
+       false,
+       false
+      ],
+      "revision": 0,
+      "source": "asymmetric particle"
+     },
+     "tem": {
+      "dose_per_angstrom2": 50000.0,
+      "seed": 12345
+     },
+     "view_axes": [
+      [
+       0.43415327406296383,
+       0.8520737766754295,
+       0.29237170472273677
+      ],
+      [
+       -0.8321047088941657,
+       0.25497576785407916,
+       0.4925333605385309
+      ],
+      [
+       0.3451270607422211,
+       -0.4571188433102413,
+       0.8197131663174273
+      ]
+     ]
+    }
+   },
+   {
+    "arrays": {},
+    "channels": {},
+    "image": [
+     [
+      43,
+      43
+     ],
+     "<f8",
+     "639ffa07de7f188dc740386f8308f5e63b9aba6130941ac44e9da6916b29b364"
+    ],
+    "metadata": {
+     "abtem_version": "1.1.0",
+     "accelerating_voltage": 80000.0,
+     "actual_real_space_sampling_angstrom": [
+      0.22987390121593648,
+      0.22987390121593648
+     ],
+     "angular_sampling_mrad": [
+      2.8383197499813884,
+      2.8383197499813884
+     ],
+     "ase_version": "3.30.0",
+     "ase_view_axes": [
+      [
+       0.43415327406296383,
+       0.8520737766754295,
+       0.29237170472273677
+      ],
+      [
+       -0.8321047088941657,
+       0.25497576785407916,
+       0.4925333605385309
+      ],
+      [
+       0.3451270607422211,
+       -0.4571188433102413,
+       0.8197131663174273
+      ]
+     ],
+     "block_direct": true,
+     "boundary_kind": "finite",
+     "crop_origin_xy_pixels": [
+      0,
+      0
+     ],
+     "crop_shape_xy": [
+      43,
+      43
+     ],
+     "display_normalization": "min_max_to_0_1",
+     "grid_control": "potential_gpts",
+     "image_presentation": "ase_gui_screen",
+     "image_size": 64,
+     "input_file": null,
+     "log_scale": false,
+     "max_angle_mrad": null,
+     "measurement_axis_order": [
+      "kx",
+      "ky"
+     ],
+     "measurement_shape_xy": [
+      43,
+      43
+     ],
+     "mode": "diffraction",
+     "orientation_transform": "ase_view_matrix",
+     "orthogonalized": false,
+     "output_image": null,
+     "preparation": {
+      "commensurate_search_max_repetitions": null,
+      "engine_settings": {
+       "device": "cpu",
+       "origin_angstrom": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "parametrization": "lobato",
+       "plane": "xy",
+       "projection": "infinite"
+      },
+      "exact_rigid_geometry_preserved": true,
+      "geometry_tolerance_angstrom": 1e-08,
+      "method": "finite_axis_aligned_box",
+      "oriented_cell_angstrom": [
+       [
+        14.711929677819935,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        14.711929677819935,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        14.711929677819935
+       ]
+      ],
+      "orthogonalization_occurred": false,
+      "pbc": [
+       false,
+       false,
+       false
+      ],
+      "potential_periodic": false,
+      "preparation_occurred": false,
+      "prepared_atom_count": 4,
+      "prepared_cell_angstrom": [
+       [
+        14.711929677819935,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        14.711929677819935,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        14.711929677819935
+       ]
+      ],
+      "real_space_grid_sampling_angstrom": [
+       0.22987390121593648,
+       0.22987390121593648
+      ],
+      "real_space_grid_shape_xy": [
+       64,
+       64
+      ],
+      "slice_thickness_angstrom": [
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623
+      ],
+      "source_oriented_atom_count": 4,
+      "specimen_centre_to_exit_face_angstrom": 7.355964838909967,
+      "specimen_type": "finite"
+     },
+     "reciprocal_crop_extent_inverse_angstrom": [
+      2.922798092545796,
+      2.922798092545796
+     ],
+     "reciprocal_crop_offset_inverse_angstrom": [
+      -1.4274130219409702,
+      -1.4274130219409702
+     ],
+     "reciprocal_sampling_inverse_angstrom": [
+      0.06797204866385573,
+      0.06797204866385573
+     ],
+     "request_id": "763e801cc9ed4bca960ee4d1e567db0b",
+     "requested_sampling_angstrom": 0.05,
+     "returned_array_shape": [
+      43,
+      43
+     ],
+     "returned_axis_order": [
+      "ky_down",
+      "kx"
+     ],
+     "rotate_cell": false,
+     "rotation_angle": 0.0,
+     "rotation_applied": true,
+     "rotation_axis": "z",
+     "rotation_mode": "finite_particle",
+     "sampling": 0.05,
+     "sampling_semantics": "legacy_requested_real_space_sampling",
+     "source_cell_angstrom": [
+      [
+       14.711929677819935,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       14.711929677819935,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       14.711929677819935
+      ]
+     ],
+     "specimen_checksum_sha256": "533530ce2e48ed6aea809978f33ce9ac3010cc0ba464fb1887420c8b54e8af86",
+     "structure_pbc": [
+      false,
+      false,
+      false
+     ],
+     "timestamp": "2026-12-27T15:16:50",
+     "wave_resolution": 64,
+     "xyz_rotation": null
+    },
+    "request": {
+     "diffraction": {
+      "block_direct_beam": true,
+      "log_scale": false,
+      "max_angle_mrad": null
+     },
+     "label": "Gr\u00f6\u00dfe \u00fc",
+     "microscope": {
+      "angular_spread_mrad": 1.2,
+      "astigmatism_angle_deg": 0.0,
+      "astigmatism_angstrom": 0.0,
+      "c5_angstrom": 0.0,
+      "coma_angle_deg": 0.0,
+      "coma_angstrom": 0.0,
+      "cs_angstrom": 1200.0,
+      "defocus_angstrom": 0.0,
+      "focal_spread_angstrom": 8.0,
+      "preset_id": "lv80",
+      "voltage_kv": 80.0
+     },
+     "mode": "diffraction",
+     "numerics": {
+      "grid_points": 64
+     },
+     "provenance": {},
+     "purpose": "full",
+     "request_id": "763e801cc9ed4bca960ee4d1e567db0b",
+     "schema": 1,
+     "specimen": {
+      "atoms": 4,
+      "boundary_kind": "finite",
+      "checksum": "533530ce2e48ed6aea809978f33ce9ac3010cc0ba464fb1887420c8b54e8af86",
+      "pbc": [
+       false,
+       false,
+       false
+      ],
+      "revision": 0,
+      "source": "asymmetric particle"
+     },
+     "tem": {
+      "dose_per_angstrom2": 50000.0,
+      "seed": 12345
+     },
+     "view_axes": [
+      [
+       0.43415327406296383,
+       0.8520737766754295,
+       0.29237170472273677
+      ],
+      [
+       -0.8321047088941657,
+       0.25497576785407916,
+       0.4925333605385309
+      ],
+      [
+       0.3451270607422211,
+       -0.4571188433102413,
+       0.8197131663174273
+      ]
+     ]
+    }
+   }
+  ],
+  "ui": {
+   "mode": "tem",
+   "results": {}
+  }
+ },
+ "2.1.0": {
+  "axes": [
+   [
+    0.43415327406296383,
+    0.8520737766754295,
+    0.29237170472273677
+   ],
+   [
+    -0.8321047088941657,
+    0.25497576785407916,
+    0.4925333605385309
+   ],
+   [
+    0.3451270607422211,
+    -0.4571188433102413,
+    0.8197131663174273
+   ]
+  ],
+  "checksum": "533530ce2e48ed6aea809978f33ce9ac3010cc0ba464fb1887420c8b54e8af86",
+  "results": [
+   {
+    "arrays": {},
+    "channels": {
+     "Counts": [
+      [
+       64,
+       64
+      ],
+      "<f4",
+      "05be4854593dc6e1745f538142567fb6594e26b4b14ec1ce472189c6fef73a30"
+     ],
+     "No noise": [
+      [
+       64,
+       64
+      ],
+      "<f4",
+      "0c788ac0303ae542d75d24fde3232e610d12cbbc01147b42ba985537a3f8d8c0"
+     ]
+    },
+    "image": [
+     [
+      64,
+      64
+     ],
+     "<f8",
+     "df4f5d5441d119044977d17a65fc0cc924e61df7e81e0caef669a1eb5e53c998"
+    ],
+    "metadata": {
+     "abtem_version": "1.1.0",
+     "accelerating_voltage": 80000.0,
+     "actual_sampling_angstrom": [
+      0.22987390121593648,
+      0.22987390121593648
+     ],
+     "ase_version": "3.30.0",
+     "ase_view_axes": [
+      [
+       0.43415327406296383,
+       0.8520737766754295,
+       0.29237170472273677
+      ],
+      [
+       -0.8321047088941657,
+       0.25497576785407916,
+       0.4925333605385309
+      ],
+      [
+       0.3451270607422211,
+       -0.4571188433102413,
+       0.8197131663174273
+      ]
+     ],
+     "boundary_kind": "finite",
+     "crop_origin_xy_pixels": [
+      0,
+      0
+     ],
+     "crop_shape_xy": [
+      64,
+      64
+     ],
+     "ctf_parameters": {
+      "C5": 0.0,
+      "Cs": 1200.0,
+      "angular_spread": 0.0012,
+      "angular_spread_units": "rad",
+      "astigmatism": 0.0,
+      "astigmatism_angle": 0.0,
+      "coma": 0.0,
+      "coma_angle": 0.0,
+      "engine_angular_spread_mrad": 1.2,
+      "focal_spread": 8.0,
+      "gaussian_spread": null
+     },
+     "ctf_unsupported_ignored": {},
+     "defocus": 0.0,
+     "defocus_reference": "specimen_centre",
+     "display_normalization": "min_max_to_0_1",
+     "electron_dose": 50000.0,
+     "electron_dose_units": "electrons/angstrom^2",
+     "engine_defocus_angstrom": 7.355964838909967,
+     "engine_options": {
+      "aberrations": {},
+      "aperture": null,
+      "beam_tilt": [
+       0.0,
+       0.0
+      ],
+      "device": null,
+      "focal_samples": 0,
+      "parametrization": "lobato",
+      "phonon_configurations": 0,
+      "phonon_seed": 1,
+      "phonon_sigmas": 0.08,
+      "projection": "infinite",
+      "slice_thickness": 1.0,
+      "thickness_step": null
+     },
+     "field_of_view_angstrom": [
+      14.711929677819935,
+      14.711929677819935
+     ],
+     "grid_control": "potential_gpts",
+     "image_presentation": "ase_gui_screen",
+     "image_size": 64,
+     "input_file": null,
+     "measurement_axis_order": [
+      "x",
+      "y"
+     ],
+     "measurement_shape_xy": [
+      64,
+      64
+     ],
+     "noise_applied": true,
+     "orientation_transform": "ase_view_matrix",
+     "orthogonalized": false,
+     "output_image": null,
+     "pixel_area_angstrom2": 0.05284201046023412,
+     "preparation": {
+      "commensurate_search_max_repetitions": null,
+      "engine_settings": {
+       "device": "cpu",
+       "origin_angstrom": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "parametrization": "lobato",
+       "plane": "xy",
+       "projection": "infinite"
+      },
+      "entrance_face_to_specimen_centre_angstrom": 7.355964838909967,
+      "exact_rigid_geometry_preserved": true,
+      "geometry_tolerance_angstrom": 1e-08,
+      "method": "finite_axis_aligned_box",
+      "oriented_cell_angstrom": [
+       [
+        14.711929677819935,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        14.711929677819935,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        14.711929677819935
+       ]
+      ],
+      "orthogonalization_occurred": false,
+      "pbc": [
+       false,
+       false,
+       false
+      ],
+      "potential_periodic": false,
+      "preparation_occurred": false,
+      "prepared_atom_count": 4,
+      "prepared_cell_angstrom": [
+       [
+        14.711929677819935,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        14.711929677819935,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        14.711929677819935
+       ]
+      ],
+      "probe_box_repeats_xy": [
+       1,
+       1
+      ],
+      "real_space_grid_sampling_angstrom": [
+       0.22987390121593648,
+       0.22987390121593648
+      ],
+      "real_space_grid_shape_xy": [
+       64,
+       64
+      ],
+      "slice_thickness_angstrom": [
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623
+      ],
+      "source_oriented_atom_count": 4,
+      "specimen_centre_to_exit_face_angstrom": 7.355964838909967,
+      "specimen_type": "finite",
+      "unit_box_angstrom": [
+       14.711929677819935,
+       14.711929677819935,
+       14.711929677819935
+      ],
+      "unit_box_atom_count": 4
+     },
+     "request_id": "9e6cf6649f51448eb7a77009cab8a5a9",
+     "requested_sampling_angstrom": 0.05,
+     "returned_array_shape": [
+      64,
+      64
+     ],
+     "returned_axis_order": [
+      "y_down",
+      "x"
+     ],
+     "rng_seed": 12345,
+     "rotate_cell": false,
+     "rotation_angle": 0.0,
+     "rotation_applied": true,
+     "rotation_axis": "z",
+     "rotation_mode": "finite_particle",
+     "sampling": 0.05,
+     "sampling_semantics": "legacy_requested_real_space_sampling",
+     "source_cell_angstrom": [
+      [
+       14.711929677819935,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       14.711929677819935,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       14.711929677819935
+      ]
+     ],
+     "specimen_checksum_sha256": "533530ce2e48ed6aea809978f33ce9ac3010cc0ba464fb1887420c8b54e8af86",
+     "structure_pbc": [
+      false,
+      false,
+      false
+     ],
+     "timestamp": "2026-12-27T15:16:54",
+     "wave_resolution": 64,
+     "xyz_rotation": null
+    },
+    "request": {
+     "diffraction": {
+      "block_direct_beam": true,
+      "log_scale": false,
+      "max_angle_mrad": null
+     },
+     "label": "Gr\u00f6\u00dfe \u00fc",
+     "microscope": {
+      "angular_spread_mrad": 1.2,
+      "astigmatism_angle_deg": 0.0,
+      "astigmatism_angstrom": 0.0,
+      "beam_tilt_right_mrad": 0.0,
+      "beam_tilt_up_mrad": 0.0,
+      "c5_angstrom": 0.0,
+      "coma_angle_deg": 0.0,
+      "coma_angstrom": 0.0,
+      "cs_angstrom": 1200.0,
+      "defocus_angstrom": 0.0,
+      "focal_spread_angstrom": 8.0,
+      "higher_aberrations": {},
+      "objective_aperture_mrad": null,
+      "preset_id": "lv80",
+      "voltage_kv": 80.0
+     },
+     "mode": "tem",
+     "numerics": {
+      "device": "cpu",
+      "focal_samples": 0,
+      "grid_points": 64,
+      "parametrization": "lobato",
+      "projection": "infinite",
+      "slice_thickness_angstrom": 1.0
+     },
+     "probe": {
+      "minimum_box_angstrom": 15.0,
+      "position_angstrom": [
+       0.0,
+       0.0
+      ],
+      "semiangle_mrad": 20.0,
+      "source_size_angstrom": 0.0
+     },
+     "provenance": {},
+     "purpose": "full",
+     "request_id": "9e6cf6649f51448eb7a77009cab8a5a9",
+     "scan": {
+      "detectors": [
+       {
+        "inner_mrad": 80.0,
+        "kind": "annular",
+        "name": "HAADF",
+        "outer_mrad": 150.0
+       },
+       {
+        "inner_mrad": 30.0,
+        "kind": "annular",
+        "name": "ADF",
+        "outer_mrad": 80.0
+       },
+       {
+        "inner_mrad": 0.0,
+        "kind": "annular",
+        "name": "BF",
+        "outer_mrad": 10.0
+       }
+      ],
+      "dose_per_angstrom2": null,
+      "max_angle_mrad": null,
+      "prism_interpolation": 0,
+      "region_angstrom": null,
+      "seed": 12345,
+      "step_angstrom": null
+     },
+     "schema": 2,
+     "specimen": {
+      "atoms": 4,
+      "boundary_kind": "finite",
+      "checksum": "533530ce2e48ed6aea809978f33ce9ac3010cc0ba464fb1887420c8b54e8af86",
+      "pbc": [
+       false,
+       false,
+       false
+      ],
+      "revision": 0,
+      "source": "asymmetric particle"
+     },
+     "tem": {
+      "dose_per_angstrom2": 50000.0,
+      "seed": 12345
+     },
+     "thermal": {
+      "configurations": 0,
+      "rms_displacement_angstrom": 0.08,
+      "seed": 1
+     },
+     "thickness_step_angstrom": null,
+     "view_axes": [
+      [
+       0.43415327406296383,
+       0.8520737766754295,
+       0.29237170472273677
+      ],
+      [
+       -0.8321047088941657,
+       0.25497576785407916,
+       0.4925333605385309
+      ],
+      [
+       0.3451270607422211,
+       -0.4571188433102413,
+       0.8197131663174273
+      ]
+     ]
+    }
+   },
+   {
+    "arrays": {},
+    "channels": {
+     "Intensity": [
+      [
+       43,
+       43
+      ],
+      "<f4",
+      "1b005b0061bda1b3b634509d86ab9c3ccd9f276f42961c7efd44936c0ed19bf0"
+     ]
+    },
+    "image": [
+     [
+      43,
+      43
+     ],
+     "<f8",
+     "639ffa07de7f188dc740386f8308f5e63b9aba6130941ac44e9da6916b29b364"
+    ],
+    "metadata": {
+     "abtem_version": "1.1.0",
+     "accelerating_voltage": 80000.0,
+     "actual_real_space_sampling_angstrom": [
+      0.22987390121593648,
+      0.22987390121593648
+     ],
+     "angular_sampling_mrad": [
+      2.8383197499813884,
+      2.8383197499813884
+     ],
+     "ase_version": "3.30.0",
+     "ase_view_axes": [
+      [
+       0.43415327406296383,
+       0.8520737766754295,
+       0.29237170472273677
+      ],
+      [
+       -0.8321047088941657,
+       0.25497576785407916,
+       0.4925333605385309
+      ],
+      [
+       0.3451270607422211,
+       -0.4571188433102413,
+       0.8197131663174273
+      ]
+     ],
+     "block_direct": true,
+     "boundary_kind": "finite",
+     "crop_origin_xy_pixels": [
+      0,
+      0
+     ],
+     "crop_shape_xy": [
+      43,
+      43
+     ],
+     "display_normalization": "min_max_to_0_1",
+     "engine_options": {
+      "aberrations": {},
+      "aperture": null,
+      "beam_tilt": [
+       0.0,
+       0.0
+      ],
+      "device": null,
+      "focal_samples": 0,
+      "parametrization": "lobato",
+      "phonon_configurations": 0,
+      "phonon_seed": 1,
+      "phonon_sigmas": 0.08,
+      "projection": "infinite",
+      "slice_thickness": 1.0,
+      "thickness_step": null
+     },
+     "grid_control": "potential_gpts",
+     "image_presentation": "ase_gui_screen",
+     "image_size": 64,
+     "input_file": null,
+     "log_scale": false,
+     "max_angle_mrad": null,
+     "measurement_axis_order": [
+      "kx",
+      "ky"
+     ],
+     "measurement_shape_xy": [
+      43,
+      43
+     ],
+     "mode": "diffraction",
+     "orientation_transform": "ase_view_matrix",
+     "orthogonalized": false,
+     "output_image": null,
+     "preparation": {
+      "commensurate_search_max_repetitions": null,
+      "engine_settings": {
+       "device": "cpu",
+       "origin_angstrom": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "parametrization": "lobato",
+       "plane": "xy",
+       "projection": "infinite"
+      },
+      "entrance_face_to_specimen_centre_angstrom": 7.355964838909967,
+      "exact_rigid_geometry_preserved": true,
+      "geometry_tolerance_angstrom": 1e-08,
+      "method": "finite_axis_aligned_box",
+      "oriented_cell_angstrom": [
+       [
+        14.711929677819935,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        14.711929677819935,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        14.711929677819935
+       ]
+      ],
+      "orthogonalization_occurred": false,
+      "pbc": [
+       false,
+       false,
+       false
+      ],
+      "potential_periodic": false,
+      "preparation_occurred": false,
+      "prepared_atom_count": 4,
+      "prepared_cell_angstrom": [
+       [
+        14.711929677819935,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        14.711929677819935,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        14.711929677819935
+       ]
+      ],
+      "probe_box_repeats_xy": [
+       1,
+       1
+      ],
+      "real_space_grid_sampling_angstrom": [
+       0.22987390121593648,
+       0.22987390121593648
+      ],
+      "real_space_grid_shape_xy": [
+       64,
+       64
+      ],
+      "slice_thickness_angstrom": [
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623,
+       0.9807953118546623
+      ],
+      "source_oriented_atom_count": 4,
+      "specimen_centre_to_exit_face_angstrom": 7.355964838909967,
+      "specimen_type": "finite",
+      "unit_box_angstrom": [
+       14.711929677819935,
+       14.711929677819935,
+       14.711929677819935
+      ],
+      "unit_box_atom_count": 4
+     },
+     "reciprocal_crop_extent_inverse_angstrom": [
+      2.922798092545796,
+      2.922798092545796
+     ],
+     "reciprocal_crop_offset_inverse_angstrom": [
+      -1.4274130219409702,
+      -1.4274130219409702
+     ],
+     "reciprocal_sampling_inverse_angstrom": [
+      0.06797204866385573,
+      0.06797204866385573
+     ],
+     "request_id": "f8e6029742ec422090948f318610b635",
+     "requested_sampling_angstrom": 0.05,
+     "returned_array_shape": [
+      43,
+      43
+     ],
+     "returned_axis_order": [
+      "ky_down",
+      "kx"
+     ],
+     "rotate_cell": false,
+     "rotation_angle": 0.0,
+     "rotation_applied": true,
+     "rotation_axis": "z",
+     "rotation_mode": "finite_particle",
+     "sampling": 0.05,
+     "sampling_semantics": "legacy_requested_real_space_sampling",
+     "source_cell_angstrom": [
+      [
+       14.711929677819935,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       14.711929677819935,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       14.711929677819935
+      ]
+     ],
+     "specimen_checksum_sha256": "533530ce2e48ed6aea809978f33ce9ac3010cc0ba464fb1887420c8b54e8af86",
+     "structure_pbc": [
+      false,
+      false,
+      false
+     ],
+     "timestamp": "2026-12-27T15:16:54",
+     "wave_resolution": 64,
+     "xyz_rotation": null
+    },
+    "request": {
+     "diffraction": {
+      "block_direct_beam": true,
+      "log_scale": false,
+      "max_angle_mrad": null
+     },
+     "label": "Gr\u00f6\u00dfe \u00fc",
+     "microscope": {
+      "angular_spread_mrad": 1.2,
+      "astigmatism_angle_deg": 0.0,
+      "astigmatism_angstrom": 0.0,
+      "beam_tilt_right_mrad": 0.0,
+      "beam_tilt_up_mrad": 0.0,
+      "c5_angstrom": 0.0,
+      "coma_angle_deg": 0.0,
+      "coma_angstrom": 0.0,
+      "cs_angstrom": 1200.0,
+      "defocus_angstrom": 0.0,
+      "focal_spread_angstrom": 8.0,
+      "higher_aberrations": {},
+      "objective_aperture_mrad": null,
+      "preset_id": "lv80",
+      "voltage_kv": 80.0
+     },
+     "mode": "diffraction",
+     "numerics": {
+      "device": "cpu",
+      "focal_samples": 0,
+      "grid_points": 64,
+      "parametrization": "lobato",
+      "projection": "infinite",
+      "slice_thickness_angstrom": 1.0
+     },
+     "probe": {
+      "minimum_box_angstrom": 15.0,
+      "position_angstrom": [
+       0.0,
+       0.0
+      ],
+      "semiangle_mrad": 20.0,
+      "source_size_angstrom": 0.0
+     },
+     "provenance": {},
+     "purpose": "full",
+     "request_id": "f8e6029742ec422090948f318610b635",
+     "scan": {
+      "detectors": [
+       {
+        "inner_mrad": 80.0,
+        "kind": "annular",
+        "name": "HAADF",
+        "outer_mrad": 150.0
+       },
+       {
+        "inner_mrad": 30.0,
+        "kind": "annular",
+        "name": "ADF",
+        "outer_mrad": 80.0
+       },
+       {
+        "inner_mrad": 0.0,
+        "kind": "annular",
+        "name": "BF",
+        "outer_mrad": 10.0
+       }
+      ],
+      "dose_per_angstrom2": null,
+      "max_angle_mrad": null,
+      "prism_interpolation": 0,
+      "region_angstrom": null,
+      "seed": 12345,
+      "step_angstrom": null
+     },
+     "schema": 2,
+     "specimen": {
+      "atoms": 4,
+      "boundary_kind": "finite",
+      "checksum": "533530ce2e48ed6aea809978f33ce9ac3010cc0ba464fb1887420c8b54e8af86",
+      "pbc": [
+       false,
+       false,
+       false
+      ],
+      "revision": 0,
+      "source": "asymmetric particle"
+     },
+     "tem": {
+      "dose_per_angstrom2": 50000.0,
+      "seed": 12345
+     },
+     "thermal": {
+      "configurations": 0,
+      "rms_displacement_angstrom": 0.08,
+      "seed": 1
+     },
+     "thickness_step_angstrom": null,
+     "view_axes": [
+      [
+       0.43415327406296383,
+       0.8520737766754295,
+       0.29237170472273677
+      ],
+      [
+       -0.8321047088941657,
+       0.25497576785407916,
+       0.4925333605385309
+      ],
+      [
+       0.3451270607422211,
+       -0.4571188433102413,
+       0.8197131663174273
+      ]
+     ]
+    }
+   },
+   {
+    "arrays": {
+     "data_4d": [
+      [
+       4,
+       4,
+       10,
+       10
+      ],
+      "<f4",
+      "a1e9220ac93ad793a12b7749f4efa541146d3d2eacb4b42be43e7ecdcab68cba"
+     ]
+    },
+    "channels": {
+     "Average pattern": [
+      [
+       10,
+       10
+      ],
+      "<f4",
+      "2c0cd14eb690a400a01a935976a0655ea428a7ff9f35c6d021fd888dd1b0a386"
+     ],
+     "Centre of mass, right": [
+      [
+       4,
+       4
+      ],
+      "<f4",
+      "36a38bd9988d998d1f7b475383c55e70b5d1ada692f4beddd7a7b12478664954"
+     ],
+     "Centre of mass, up": [
+      [
+       4,
+       4
+      ],
+      "<f4",
+      "9481e3d4cc18d05d4f79de605cd0784d5a249df5bf90ac8aa921b823ffd4084b"
+     ],
+     "Virtual bright field": [
+      [
+       4,
+       4
+      ],
+      "<f4",
+      "c6d5e05d61f20eea87e44eef8344a7cfe9d84d43bd6d163339ef547e3a637224"
+     ],
+     "Virtual dark field": [
+      [
+       4,
+       4
+      ],
+      "<f4",
+      "e5b607034ce121be10659bd8505d17019a860b3cc6c933ed8cea8e9b77afc5e6"
+     ]
+    },
+    "image": [
+     [
+      4,
+      4
+     ],
+     "<f8",
+     "1c532b7c3dd854eca93f9bf41ea9843a962d81a341ea820ff287e2424797de8d"
+    ],
+    "metadata": {
+     "abtem_version": "1.1.0",
+     "accelerating_voltage": 80000.0,
+     "actual_real_space_sampling_angstrom": [
+      0.08484375,
+      0.08484375
+     ],
+     "actual_sampling_angstrom": [
+      1.3575,
+      1.3575
+     ],
+     "angular_sampling_mrad": [
+      7.6900848185807815,
+      7.6900848185807815
+     ],
+     "ase_version": "3.30.0",
+     "ase_view_axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "boundary_kind": "3d_periodic",
+     "data_axes": [
+      "scan right",
+      "scan up",
+      "k right",
+      "k up"
+     ],
+     "defocus_reference": "specimen_centre",
+     "display_channel": "Virtual bright field",
+     "engine_options": {
+      "aberrations": {},
+      "aperture": null,
+      "beam_tilt": [
+       0.0,
+       0.0
+      ],
+      "device": null,
+      "focal_samples": 0,
+      "parametrization": "lobato",
+      "phonon_configurations": 0,
+      "phonon_seed": 1,
+      "phonon_sigmas": 0.08,
+      "projection": "infinite",
+      "slice_thickness": 1.0,
+      "thickness_step": null
+     },
+     "engine_probe_parameters": {
+      "C5": 0.0,
+      "Cs": 1200.0,
+      "astigmatism": 0.0,
+      "astigmatism_angle": 0.0,
+      "coma": 0.0,
+      "coma_angle": 0.0,
+      "defocus": 2.715
+     },
+     "focus_offsets_and_weights": [
+      [
+       0.0,
+       1.0
+      ]
+     ],
+     "image_presentation": "ase_gui_screen",
+     "largest_angle_mrad": 164.05514279639002,
+     "mode": "4dstem",
+     "orientation_transform": "ase_view_matrix",
+     "preparation": {
+      "commensurate_search_max_repetitions": 100,
+      "engine_settings": {
+       "device": "cpu",
+       "origin_angstrom": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "parametrization": "lobato",
+       "plane": "xy",
+       "projection": "infinite"
+      },
+      "entrance_face_to_specimen_centre_angstrom": 2.715,
+      "exact_rigid_geometry_preserved": true,
+      "geometry_tolerance_angstrom": 1e-08,
+      "method": "exact_integer_supercell",
+      "oriented_cell_angstrom": [
+       [
+        5.43,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        5.43,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.43
+       ]
+      ],
+      "orthogonalization_occurred": false,
+      "pbc": [
+       true,
+       true,
+       true
+      ],
+      "potential_periodic": true,
+      "preparation_occurred": true,
+      "prepared_atom_count": 8,
+      "prepared_cell_angstrom": [
+       [
+        5.43,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        5.43,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.43
+       ]
+      ],
+      "probe_box_repeats_xy": [
+       1,
+       1
+      ],
+      "real_space_grid_sampling_angstrom": [
+       0.08484375,
+       0.08484375
+      ],
+      "real_space_grid_shape_xy": [
+       64,
+       64
+      ],
+      "slice_thickness_angstrom": [
+       0.339375,
+       0.67875,
+       0.67875,
+       0.67875,
+       0.67875,
+       0.67875,
+       0.67875,
+       0.67875,
+       0.339375
+      ],
+      "source_oriented_atom_count": 8,
+      "specimen_centre_to_exit_face_angstrom": 2.715,
+      "specimen_type": "3d_periodic",
+      "unit_box_angstrom": [
+       5.43,
+       5.43,
+       5.43
+      ],
+      "unit_box_atom_count": 8
+     },
+     "probe_semiangle_mrad": 15,
+     "reciprocal_sampling_inverse_angstrom": [
+      0.1841620626151013,
+      0.1841620626151013
+     ],
+     "request_id": "ad3383aab8d143c6afdbf0993e6e0279",
+     "returned_array_shape": [
+      4,
+      4
+     ],
+     "scan_start_angstrom": [
+      0.0,
+      0.0
+     ],
+     "specimen_checksum_sha256": "8af3e7ede5f72c5098793b54abbb491061e9a570ad0189dcf8aa55d932f425e9",
+     "specimen_middle_angstrom": [
+      2.715,
+      2.715
+     ],
+     "zero_angle_index": [
+      5,
+      5
+     ]
+    },
+    "request": {
+     "diffraction": {
+      "block_direct_beam": true,
+      "log_scale": false,
+      "max_angle_mrad": null
+     },
+     "label": "Gr\u00f6\u00dfe \u00fc",
+     "microscope": {
+      "angular_spread_mrad": 1.2,
+      "astigmatism_angle_deg": 0.0,
+      "astigmatism_angstrom": 0.0,
+      "beam_tilt_right_mrad": 0.0,
+      "beam_tilt_up_mrad": 0.0,
+      "c5_angstrom": 0.0,
+      "coma_angle_deg": 0.0,
+      "coma_angstrom": 0.0,
+      "cs_angstrom": 1200.0,
+      "defocus_angstrom": 0.0,
+      "focal_spread_angstrom": 8.0,
+      "higher_aberrations": {},
+      "objective_aperture_mrad": null,
+      "preset_id": "lv80",
+      "voltage_kv": 80.0
+     },
+     "mode": "4dstem",
+     "numerics": {
+      "device": "cpu",
+      "focal_samples": 0,
+      "grid_points": 64,
+      "parametrization": "lobato",
+      "projection": "infinite",
+      "slice_thickness_angstrom": 1.0
+     },
+     "probe": {
+      "minimum_box_angstrom": 5,
+      "position_angstrom": [
+       0.0,
+       0.0
+      ],
+      "semiangle_mrad": 15,
+      "source_size_angstrom": 0.0
+     },
+     "provenance": {},
+     "purpose": "full",
+     "request_id": "ad3383aab8d143c6afdbf0993e6e0279",
+     "scan": {
+      "detectors": [
+       {
+        "inner_mrad": 80.0,
+        "kind": "annular",
+        "name": "HAADF",
+        "outer_mrad": 150.0
+       },
+       {
+        "inner_mrad": 30.0,
+        "kind": "annular",
+        "name": "ADF",
+        "outer_mrad": 80.0
+       },
+       {
+        "inner_mrad": 0.0,
+        "kind": "annular",
+        "name": "BF",
+        "outer_mrad": 10.0
+       }
+      ],
+      "dose_per_angstrom2": null,
+      "max_angle_mrad": 30,
+      "prism_interpolation": 0,
+      "region_angstrom": null,
+      "seed": 12345,
+      "step_angstrom": 1.4
+     },
+     "schema": 2,
+     "specimen": {
+      "atoms": 8,
+      "boundary_kind": "3d_periodic",
+      "checksum": "8af3e7ede5f72c5098793b54abbb491061e9a570ad0189dcf8aa55d932f425e9",
+      "pbc": [
+       true,
+       true,
+       true
+      ],
+      "revision": 0,
+      "source": "silicon"
+     },
+     "tem": {
+      "dose_per_angstrom2": 50000.0,
+      "seed": 12345
+     },
+     "thermal": {
+      "configurations": 0,
+      "rms_displacement_angstrom": 0.08,
+      "seed": 1
+     },
+     "thickness_step_angstrom": null,
+     "view_axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    }
+   }
+  ],
+  "ui": {
+   "mode": "tem",
+   "results": {}
+  }
+ }
+}

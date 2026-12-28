@@ -4,9 +4,16 @@ How to get from an atomic model to a simulated image, and what to do when
 something stops. For conventions, units and limits, see the
 [science notes](SCIENCE_NOTES.md).
 
-The window follows the order of work: numbered steps on the left, the specimen in
-the middle, results on the right. Every setting has a **?** button. Point at it for
-a short explanation, or click it, or press F1 in the field.
+The settings of a simulation are on the left, the specimen and the image in the middle, and the list of
+results on the right. A name with a dotted line below it has an explanation: point at it, or select
+its field, and read it at the bottom of the panel. Click the name, or press F1 in the field, to keep it open.
+
+![The window with a strontium titanate crystal and its simulated TEM image side by side. On the left the simulation settings, on the right the list of results, display settings and details.](images/workbench.png)
+
+**Arrange it.** The three buttons at the right end of the toolbar show the specimen, both pictures, or the image.
+Panels can be moved, closed and pulled out of the window. **View → Panels** brings them back, and
+**View → Reset layout** restores the first arrangement. The window remembers how you leave it.
+**View → Theme** follows your system, or stays light or dark.
 
 - [Open or build a specimen](#open-or-build-a-specimen)
 - [Turn it to the angle you want](#turn-it-to-the-angle-you-want)
@@ -22,24 +29,24 @@ a short explanation, or click it, or press F1 in the field.
 
 ## Open or build a specimen
 
-**Try an example.** The welcome page and **File → Examples** offer a gold
+**Try an example.** The start page and **File → Examples** offer a gold
 nanoparticle, a silicon crystal along [110] and an MoS₂ sheet.
 
-**Open a file.** Use **Open…** or drop the file onto the window. CIF, XYZ, extended
+**Open a file.** Use **File → Open…** or drop the file onto the window. CIF, XYZ, extended
 XYZ, POSCAR, PDB and other formats that ASE recognises work. A file with several
 structures asks which one to use. Your file is never changed.
 
-**Build one.** **Build…** makes crystals, surfaces, nanoparticles, 2D materials and
+**Build one.** **Specimen → Build specimen…** makes crystals, surfaces, nanoparticles, 2D materials and
 nanotubes. Lattice constants start from reference values. Change them to match your
 sample.
 
-**Import a 2D material.** **File → Import 2D material…** searches a 2DMatPedia file
+**Import a 2D material.** **Specimen → Import 2D material…** searches a 2DMatPedia file
 (JSON or JSON lines) or a folder of structure files, such as a C2DB download, that
 you already have. Nothing is sent over the network.
 
 ### Check the boundaries
 
-The first panel shows how the specimen repeats. This changes the physics, so it is
+The status bar shows how the specimen repeats. This changes the physics, so it is
 never switched for you.
 
 | Shown as | Meaning | Use for |
@@ -49,51 +56,56 @@ never switched for you.
 | 3D periodic crystal | Repeats in every direction | Crystal interiors |
 
 If a file says something else than you expect, correct it under
-**Edit → Cell and boundaries…**.
+**Specimen → Cell and boundaries…**.
 
 ### Make it thick enough
 
-A crystal that is one cell thick scatters very weakly. **Edit → Repeat cell…** adds
-copies along a, b and c. The thickness along the beam is listed under **Details** of
+A crystal that is one cell thick scatters very weakly. **Specimen → Repeat cell…** adds
+copies along a, b and c. The thickness along the beam is listed in the **Details** panel for
 each result, and includes vacuum.
 
 ### Edit atoms
 
-Choose **Select** above the viewer, then click atoms or drag a rectangle. The
+Choose **Select atoms** above the picture, then click atoms or drag a rectangle. The
 **Edit** menu can add, move, rotate, fix, change and delete atoms. With one to four atoms selected,
-the status line shows position, distance, angle or dihedral. A file with several frames gets a
+the line below the picture shows position, distance, angle or dihedral. A file with several frames gets a
 slider and a play button. Everything can be undone with
 Ctrl+Z.
+
+LAMMPS data files number their atom types and often name no elements. The window says so. Choose the element
+of each type with **Edit → Elements of atom types…** before you simulate.
 
 ## Turn it to the angle you want
 
 **The view you see is the orientation that is simulated.** The beam is
 perpendicular to the screen.
 
-- **Drag** with **Orient** chosen. The arrow keys tilt by the step shown next to the
-  arrow buttons, and ↺ and ↻ roll about the beam.
-- **Zone axis…** points a crystal direction [u v w] along the beam.
-- **View → Plane normal…** points the direction perpendicular to a lattice plane
+- **Drag** with **Turn specimen** chosen. The arrow buttons and arrow keys tilt by the step shown next to
+  them, and the two round arrows roll about the beam.
+- **Zone axis…** points a crystal direction [u v w] along the beam. [001], [110] and [111] have their own buttons.
+- **Specimen → Plane normal…** points the direction perpendicular to a lattice plane
   (h k l) along the beam. Outside cubic crystals this differs from the zone axis
   with the same numbers.
-- **View → Exact view matrix…** shows the matrix itself, and accepts one from
+- **Specimen → Exact view matrix…** shows the matrix itself, and accepts one from
   another program.
 
-**Pan**, the mouse wheel and **Fit** change only the picture, not the orientation.
+**Move picture**, the mouse wheel and **Fit** change only the picture, not the orientation.
 
 ### Which tilts work
 
 - **Finite particles** can be tilted to any angle. If the particle then sticks out
-  of its box, use **Edit → Fit box for any tilt…**.
+  of its box, use **Specimen → Fit box for any tilt…**.
 - **Crystals** work at zone axes where the lattice fits a rectangular box, such as
   [001], [110] and [111] in silicon. A free drag usually leaves such an orientation.
 - **Repeating sheets** work in plan view only.
 
 To tilt a crystal or sheet freely, for example slightly off a zone axis, use
-**Edit → Cut finite specimen…**. It carves a block, disc or sphere in the current
+**Specimen → Cut finite specimen…**. It carves a block, disc or sphere in the current
 view. The piece has edges, so leave room around the part that interests you.
 
 ## Set the microscope
+
+In the **Simulation** panel:
 
 1. Choose a preset. Presets are starting values, not a calibration. Only
    **Conventional 300 kV** describes a microscope without Cs correction. Enter your
@@ -116,21 +128,20 @@ view. The piece has edges, so leave room around the part that interests you.
    line below shows the pixel size this gives. For lattice detail, aim for about
    0.1 Å or less for each pixel.
 
-**Advanced settings** holds aberrations, focus spread, beam angular spread, electron
-dose, noise seed, diffraction options, the scan, vibration and thickness series.
-**Calculation details** holds slices, atom model, beam tilt and the like; the usual values
-suit most work. Only settings that the chosen type uses are shown. Changes to a preset are listed under it.
-**Save…** keeps your values as your own microscope.
+Further sections open when you click their titles: lens aberrations and focus spread; illumination, aperture and
+dose; probe and scan; diffraction pattern; vibration and thickness. **Calculation details** holds slices, atom
+model, beam tilt and the like; the usual values suit most work. Only settings that the chosen type uses
+are shown. Changes to a preset are listed under it. The disk beside the preset keeps your values as your own microscope.
 
 ### Scans
 
-![The window after a STEM scan of gallium arsenide along [110]. On the left the detectors and scan settings, on the right the HAADF picture with pairs of bright columns and the list of pictures above it.](images/stem_window.png)
+![The window after a STEM scan of strontium titanate along [001]. The HAADF image shows bright strontium and weaker titanium columns, and the plot below it the values along a line through two strontium columns.](images/stem_window.png)
 
 1. Choose **STEM image** and set the **Probe semi-angle**.
 2. **Detectors → Edit…** lists the rings. Enter your microscope's angles.
 3. The scan covers one repeat of a crystal, or the whole particle. For one feature, select its
-   atoms with the **Select** tool and press **Centre on selected atoms** under
-   **Advanced settings**, then set width and height.
+   atoms with the **Select atoms** tool and press **Centre on selected atoms** under
+   **Probe and scan**, then set width and height.
 4. A scan calculates one pattern for every position, so it takes minutes rather than seconds.
    The progress is shown in per cent. A smaller area, a larger step or **PRISM** is faster.
 
@@ -141,32 +152,40 @@ For CBED, the same button places the still probe.
 **Vibrating copies** averages over randomly displaced atoms. Set it to 8 for a look, 30 or more for numbers, and give the
 amplitude in Å: one number, or one for each element, such as `Si 0.076, O 0.1`.
 
+**Fillings of shared sites** appears if the structure file says that a site holds one element or another, or is
+sometimes empty. The sites are then filled at random, this many times, and the results averaged. Repeat a
+small cell first. While it is **Off**, each site holds its main element.
+
 **Thickness series step** keeps the result every so many Å on the way through the specimen. Choose
 the thickness above the picture afterwards.
 
 ## Simulate
 
-Press **Simulate** or Ctrl+Enter. The first run takes longer because the engine has
+Press **Simulate** in the toolbar, or Ctrl+Enter. The first run takes longer because the engine has
 to start. The time elapsed is shown at the bottom, and for scans the
 progress in per cent.
 
 You can keep working during a run. A run uses the specimen and settings from the
 moment you pressed the button. **Cancel** stops it and keeps finished results.
 
-If the button is grey, the message above it says what is missing.
+If the button is grey, the message above the pictures says what is missing.
 
 ## Read the result
 
-Move the pointer over the image to read positions and values. The wheel zooms and
-dragging moves the image. **Measure** reads a distance between two points. Contrast
-and colours change the display only.
+Move the pointer over the image. The status bar shows the position and the value under it, with its unit. The wheel
+zooms and dragging moves the image.
 
-Values run from 0 (darkest) to 1 (brightest) in each image. They are not electron
-counts, and the grey levels of two results are not on a common scale.
+- **Measure distance** reads the length of a line that you drag.
+- **Line profile** plots the values along that line. **Results → Save profile data…** writes them as a table (CSV).
+- **Axes**, **Scale bar** and **Colour bar** can be switched on and off. The colour bar shows which grey level means which value.
+- The **Display** panel holds colours and contrast. They change the display only.
 
-**Show**, above the picture, switches between the pictures of one run: detectors, thicknesses,
-phase and amplitude, or the unscaled numbers behind a TEM image. The value under the pointer then
-has its real unit.
+**Picture**, above the image, switches between the pictures of one run: detectors, thicknesses,
+phase and amplitude, or the unscaled numbers behind a TEM image. The same pictures are listed below the run
+in the **Results** panel.
+
+The standard picture of a TEM or diffraction run has values from 0 (darkest) to 1 (brightest). They are not electron
+counts, and the grey levels of two such results are not on a common scale. The other pictures have their real unit.
 
 **Previous settings** means that the specimen, orientation or a setting has changed
 since this result. Simulate again to update it. **Use these settings** does the
@@ -190,9 +209,9 @@ the {111} planes. Next come d = 1.92 Å {220}, then 1.36 Å {400} and 1.64 Å {3
 - Positions are read to the nearest pixel. A larger calculation box gives smaller
   pixels in the pattern, and so a finer reading.
 - The central beam is left out by default because it outshines the spots. To see
-  it, switch off **Hide central beam** under **Advanced settings** and simulate
+  it, switch off **Hide central beam** under **Diffraction pattern** and simulate
   again.
-- **Compress brightness** shows weak and strong spots together. It changes only the
+- **Compress**, in the Display panel, shows weak and strong spots together. It changes only the
   display.
 - A finite specimen gives broadened spots, with streaks or rings from its shape.
 - A spot that your kinematic table forbids can appear in a thick crystal through
@@ -209,26 +228,39 @@ the {111} planes. Next come d = 1.92 Å {220}, then 1.36 Å {400} and 1.64 Å {3
 5. Press **Run sweep**.
 
 All runs share the same specimen, orientation and noise seed. Results appear in the
-history as they finish.
+list as they finish.
 
 ## Compare with your own image
 
-1. Select a result and choose **Compare with experiment…**.
-2. Choose **Open image…** and pick a TIFF, PNG or JPEG. Export DM3, DM4, MRC and
-   similar files to TIFF first.
-3. Enter the pixel size, or check the one read from a TIFF file. Without it, the two images cannot share a scale, and the
-   comparison says **Uncalibrated**.
-4. For diffraction, enter the pixel where the central beam lies.
-5. Move and turn your image until features match. Use **Mirror left-right** only if
-   you know that your camera mirrors images, because it reverses handedness.
+1. Select a result and choose **Results → Compare with experiment…**.
+2. Choose **Open image…**. TIFF, PNG and JPEG always work. DM3, DM4, MRC, EMD, SER and HyperSpy files work
+   in the Windows program, and elsewhere after `pip install ".[microscopy]"`. If a file holds several
+   images, choose one under **Image of the file**.
+3. Check the **pixel size**. Without it the two images cannot share a scale, and the comparison says
+   **Uncalibrated**. For diffraction, also enter the pixel where the central beam lies.
+4. If the simulation is one repeat of a crystal, set **Crystal cells across** and **up** to cover more of your
+   image.
+5. Bring matching features close to each other with **Move** and **Turn**, then press
+   **Align automatically**. It can find the shift alone, the turn as well, or also the pixel size with
+   your crystal as the ruler. **Undo alignment** takes it back.
+6. Look at the result. A crystal looks the same after one lattice step, so the wrong atoms can lie on each
+   other. Use **Mirror left-right** only if you know that your camera mirrors images, because it reverses
+   handedness.
 
-**Side by side** shows both, **Overlay** blends them, and **Blink** shows one at a
-time, with **Switch image** to change over. **Line profile** plots
-both along one line. **Save comparison…** writes a figure and a record of every
-setting.
+![The comparison window with a measured scan of silicon along [110] on the left and the simulation on the right. Below them their difference, which shows mostly noise. On the right the fitted position, the pixel size and the correlation of 0.914.](images/v2.2/comparison_measured.png)
 
-A good match supports your model but does not prove it. No similarity score is
-given, because the simulated values are not detector counts.
+**Side by side** shows both, **Overlay** blends them, and **Blink** shows one at a time, with
+**Switch image** to change over. **Line profile** plots both along one line.
+
+**Agreement in numbers** gives the correlation, the part of the contrast that is left over, and the R factor.
+They use the unscaled values, not the picture on screen. **Show the difference** draws your image minus
+the simulation, and for patterns **Show the mean over rings** plots both against the distance from the
+beam. [What the numbers mean](EXPERIMENTALISTS.md#comparing-with-numbers).
+
+**Save comparison…** writes a figure and a record of every setting and number. **Export numbers…** writes both
+images on one grid, and their difference, as a NumPy file.
+
+A good match supports your model but does not prove it. Try the next most likely structure as well.
 
 ## Save and export
 
@@ -240,14 +272,16 @@ workbench.
 
 | Item | Use it for |
 | --- | --- |
-| Figure (PNG) | Slides and papers. Contrast, colours and scale bar as displayed |
+| Figure (PNG) | Slides and papers. Contrast, colours and scale bar as displayed, with axes and colour bar if you wish |
+| Figure for print (PDF) | Journals: sharp text, scale bar and a scale of values, in the width you choose. Every setting is stored inside |
 | Result image and settings (PNG + JSON) | Keeping the unaltered image with its full record |
 | Numbers for analysis (NPZ + 32-bit TIFF) | Unscaled values with units, for Python, ImageJ or DigitalMicrograph |
+| Shown picture for HyperSpy (HSPY) | Unscaled values with calibrated axes |
 | Oriented specimen (extended XYZ) | Using the turned atoms in another program. The beam runs along z |
 | Replay folder | Repeating the run with a Python script |
 
 In a paper, state the workbench, abTEM and ASE versions. They are in the JSON record
-and under **Details**. The [README](../README.md#cite) lists what to cite.
+and in the **Details** panel. The [README](../README.md#cite) lists what to cite.
 
 ## Scripts and the ASE window
 
@@ -259,7 +293,7 @@ ASE's own window with the original plugin. To bring changes back, save there and
 
 ## When something goes wrong
 
-Your specimen and settings are kept after any of these messages.
+Messages appear above the pictures, with buttons for what can help. Your specimen and settings are kept.
 
 | Message | Meaning | What to do |
 | --- | --- | --- |
@@ -303,9 +337,10 @@ and writes what it found.
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | Ctrl+Enter | Simulate |
 | Ctrl+E | Export the result |
-| Ctrl+1, Ctrl+2, Ctrl+3 | Specimen and results, specimen only, results only |
+| Ctrl+1, Ctrl+2, Ctrl+3 | Specimen and image, specimen only, image only |
 | F6, Shift+F6 | Next or previous part of the window |
 | F1 | Help for the current field |
+| Ctrl+B | Build a specimen |
 | F, in the specimen view | Fit to view |
 | Arrow keys, in the specimen view | Tilt by one step |
 | Arrow keys, in an image | Move the reading cross. Hold Shift for ten pixels |

@@ -6,13 +6,14 @@ at pixel centres. Physical axes point right and up, so a positive rotation is
 counter-clockwise on screen.
 
 "Simulation units" are Å for TEM images and 1/Å for diffraction patterns.
-This module makes pictures easier to compare by eye. It deliberately offers no
-similarity score: the simulated values are normalised, not detector counts.
+This module makes pictures easier to compare by eye, with normalised values. For numbers use
+:mod:`.measured` (raw data and their history), :mod:`.registration` and :mod:`.analysis`.
 """
-from dataclasses import asdict, dataclass, replace
+
 import hashlib
 import json
 import math
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -40,25 +41,26 @@ class ExperimentImage:
     ``pixel_nm`` is nm per pixel for an image and 1/nm per pixel for a
     diffraction pattern, or ``None`` when unknown.
     """
+
     array: np.ndarray
     path: str = ""
     pixel_nm: float | None = None
-    calibration_source: str = "unknown"  # entered | from file | unknown
+    calibration_source: str = "unknown"  # entered | from file | fitted (to a simulation) | unknown
     notes: tuple = ()
 
     def __post_init__(self):
-        if self.calibration_source not in ("entered", "from file", "unknown"):
+        if self.calibration_source not in ("entered", "from file", "fitted", "unknown"):
             raise ValueError("Unknown calibration source.")
         if self.array.flags.writeable:
             object.__setattr__(self, "array", _read_only(np.array(self.array, copy=True)))
 
-    def with_calibration(self, pixel_nm):
-        """Copy with a typed-in pixel size; ``None`` or 0 means unknown."""
+    def with_calibration(self, pixel_nm, source="entered"):
+        """Copy with another pixel size; ``None`` or 0 means unknown."""
         if not pixel_nm:
             return replace(self, pixel_nm=None, calibration_source="unknown")
         if not (math.isfinite(pixel_nm) and pixel_nm > 0):
             raise WorkbenchError("bad_calibration", "The pixel size must be greater than zero.")
-        return replace(self, pixel_nm=float(pixel_nm), calibration_source="entered")
+        return replace(self, pixel_nm=float(pixel_nm), calibration_source=source)
 
 
 def _tiff_pixel_nm(image):
@@ -86,20 +88,25 @@ def load_experiment(path, reciprocal=False):
     has no meaning and is ignored.
     """
     from PIL import Image, ImageOps, UnidentifiedImageError
+
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix in MICROSCOPE_FORMATS:
-        raise WorkbenchError("unsupported_image", f"{suffix[1:].upper()} files cannot be opened here.",
-                             "Export the image as TIFF from your microscope software, then open the TIFF.")
+        raise WorkbenchError(
+            "unsupported_image",
+            f"{suffix[1:].upper()} files cannot be opened here.",
+            "Export the image as TIFF from your microscope software, then open the TIFF.",
+        )
     if suffix not in READABLE:
-        raise WorkbenchError("unsupported_image", f"“{path.name}” is not a supported image type.",
-                             "Open a TIFF, PNG or JPEG file.")
+        raise WorkbenchError(
+            "unsupported_image", f"“{path.name}” is not a supported image type.", "Open a TIFF, PNG or JPEG file."
+        )
     notes = []
     try:
         with Image.open(path) as image:
             pixel = None if reciprocal else _tiff_pixel_nm(image)
-            if getattr(image, "n_frames", 1) > 1:
-                notes.append(f"Only the first of {image.n_frames} images in the file is used.")
+            if (frames := getattr(image, "n_frames", 1)) > 1:
+                notes.append(f"Only the first of {frames} images in the file is used.")
             image.load()
             image = ImageOps.exif_transpose(image)
             if image.mode in ("P", "PA", "CMYK", "YCbCr", "LAB", "HSV", "RGBA", "RGBX", "RGBa"):
@@ -110,11 +117,15 @@ def load_experiment(path, reciprocal=False):
     except FileNotFoundError as exc:
         raise WorkbenchError("missing_file", f"“{path.name}” no longer exists.", "Choose another file.") from exc
     except Image.DecompressionBombError as exc:
-        raise WorkbenchError("image_too_large", f"“{path.name}” is too large to open.",
-                             "Crop or bin the image first.") from exc
+        raise WorkbenchError(
+            "image_too_large", f"“{path.name}” is too large to open.", "Crop or bin the image first."
+        ) from exc
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError, TypeError, KeyError) as exc:
-        raise WorkbenchError("bad_image", f"“{path.name}” could not be read.",
-                             "The file may be damaged or use an unusual variant. Export it again as TIFF or PNG.") from exc
+        raise WorkbenchError(
+            "bad_image",
+            f"“{path.name}” could not be read.",
+            "The file may be damaged or use an unusual variant. Export it again as TIFF or PNG.",
+        ) from exc
     # float32 is exact for 8-bit, 16-bit and 32-bit float files; 32-bit integers need float64.
     data = np.array(data, dtype=np.float64 if data.dtype.kind in "iu" and data.dtype.itemsize > 2 else np.float32)
     if data.ndim == 3:
@@ -148,8 +159,9 @@ class DiffractionCalibration:
 
     Spatial frequency is ``|g| = 1/d`` (no factor of 2π), as used by abTEM.
     """
-    centre: tuple           # (column, row) of g = 0
-    spacing: tuple          # 1/Å per pixel (horizontal, vertical)
+
+    centre: tuple  # (column, row) of g = 0
+    spacing: tuple  # 1/Å per pixel (horizontal, vertical)
     mrad_per_inverse_angstrom: float | None
 
     @classmethod
@@ -165,17 +177,22 @@ class DiffractionCalibration:
         zero = data.get("zero_angle_index")  # convergent-beam patterns: index of the undeflected direction
         if zero and spacing and result.is_reciprocal:
             angular = data.get("angular_sampling_mrad")
-            return cls(centre=(float(zero[0]), result.image.shape[0] - 1 - float(zero[1])),
-                       spacing=(float(spacing[0]), float(spacing[1])),
-                       mrad_per_inverse_angstrom=float(angular[0] / spacing[0]) if angular else None)
+            return cls(
+                centre=(float(zero[0]), result.image.shape[0] - 1 - float(zero[1])),
+                spacing=(float(spacing[0]), float(spacing[1])),
+                mrad_per_inverse_angstrom=float(angular[0] / spacing[0]) if angular else None,
+            )
         offset = data.get("reciprocal_crop_offset_inverse_angstrom")
         if not spacing or not offset or list(data.get("returned_axis_order", ())) != ["ky_down", "kx"]:
             return None
         rows = result.image.shape[0]
         centre = (-offset[0] / spacing[0], (rows - 1) + offset[1] / spacing[1])
         angular = data.get("angular_sampling_mrad")
-        return cls(centre=tuple(round(float(v), 9) for v in centre), spacing=(float(spacing[0]), float(spacing[1])),
-                   mrad_per_inverse_angstrom=float(angular[0] / spacing[0]) if angular else None)
+        return cls(
+            centre=tuple(round(float(v), 9) for v in centre),
+            spacing=(float(spacing[0]), float(spacing[1])),
+            mrad_per_inverse_angstrom=float(angular[0] / spacing[0]) if angular else None,
+        )
 
     def at(self, column, row):
         """``(gx, gy, |g|, d, mrad)``; ``d`` is infinite at the centre."""
@@ -214,6 +231,7 @@ class Alignment:
     image if ``None``), which lands on the middle of the simulated image or on
     the central beam of the simulated pattern, and is then shifted.
     """
+
     shift_right: float = 0.0
     shift_up: float = 0.0
     rotation_deg: float = 0.0
@@ -249,13 +267,16 @@ def resample_to_frame(array, alignment, shape, pixel_size, experiment_pixel, anc
     # Average whole blocks of pixels first: fast, and it prevents aliasing when shrinking.
     reduction = min(width, height) / experiment_pixel
     if reduction > max(array.shape):
-        raise WorkbenchError("pixel_too_small", "With this pixel size the experimental image would be "
-                             "smaller than one pixel of the simulation.", "Check the pixel size and its unit.")
+        raise WorkbenchError(
+            "pixel_too_small",
+            "With this pixel size the experimental image would be smaller than one pixel of the simulation.",
+            "Check the pixel size and its unit.",
+        )
     binning = max(1, min(int(reduction + 1e-9), min(array.shape) // 2))
     source, step = array, experiment_pixel * binning
     if binning > 1 and min(array.shape) >= 2 * binning:
         rows, columns = (n // binning for n in array.shape)
-        source = array[:rows * binning, :columns * binning].reshape(rows, binning, columns, binning).mean(axis=(1, 3))
+        source = array[: rows * binning, : columns * binning].reshape(rows, binning, columns, binning).mean(axis=(1, 3))
     else:
         binning, step = 1, experiment_pixel
     start = [(c - (binning - 1) / 2) / binning for c in (centre[1], centre[0])]  # centre in averaged pixels
@@ -265,16 +286,24 @@ def resample_to_frame(array, alignment, shape, pixel_size, experiment_pixel, anc
     matrix = np.round(undo @ to_position, 12)
     offset = np.round(undo @ origin + np.array(start), 9)
     ratio = min(width, height) / step
-    blur = 0.5 * math.sqrt(ratio ** 2 - 1) if ratio > 1.1 else 0.0
+    blur = 0.5 * math.sqrt(ratio**2 - 1) if ratio > 1.1 else 0.0
     if blur:
         source = ndimage.gaussian_filter(source, blur, mode="nearest")
-    out = ndimage.affine_transform(source, matrix, offset, output_shape=tuple(shape), output=float,
-                                   order=1, mode="constant", cval=np.nan)
-    record = {**asdict(alignment), "centre": list(centre), "anchor_column_row": list(anchor),
-              "frame_shape": [int(v) for v in shape], "frame_pixel_size": [float(width), float(height)],
-              "experiment_pixel_size": float(experiment_pixel), "interpolation": "bilinear",
-              "averaged_block_pixels": binning, "smoothing_sigma_blocks": blur,
-              "order": "mirror left-right, rotate counter-clockwise, shift"}
+    out = ndimage.affine_transform(
+        source, matrix, offset, output_shape=tuple(shape), output=float, order=1, mode="constant", cval=np.nan
+    )
+    record = {
+        **asdict(alignment),
+        "centre": list(centre),
+        "anchor_column_row": list(anchor),
+        "frame_shape": [int(v) for v in shape],
+        "frame_pixel_size": [float(width), float(height)],
+        "experiment_pixel_size": float(experiment_pixel),
+        "interpolation": "bilinear",
+        "averaged_block_pixels": binning,
+        "smoothing_sigma_blocks": blur,
+        "order": "mirror left-right, rotate counter-clockwise, shift",
+    }
     return out, record
 
 
@@ -291,8 +320,10 @@ def experiment_frame(shape, alignment, experiment_pixel, max_side=2048):
     size = np.floor(np.round((high - low) / reduction, 9)).astype(int) + 1
     # The anchor is where the simulation's origin falls: the opposite of the shift.
     pixel = experiment_pixel * reduction
-    anchor = (float(-low[0] / reduction - alignment.shift_right / pixel),
-              float(high[1] / reduction + alignment.shift_up / pixel))
+    anchor = (
+        float(-low[0] / reduction - alignment.shift_right / pixel),
+        float(high[1] / reduction + alignment.shift_up / pixel),
+    )
     return (int(size[1]), int(size[0])), (pixel, pixel), anchor
 
 
@@ -373,19 +404,40 @@ def comparison_record(result, experiment, transform, *, calibrated, contrast, vi
     request = result.request
     unit = "1/nm per pixel" if result.is_reciprocal else "nm per pixel"
     return {
-        "format": "emw-comparison", "schema": COMPARISON_SCHEMA,
-        "simulation": {"request_id": request.request_id, "mode": request.mode, "channel": result.channel, "label": request.label,
-                       "specimen_checksum_sha256": request.specimen.checksum, "started_utc": result.started,
-                       "shape": list(result.image.shape),
-                       "pixel_size": list(result.pixel_size) if result.pixel_size else None, "unit": result.unit},
-        "experiment": {"path": experiment.path, "shape": list(experiment.array.shape),
-                       "values_sha256": hashlib.sha256(experiment.array.tobytes()).hexdigest(),
-                       "pixel_size": experiment.pixel_nm, "pixel_size_unit": unit,
-                       "calibration_source": experiment.calibration_source, "notes": list(experiment.notes)},
-        "transform": {**transform, "applied_to": "a copy of the experiment", "length_unit": result.unit,
-                      "scale_source": "pixel sizes" if calibrated else "fitted to the frame, uncalibrated"},
-        "contrast": contrast, "view": view, "line_profile": profile,
-        "note": "Visual comparison only. Simulated values are normalised to 0-1, not detector counts."}
+        "format": "emw-comparison",
+        "schema": COMPARISON_SCHEMA,
+        "simulation": {
+            "request_id": request.request_id,
+            "mode": request.mode,
+            "channel": result.channel,
+            "label": request.label,
+            "specimen_checksum_sha256": request.specimen.checksum,
+            "started_utc": result.started,
+            "shape": list(result.image.shape),
+            "pixel_size": list(result.pixel_size) if result.pixel_size else None,
+            "unit": result.unit,
+        },
+        "experiment": {
+            "path": experiment.path,
+            "shape": list(experiment.array.shape),
+            "values_sha256": hashlib.sha256(experiment.array.tobytes()).hexdigest(),
+            "pixel_size": experiment.pixel_nm,
+            "pixel_size_unit": unit,
+            "calibration_source": experiment.calibration_source,
+            "notes": list(experiment.notes),
+        },
+        "transform": {
+            **transform,
+            "applied_to": "a copy of the experiment",
+            "length_unit": result.unit,
+            "scale_source": "pixel sizes" if calibrated else "fitted to the frame, uncalibrated",
+        },
+        "contrast": contrast,
+        "view": view,
+        "line_profile": profile,
+        "note": "Contrast and line profile describe the display, where simulated values run from 0 to 1. "
+        "Numbers under “measurement” use unscaled values.",
+    }
 
 
 def save_comparison_record(record, path):
@@ -398,12 +450,16 @@ def load_comparison_record(path):
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         valid = data["format"] == "emw-comparison" and data["schema"] <= COMPARISON_SCHEMA
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise WorkbenchError("bad_file", f"“{Path(path).name}” could not be opened.",
-                             "Choose a comparison saved by this program.") from exc
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
+        raise WorkbenchError(
+            "bad_file", f"“{Path(path).name}” could not be opened.", "Choose a comparison saved by this program."
+        ) from exc
     if not valid:
-        raise WorkbenchError("bad_file", f"“{Path(path).name}” is not a comparison this version can read.",
-                             "Update Electron Microscopy Workbench, or choose another file.")
+        raise WorkbenchError(
+            "bad_file",
+            f"“{Path(path).name}” is not a comparison this version can read.",
+            "Update Electron Microscopy Workbench, or choose another file.",
+        )
     return data
 
 

@@ -1,23 +1,33 @@
-"""Tk GUI helper widgets used by the Workbench.
+"""Tk parts of the plugin for ASE's own window. Importing this module imports tkinter."""
 
-Tk is only imported when a function/class is actually called, so this module
-can be imported by non-GUI code paths without pulling tkinter in.
-"""
+import tkinter as tk
+from tkinter import ttk
+from typing import Any
+
 import ase.gui.ui as ui
+import numpy as np
+
+# What reading a field raises for text that is not a number. ASE's fields also
+# accept arithmetic, such as "360/7", so its errors belong to the list.
+NOT_A_NUMBER = (ValueError, TypeError, SyntaxError, ArithmeticError)
+
+
+def number_or(field: Any, default: Any) -> Any:
+    """The number in an ASE field, or ``default`` while it holds something else."""
+    try:
+        return float(field.value)
+    except NOT_A_NUMBER:
+        return default
 
 
 class Panel:
-    """Packs ASE ``ui`` widgets into any Tk frame (mirrors ui.Window.add).
+    """Packs ASE ``ui`` widgets into any Tk frame (mirrors ui.Window.add)."""
 
-    Lets the GUI reuse the same ``ui`` widget objects (so ``.value`` and the
-    sync/run/benchmark code are untouched) while placing them inside custom
-    scrollable tab frames instead of one long column.
-    """
-
-    def __init__(self, frame):
+    def __init__(self, frame: tk.Misc) -> None:
         self.frame = frame
 
-    def add(self, stuff, anchor="w"):
+    def add(self, stuff: Any, anchor: str = "w") -> Any:
+        """Add a text, a widget, or a list of them in one row."""
         if isinstance(stuff, str):
             stuff = ui.Label(stuff)
         elif isinstance(stuff, list):
@@ -26,14 +36,13 @@ class Panel:
         return stuff
 
 
-def make_scrollable_tab(notebook, title, scrollers_sink):
+def make_scrollable_tab(notebook: ttk.Notebook, title: str, scrollers_sink: list) -> tuple[Panel, tk.Frame]:
     """Add a vertically-scrollable tab to a ttk.Notebook.
 
     Returns ``(Panel(inner), outer_frame)``. The ``(canvas, inner)`` pair is
     appended to ``scrollers_sink`` so the caller can wheel-bind every tab in
     one pass after all tabs are built.
     """
-    import tkinter as tk
     outer = tk.Frame(notebook)
     notebook.add(outer, text=title)
 
@@ -48,10 +57,12 @@ def make_scrollable_tab(notebook, title, scrollers_sink):
 
     def _on_inner_configure(event, c=canvas):
         c.configure(scrollregion=c.bbox("all"))
+
     inner.bind("<Configure>", _on_inner_configure)
 
     def _on_canvas_configure(event, c=canvas, wid=window_id):
         c.itemconfigure(wid, width=event.width)
+
     canvas.bind("<Configure>", _on_canvas_configure)
 
     scrollers_sink.append((canvas, inner))
@@ -71,20 +82,38 @@ def _wheel_event(event, canvas):
     return "break"
 
 
-def bind_wheel_recursive(widget, canvas):
+def bind_wheel_recursive(widget: tk.Misc, canvas: tk.Canvas) -> None:
     """Bind wheel/trackpad scroll on a widget and all its descendants."""
-    try:
-        widget.bind("<MouseWheel>", lambda e, c=canvas: _wheel_event(e, c))
-        widget.bind("<Button-4>", lambda e, c=canvas: _wheel_event(e, c))
-        widget.bind("<Button-5>", lambda e, c=canvas: _wheel_event(e, c))
-    except Exception:
-        pass
-    try:
-        children = widget.winfo_children()
-    except Exception:
-        children = []
-    for child in children:
+    for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        widget.bind(event, lambda e: _wheel_event(e, canvas))
+    for child in widget.winfo_children():
         bind_wheel_recursive(child, canvas)
 
 
-__all__ = ["Panel", "make_scrollable_tab", "bind_wheel_recursive"]
+class PictureArea:
+    """A picture inside a tab, drawn by matplotlib without pyplot, so that no second main loop starts."""
+
+    def __init__(self, parent: tk.Misc, inches: float, pixels: int, placeholder: str) -> None:
+        from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+        from matplotlib.figure import Figure
+
+        figure = Figure(figsize=(inches, inches), dpi=90)
+        self.axes = figure.add_subplot(111)
+        self.axes.set(xticks=[], yticks=[])
+        self.axes.text(0.5, 0.5, placeholder, ha="center", va="center", fontsize=9)
+        self._canvas = FigureCanvasTkAgg(figure, master=parent)
+        widget = self._canvas.get_tk_widget()
+        widget.configure(width=pixels, height=pixels)
+        widget.pack(anchor="w", padx=4, pady=4)
+        self._canvas.draw()
+
+    def show(self, img: np.ndarray, title: str, title_size: float = 9, **style: Any) -> None:
+        """Replace the picture. ``style`` goes to matplotlib's ``imshow``; row 0 is at the top."""
+        self.axes.clear()
+        self.axes.imshow(img, origin="upper", **style)
+        self.axes.set(xticks=[], yticks=[])
+        self.axes.set_title(title, fontsize=title_size)
+        self._canvas.draw()
+
+
+__all__ = ["NOT_A_NUMBER", "Panel", "PictureArea", "bind_wheel_recursive", "make_scrollable_tab", "number_or"]

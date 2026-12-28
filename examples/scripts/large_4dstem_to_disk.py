@@ -3,6 +3,7 @@
 The window keeps at most 1 GB of raw data. abTEM writes Zarr files of any size.
 Open the result with: abtem.from_zarr("scan.zarr"), or with the zarr package.
 """
+
 import abtem
 
 from abtem_ase_workbench.core import ProbeSettings

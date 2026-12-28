@@ -9,7 +9,8 @@ with other software, and with experiment to within about 15 % for the strong gra
 spots. Most of that difference is chemical bonding, which this kind of simulation
 leaves out. Dark-field signals of atoms and thin sheets are within about 10 % of
 published measurements. One bilayer ratio and the average potential of some crystals
-are clearly too high. No complete micrograph has been compared with experiment.
+are clearly too high. Two complete scans and a ring pattern from public files agree in positions; their
+intensities agree only in part.
 
 - [Three kinds of checks](#three-kinds-of-checks)
 - [Is it the angle you see?](#is-it-the-angle-you-see)
@@ -26,7 +27,7 @@ They answer different questions, and one cannot replace another.
 | --- | --- | --- | --- |
 | **Numerical verification** | Are the equations solved correctly? | abTEM and ASE called directly, formulas, a multislice written by hand, Bloch waves | [abTEM audit](audit/ABTEM_LAYER_AUDIT.md), [ASE audit](audit/ASE_LAYER_AUDIT.md), below |
 | **Regression** | Is it still what it was? | Stored reference values, storage and replay, all tests on every change | [Testing](../TESTING.md) |
-| **Experimental validation** | Do the equations describe the measurement? | Published measurements | [Below](#does-it-agree-with-experiment) |
+| **Experimental validation** | Do the equations describe the measurement? | Published measurements, complete images | [Below](#does-it-agree-with-experiment), [complete images](validation/README.md) |
 
 How large a difference is accepted:
 
@@ -241,7 +242,8 @@ affected, because it contains abTEM 1.1.0.
 
 ## What has not been checked
 
-- **No complete experimental micrograph has been compared.** The lens part of the
+- **No complete HRTEM image has been compared,** and the two [complete scans](validation/README.md) come without
+  thickness and detector angles. The lens part of the
   calculation was checked against a textbook formula and an independent program, not
   against a microscope.
 - Tilted particles were compared with experiment for graphene only. For other

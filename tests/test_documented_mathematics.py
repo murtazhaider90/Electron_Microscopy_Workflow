@@ -5,6 +5,7 @@ with an invisible comment: ``3.136<!--=si_d111-->`` must equal the quantity of t
 name to the printed digits, and ``1e-11<!--<drift_plain-->`` must be an upper bound.
 Matrices are compared as text. A change of code or of the page fails the test.
 """
+
 import re
 from functools import cache
 from pathlib import Path
@@ -24,8 +25,9 @@ from abtem_ase_workbench.particle import as_viewed, empty_gaps, isolated_copy
 from abtem_ase_workbench.specimen.model import View, bonded_pairs
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
-PAGES = {name: (DOCS / f"{name}.md").read_text(encoding="utf-8")
-         for name in ("MATHEMATICAL_FOUNDATIONS", "CRYSTALLOGRAPHY")}
+PAGES = {
+    name: (DOCS / f"{name}.md").read_text(encoding="utf-8") for name in ("MATHEMATICAL_FOUNDATIONS", "CRYSTALLOGRAPHY")
+}
 MARK = re.compile(r"([−-]?\d+(?:\.\d+)?(?:e[−-]?\d+)?)<!--([=<])(\w+)-->")
 
 # -- shared examples ---------------------------------------------------------
@@ -33,8 +35,19 @@ MARKER = Atoms("AuCuSiC", positions=[[0, 0, 0], [2.7, 0.6, 1.1], [-1.4, 2.9, 0.4
 VIEW = rotate("31x,-17y,63z")
 SILICON = bulk("Si", "diamond", 5.431, cubic=True)
 TITANIUM = bulk("Ti", "hcp", a=2.951, c=4.684)
-RUTILE = Atoms("Ti2O4", cell=[4.594, 4.594, 2.959], pbc=True, scaled_positions=[
-    [0, 0, 0], [.5, .5, .5], [.305, .305, 0], [.695, .695, 0], [.195, .805, .5], [.805, .195, .5]])
+RUTILE = Atoms(
+    "Ti2O4",
+    cell=[4.594, 4.594, 2.959],
+    pbc=True,
+    scaled_positions=[
+        [0, 0, 0],
+        [0.5, 0.5, 0.5],
+        [0.305, 0.305, 0],
+        [0.695, 0.695, 0],
+        [0.195, 0.805, 0.5],
+        [0.805, 0.195, 0.5],
+    ],
+)
 BODY_CENTRED = Atoms("Sn", pbc=True, cell=np.array([[-4, 4, 5], [4, -4, 5], [4, 4, -5]]) / 2)
 
 
@@ -107,7 +120,11 @@ def cut_example():
     big = gold.repeat((24, 24, 24))
     origin = gold.positions.mean(axis=0) + 12 * gold.cell.array.sum(axis=0)
     q = (big.positions - origin) @ axes
-    return len(piece), int(np.sum(np.all(np.abs(q) <= np.array([15, 15, 6]) + 1e-9, axis=1))), 30 * 30 * 12 * 4 / 4.078 ** 3
+    return (
+        len(piece),
+        int(np.sum(np.all(np.abs(q) <= np.array([15, 15, 6]) + 1e-9, axis=1))),
+        30 * 30 * 12 * 4 / 4.078**3,
+    )
 
 
 def split_particle():
@@ -160,8 +177,9 @@ QUANTITIES = {
     "ti_volume": TITANIUM.get_volume,
     "ti_d101": lambda: 1 / np.linalg.norm(plane_normal_direction([1, 0, 1], TITANIUM.cell.reciprocal())),
     "ti_g101": lambda: np.linalg.norm(plane_normal_direction([1, 0, 1], TITANIUM.cell.reciprocal())),
-    "ti_zone_normal": lambda: angle(zone_axis_direction([1, 0, 1], TITANIUM.cell),
-                                    plane_normal_direction([1, 0, 1], TITANIUM.cell.reciprocal())),
+    "ti_zone_normal": lambda: angle(
+        zone_axis_direction([1, 0, 1], TITANIUM.cell), plane_normal_direction([1, 0, 1], TITANIUM.cell.reciprocal())
+    ),
     "si112_x": lambda: prepare(SILICON, zone_axis_view([1, 1, 2], SILICON.cell))[0].cell[0, 0],
     "si112_y": lambda: prepare(SILICON, zone_axis_view([1, 1, 2], SILICON.cell))[0].cell[1, 1],
     "si112_z": lambda: prepare(SILICON, zone_axis_view([1, 1, 2], SILICON.cell))[0].cell[2, 2],
@@ -214,16 +232,21 @@ def test_every_quantity_is_used():
 
 
 def latex(matrix, digits=4):
-    rows = (" & ".join(f"{v + 0.0:.{digits}f}" if digits else f"{round(v)}" for v in row) for row in np.atleast_2d(matrix))
+    rows = (
+        " & ".join(f"{v + 0.0:.{digits}f}" if digits else f"{round(v)}" for v in row) for row in np.atleast_2d(matrix)
+    )
     return r"\begin{bmatrix} " + r" \\ ".join(rows) + r" \end{bmatrix}"
 
 
-@pytest.mark.parametrize("page,matrix,digits", [
-    ("MATHEMATICAL_FOUNDATIONS", VIEW, 4),
-    ("MATHEMATICAL_FOUNDATIONS", rotate("90x,90y"), 0),
-    ("MATHEMATICAL_FOUNDATIONS", rotate("90y,90x"), 0),
-    ("CRYSTALLOGRAPHY", zone_axis_view([1, 1, 2], SILICON.cell), 4),
-])
+@pytest.mark.parametrize(
+    "page,matrix,digits",
+    [
+        ("MATHEMATICAL_FOUNDATIONS", VIEW, 4),
+        ("MATHEMATICAL_FOUNDATIONS", rotate("90x,90y"), 0),
+        ("MATHEMATICAL_FOUNDATIONS", rotate("90y,90x"), 0),
+        ("CRYSTALLOGRAPHY", zone_axis_view([1, 1, 2], SILICON.cell), 4),
+    ],
+)
 def test_matrix_as_printed(page, matrix, digits):
     assert latex(matrix, digits) in PAGES[page]
 
@@ -259,8 +282,9 @@ def test_drag_moves_the_near_side_with_the_pointer():
     # The rotation used by ASE's own window for a drag of (a, b) pixels, y up.
     a, b, t = 0.6, 0.8, 0.5
     c, s = np.cos(t), -np.sin(t)
-    ase_drag = np.array([[c * a * a + b * b, (c - 1) * a * b, s * a],
-                         [(c - 1) * a * b, c * b * b + a * a, s * b], [-s * a, -s * b, c]])
+    ase_drag = np.array(
+        [[c * a * a + b * b, (c - 1) * a * b, s * a], [(c - 1) * a * b, c * b * b + a * a, s * b], [-s * a, -s * b, c]]
+    )
     view = View()
     view.rotate(t * a, -t * b)
     assert np.allclose(view.axes, ase_drag, atol=1e-15)
@@ -276,7 +300,7 @@ def test_polar_factor_is_the_nearest_rotation():
     noisy = VIEW + 1e-3 * np.random.default_rng(4).normal(size=(3, 3))
     rng = np.random.default_rng(5)
     for _ in range(200):
-        trial = VIEW @ rotate(",".join(f"{v}{n}" for v, n in zip(rng.normal(0, .1, 3), "xyz")))
+        trial = VIEW @ rotate(",".join(f"{v}{n}" for v, n in zip(rng.normal(0, 0.1, 3), "xyz")))
         assert np.linalg.norm(noisy - trial) >= polar
 
 
@@ -313,7 +337,7 @@ def test_exact_and_refused_periodic_views():
     assert np.dot([7, -5, 2], [1, 3, 4]) == np.dot([1, 1, -1], [1, 3, 4]) == np.dot([1, 1, -1], [7, -5, 2]) == 0
     prepared, info = prepare(SILICON, zone_axis_view([1, 3, 4], SILICON.cell))
     edges = np.sort(np.diag(info["prepared_cell_angstrom"])) / 5.431
-    assert np.allclose(edges ** 2, [3, 26, 78])
+    assert np.allclose(edges**2, [3, 26, 78])
     turned = backend.apply_view_rotation(SILICON, zone_axis_view([1, 3, 4], SILICON.cell))
     out = backend._load_abtem().orthogonalize_cell(turned.copy(), allow_transform=False)
     assert not np.allclose(out.cell.array, np.diag(np.diag(out.cell.array)), atol=1e-6)
@@ -321,8 +345,9 @@ def test_exact_and_refused_periodic_views():
     assert prepare(RUTILE, zone_axis_view([1, 1, 0], RUTILE.cell)) is not None
     assert prepare(RUTILE, zone_axis_view([1, 0, 1], RUTILE.cell)) is None
     # Same beam, two rolls: the program picks the one with the small box.
-    chosen = zone_axis_view(np.rint(np.array([4, 4, 0]) @ np.linalg.inv(BODY_CENTRED.cell.array)).astype(int),
-                            BODY_CENTRED.cell)
+    chosen = zone_axis_view(
+        np.rint(np.array([4, 4, 0]) @ np.linalg.inv(BODY_CENTRED.cell.array)).astype(int), BODY_CENTRED.cell
+    )
     assert len(prepare(BODY_CENTRED, chosen)[0]) == len(prepare(BODY_CENTRED, c_horizontal())[0]) == 4
 
 

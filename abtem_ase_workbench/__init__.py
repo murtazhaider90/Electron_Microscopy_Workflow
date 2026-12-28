@@ -17,31 +17,32 @@ Public API (small on purpose):
 The ``ABTEMSimulation`` GUI class lives in ``abtem_ase_workbench.gui`` and
 needs Tkinter; the other submodules do not.
 """
+
 from .backend import (
-    simulate_tem_from_atoms,
-    simulate_diffraction_from_atoms,
-    apply_view_rotation,
-    apply_xyz_rotation,
-    abtem_array_to_ase_screen,
-    resolve_rotate_cell,
-    rotation_mode_name,
-    HAVE_ABTEM,
     ABTEM_VERSION,
     ASE_VERSION,
+    HAVE_ABTEM,
+    abtem_array_to_ase_screen,
+    apply_view_rotation,
+    apply_xyz_rotation,
+    resolve_rotate_cell,
+    rotation_mode_name,
+    simulate_diffraction_from_atoms,
+    simulate_tem_from_atoms,
 )
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
 __all__ = [
-    "simulate_tem_from_atoms",
-    "simulate_diffraction_from_atoms",
-    "apply_view_rotation",
-    "apply_xyz_rotation",
-    "abtem_array_to_ase_screen",
-    "resolve_rotate_cell",
-    "rotation_mode_name",
-    "HAVE_ABTEM",
     "ABTEM_VERSION",
     "ASE_VERSION",
+    "HAVE_ABTEM",
     "__version__",
+    "abtem_array_to_ase_screen",
+    "apply_view_rotation",
+    "apply_xyz_rotation",
+    "resolve_rotate_cell",
+    "rotation_mode_name",
+    "simulate_diffraction_from_atoms",
+    "simulate_tem_from_atoms",
 ]

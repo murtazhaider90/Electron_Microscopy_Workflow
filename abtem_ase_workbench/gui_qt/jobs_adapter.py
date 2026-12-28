@@ -1,11 +1,12 @@
 """Bridge from the poll-driven job service to Qt signals on the GUI thread."""
+
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from ..application.jobs import JobService
 
 
 class JobsAdapter(QObject):
-    event = Signal(object)        # application.jobs.JobEvent
+    event = Signal(object)  # application.jobs.JobEvent
     busy_changed = Signal(bool)
 
     def __init__(self, service=None, parent=None):

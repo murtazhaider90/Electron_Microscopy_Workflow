@@ -1,7 +1,8 @@
 """Results, export and comparison widgets."""
-from dataclasses import replace
+
 import json
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -9,19 +10,29 @@ from ase.build import bulk
 from PIL import Image
 
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
-from PySide6.QtWidgets import QLabel, QMessageBox  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtWidgets import QLabel, QMessageBox, QWidget
 
-from abtem_ase_workbench.application.experiment import Alignment, load_comparison_record  # noqa: E402
-from abtem_ase_workbench.core import (DiffractionSettings, MicroscopeSettings, NumericalSettings,  # noqa: E402
-                                      SimulationRequest, SpecimenSnapshot, TemSettings, WorkbenchError)
-from abtem_ase_workbench.core.api import run_simulation  # noqa: E402
-from abtem_ase_workbench.core.models import SimulationResult  # noqa: E402
-from abtem_ase_workbench.gui_qt import compare_view, results_view  # noqa: E402
-from abtem_ase_workbench.gui_qt.compare_view import CompareView  # noqa: E402
-from abtem_ase_workbench.gui_qt.image_canvas import ImageCanvas, guarded  # noqa: E402
-from abtem_ase_workbench.gui_qt.results_view import ExportDialog, ResultsView, changed_inputs, export_items  # noqa: E402
-from abtem_ase_workbench.gui_qt.theme import apply_theme  # noqa: E402
+from abtem_ase_workbench.application.experiment import Alignment, load_comparison_record
+from abtem_ase_workbench.core import (
+    DiffractionSettings,
+    MicroscopeSettings,
+    NumericalSettings,
+    SimulationRequest,
+    SpecimenSnapshot,
+    TemSettings,
+    WorkbenchError,
+)
+from abtem_ase_workbench.core.api import run_simulation
+from abtem_ase_workbench.core.models import SimulationResult
+from abtem_ase_workbench.gui_qt import compare_view, export_dialog, result_text
+from abtem_ase_workbench.gui_qt.boundary import guarded
+from abtem_ase_workbench.gui_qt.compare_view import CompareView
+from abtem_ase_workbench.gui_qt.export_dialog import ExportDialog, export_items
+from abtem_ase_workbench.gui_qt.image_canvas import ImageCanvas
+from abtem_ase_workbench.gui_qt.result_text import changed_inputs
+from abtem_ase_workbench.gui_qt.results_view import ResultsView
+from abtem_ase_workbench.gui_qt.theme import apply_theme
 
 pytestmark = pytest.mark.gui
 SILICON = SpecimenSnapshot.from_atoms(bulk("Si", cubic=True))
@@ -39,9 +50,14 @@ def make(mode="tem", image=None, request=None, **metadata):
     if request.mode == "tem":
         data = {"actual_sampling_angstrom": [0.2, 0.4]}
     else:
-        data = {"reciprocal_sampling_inverse_angstrom": [0.1, 0.05], "angular_sampling_mrad": [2.5, 1.25],
-                "reciprocal_crop_offset_inverse_angstrom": [-(columns // 2) * 0.1, -(rows // 2) * 0.05],
-                "returned_axis_order": ["ky_down", "kx"], "block_direct": True, "log_scale": False}
+        data = {
+            "reciprocal_sampling_inverse_angstrom": [0.1, 0.05],
+            "angular_sampling_mrad": [2.5, 1.25],
+            "reciprocal_crop_offset_inverse_angstrom": [-(columns // 2) * 0.1, -(rows // 2) * 0.05],
+            "returned_axis_order": ["ky_down", "kx"],
+            "block_direct": True,
+            "log_scale": False,
+        }
     data["preparation"] = {"prepared_cell_angstrom": [[6, 0, 0], [0, 8, 0], [0, 0, 43.4]], "prepared_atom_count": 64}
     return SimulationResult(request, image, {**data, **metadata}, "2026-01-02T03:04:05+00:00", 1.5)
 
@@ -157,6 +173,7 @@ def test_guarded_slots_show_a_message_instead_of_raising(qtbot):
         @guarded
         def slot(self):
             raise RuntimeError("secret detail")
+
     probe = shown(qtbot, Probe(), 50, 50)
     probe.slot(True)
     box = probe.findChild(QMessageBox)
@@ -165,9 +182,20 @@ def test_guarded_slots_show_a_message_instead_of_raising(qtbot):
 
 
 # -------------------------------------------------------------- stale logic
-TEM_ONLY = {name: 1.5 for name in ("defocus_angstrom", "cs_angstrom", "c5_angstrom", "astigmatism_angstrom",
-                                   "astigmatism_angle_deg", "coma_angstrom", "coma_angle_deg",
-                                   "focal_spread_angstrom", "angular_spread_mrad")}
+TEM_ONLY = dict.fromkeys(
+    (
+        "defocus_angstrom",
+        "cs_angstrom",
+        "c5_angstrom",
+        "astigmatism_angstrom",
+        "astigmatism_angle_deg",
+        "coma_angstrom",
+        "coma_angle_deg",
+        "focal_spread_angstrom",
+        "angular_spread_mrad",
+    ),
+    1.5,
+)
 
 
 def variants():
@@ -175,18 +203,32 @@ def variants():
     moved = bulk("Si", cubic=True)
     moved.positions[0, 0] += 1e-9
     turned = np.array([[0.0, -1, 0], [1, 0, 0], [0, 0, 1]])
-    both = [("specimen", {"specimen": SpecimenSnapshot.from_atoms(moved)}), ("axes", {"view_axes": turned}),
-            ("voltage", {"microscope": replace(microscope, voltage_kv=300)}),
-            ("grid", {"numerics": NumericalSettings(256)})]
+    both = [
+        ("specimen", {"specimen": SpecimenSnapshot.from_atoms(moved)}),
+        ("axes", {"view_axes": turned}),
+        ("voltage", {"microscope": replace(microscope, voltage_kv=300)}),
+        ("grid", {"numerics": NumericalSettings(256)}),
+    ]
     tem = [(name, {"microscope": replace(microscope, **{name: value})}) for name, value in TEM_ONLY.items()]
     tem += [("dose", {"tem": TemSettings(dose_per_angstrom2=10)}), ("seed", {"tem": TemSettings(seed=1)})]
     base = DiffractionSettings()
-    diffraction = [("angle", {"diffraction": replace(base, max_angle_mrad=30)}),
-                   ("beam", {"diffraction": replace(base, block_direct_beam=not base.block_direct_beam)}),
-                   ("log", {"diffraction": replace(base, log_scale=not base.log_scale)})]
-    neither = [("preset", {"microscope": replace(microscope, preset_id="hr200")}), ("label", {"label": "x"}),
-               ("mode", {"mode": "diffraction"}), ("mode", {"mode": "tem"})]
-    for group, modes in ((both, {"tem", "diffraction"}), (tem, {"tem"}), (diffraction, {"diffraction"}), (neither, set())):
+    diffraction = [
+        ("angle", {"diffraction": replace(base, max_angle_mrad=30)}),
+        ("beam", {"diffraction": replace(base, block_direct_beam=not base.block_direct_beam)}),
+        ("log", {"diffraction": replace(base, log_scale=not base.log_scale)}),
+    ]
+    neither = [
+        ("preset", {"microscope": replace(microscope, preset_id="hr200")}),
+        ("label", {"label": "x"}),
+        ("mode", {"mode": "diffraction"}),
+        ("mode", {"mode": "tem"}),
+    ]
+    for group, modes in (
+        (both, {"tem", "diffraction"}),
+        (tem, {"tem"}),
+        (diffraction, {"diffraction"}),
+        (neither, set()),
+    ):
         for name, change in group:
             yield pytest.param(change, modes, id=name)
 
@@ -202,7 +244,7 @@ def test_only_relevant_changes_make_a_result_stale(qtbot, change, modes):
         assert not view.is_stale
         view.set_current_setup(base.with_changes(**change))
         assert view.is_stale == (mode in modes)
-        assert view.stale_badge.isHidden() == (mode not in modes)
+        assert view.stale_label.isHidden() == (mode not in modes)
         assert bool(changed_inputs(base, base.with_changes(**change))) == (mode in modes)
         view.set_current_setup(None)
         assert not view.is_stale
@@ -210,16 +252,19 @@ def test_only_relevant_changes_make_a_result_stale(qtbot, change, modes):
 
 # ------------------------------------------------------------- results view
 def test_empty_state_and_narrow_layout(qtbot):
-    view = shown(qtbot, ResultsView(), 420, 700)
-    assert view.empty.isVisible() and not view.content.isVisible() and view.current is None
+    view = shown(qtbot, ResultsView(), 360, 600)
+    panels = [shown(qtbot, w, 250, 220) for w in (view.explorer, view.display, view.table)]
+    assert "No results yet" in view.canvas.placeholder and view.current is None and not view.display.isEnabled()
+    assert not any(view.actions[key].isEnabled() for key in ("use", "compare", "export", "remove", "measure"))
     view.export_current(), view.compare_current()
     view.add_result(make("diffraction"))
-    view.details_button.setChecked(True)
     qtbot.wait(20)
-    for widget in (view.use_button, view.compare_button, view.export_button, view.contrast, view.canvas,
-                   view.history, view.table, view.colormap, view.compressed_badge, view.beam_badge):
-        right = widget.mapTo(view, QPoint(widget.width(), 0)).x()
-        assert widget.isVisible() and right <= 420, widget
+    assert view.display.isEnabled() and view.table.rowCount() > 10 and "Central beam hidden" in view.state_label.text()
+    for root in (view, *panels):
+        for widget in (root.canvas, root.toolbar) if root is view else root.findChildren(QWidget):
+            if widget.isVisible() and root is not view.table and not view.history.isAncestorOf(widget):
+                right = widget.mapTo(root, QPoint(widget.width(), 0)).x()
+                assert right <= root.width(), widget
 
 
 def test_history_selection_and_reuse(qtbot):
@@ -234,7 +279,7 @@ def test_history_selection_and_reuse(qtbot):
     view.history.setCurrentRow(0)
     assert view.current is first and view.brightness.isHidden()
     with qtbot.waitSignal(view.use_settings_requested) as signal:
-        view.use_button.click()
+        view.actions["use"].trigger()
     assert signal.args[0] is first.request
     view.clear()
     assert view.current is None and view.results == []
@@ -249,7 +294,7 @@ def test_display_changes_touch_neither_result_nor_staleness(qtbot):
     view.contrast.auto()
     view.colormap.setCurrentIndex(1)
     view.canvas.zoom_by(3)
-    view.measure_button.setChecked(True)
+    view.actions["measure"].setChecked(True)
     assert not view.is_stale
     np.testing.assert_array_equal(view.current.image, before)
     assert view.contrast.limits != (0.0, 1.0)
@@ -272,7 +317,7 @@ def test_diffraction_readout_and_compressed_brightness(qtbot):
     image[10, 15], image[6, 18], image[0, 0] = 1.0, 0.01, 1e-6
     view = shown(qtbot, ResultsView())
     view.add_result(make("diffraction", image))
-    assert view.compressed_badge.isVisible() and view.beam_badge.isVisible() and view.log_badge.isHidden()
+    assert view.display_notes()[:2] == ["Brightness compressed (display only)", "Central beam hidden"]
     assert view.canvas._shown[6, 18] == pytest.approx(0.5) and view.canvas._shown[0, 0] == 0
     view.canvas.set_cursor(18, 6)
     g = math.hypot(3 * 0.1, 4 * 0.05)
@@ -284,15 +329,19 @@ def test_diffraction_readout_and_compressed_brightness(qtbot):
     view.brightness.decades.setValue(2)
     assert view.canvas._shown[6, 18] == 0
     view.brightness.box.setChecked(False)
-    assert view.compressed_badge.isHidden() and view.canvas._shown[6, 18] == 0.01
+    assert "compressed" not in view.state_label.text() and view.canvas._shown[6, 18] == 0.01
 
 
 def test_older_log_scaled_results_are_not_compressed_again(qtbot):
     view = shown(qtbot, ResultsView())
     view.add_result(make("diffraction", log_scale=True))
-    assert view.log_badge.isVisible() and view.compressed_badge.isHidden() and not view.brightness.state[0]
+    assert (
+        "logarithmic scale" in view.state_label.text()
+        and "compressed" not in view.state_label.text()
+        and not view.brightness.state[0]
+    )
     view.add_result(make("diffraction"))
-    assert view.brightness.state == (True, 4.0) and view.log_badge.isHidden()
+    assert view.brightness.state == (True, 4.0) and "logarithmic" not in view.state_label.text()
 
 
 def test_display_state_round_trip(qtbot):
@@ -303,17 +352,21 @@ def test_display_state_round_trip(qtbot):
     view.colormap.setCurrentIndex(2)
     view.history.setCurrentRow(0)
     view.brightness.decades.setValue(6)
-    view.details_button.setChecked(True)
+    view.actions["axes"].setChecked(False)
     state = json.loads(json.dumps(view.display_state(), allow_nan=False))
     other = shown(qtbot, ResultsView())
     other.set_results(results)
     other.set_display_state(state)
     assert other.display_state() == state and other.current is results[0]
-    assert other.brightness.state == (True, 6.0)
+    assert other.brightness.state == (True, 6.0) and not other.canvas.show_axes
     other.history.setCurrentRow(1)
     assert other.contrast.limits == pytest.approx((0.2, 0.7))
-    for damaged in (None, [], {"contrast": 3, "compress_brightness": {"linear_results": ["a", None]}, "selected": 4},
-                    {"contrast": {"x": [1, "b"]}, "colormap": {}}):
+    for damaged in (
+        None,
+        [],
+        {"contrast": 3, "compress_brightness": {"linear_results": ["a", None]}, "selected": 4},
+        {"contrast": {"x": [1, "b"]}, "colormap": {}},
+    ):
         other.set_display_state(damaged)
     assert other.current is results[1]
 
@@ -323,7 +376,7 @@ def test_details_use_human_units(qtbot):
     request = SimulationRequest(SILICON, np.eye(3), microscope=microscope, provenance={"zone_axis_uvw": [1, 1, 0]})
     view = shown(qtbot, ResultsView())
     view.add_result(make(request=request, ctf_unsupported_ignored={"C5": 1.0}))
-    rows = dict(results_view.detail_rows(view.current))
+    rows = dict(result_text.detail_rows(view.current))
     assert rows["Defocus"] == "-6 nm (overfocus)" and rows["Spherical aberration (Cs)"] == "1.2 µm"
     assert rows["Thickness along beam (box)"] == "4.34 nm" and rows["Atoms simulated"] == "64"
     assert rows["Pixel size"] == "0.2 × 0.4 Å" and rows["Field of view"] == "0.6 × 0.8 nm"
@@ -331,6 +384,7 @@ def test_details_use_human_units(qtbot):
     assert "C5" in view.warning.text() and view.warning.isVisible()
     view._copy_metadata()
     from PySide6.QtGui import QGuiApplication
+
     assert json.loads(QGuiApplication.clipboard().text())["request"]["request_id"] == request.request_id
 
 
@@ -340,22 +394,27 @@ def test_export_writes_everything_and_replaces_nothing(qtbot, tmp_path):
     image = np.linspace(0, 1, 600).reshape(20, 30)
     view.add_result(make(image=image))
     view.contrast.set_limits(0.4, 0.6)
-    assert "not detector counts" in " ".join(w.text() for w in ExportDialog(view.current, view.canvas, view)
-                                             .findChildren(QLabel))
+    assert "not detector counts" in " ".join(
+        w.text() for w in ExportDialog(view.current, view.canvas, view).findChildren(QLabel)
+    )
     (tmp_path / "run_result.json").write_text("mine")
 
     def export():
         dialog = ExportDialog(view.current, view.canvas, view)
         dialog.folder.setText(str(tmp_path))
         dialog.stem.setText("run")
+        assert dialog.decorated.isChecked()  # as on screen
+        dialog.decorated.setChecked(False)
         for box in dialog.boxes.values():
             box.setChecked(True)
         assert "already exists" in dialog.preview.text()
         dialog.accept()
         assert dialog.result() == 1, dialog.message.text()
         return dialog
+
     export()
     names = {"run_2_figure.png", "run_2_result.png", "run_2_result.json", "run_2_specimen.extxyz", "run_2_replay"}
+    names |= {"run_2_print.pdf", "run_2_print.pdf.json", "run_2_raw.hspy"}
     assert names | {"run_result.json"} == {p.name for p in tmp_path.iterdir()}
     assert (tmp_path / "run_result.json").read_text() == "mine"
     assert {"replay.py", "request.emwrun"} <= {p.name for p in (tmp_path / "run_2_replay").iterdir()}
@@ -374,7 +433,8 @@ def test_export_reports_partial_failure(qtbot, tmp_path, monkeypatch):
 
     def fail(*_args):
         raise PermissionError("raw detail")
-    monkeypatch.setattr(results_view, "save_oriented_specimen", fail)
+
+    monkeypatch.setattr(export_dialog, "save_oriented_specimen", fail)
     dialog = ExportDialog(view.current, view.canvas, view)
     dialog.folder.setText(str(tmp_path))
     dialog.boxes["specimen"].setChecked(True)
@@ -415,12 +475,12 @@ def comparison(qtbot, tmp_path):
 
 def test_linking_needs_calibration(comparison):
     view = comparison
-    assert not view.calibrated and not view.link_box.isEnabled() and view.calibration_label.isVisible()
+    assert not view.calibrated and not view.actions["link"].isEnabled() and view.calibration_label.isVisible()
     assert "ncalibrated" in view.experiment_pane.caption.text() and view.experiment_canvas.scale_bar() is None
     view.pixel_field.setValue(0.02)
-    assert view.calibrated and view.experiment.calibration_source == "entered" and view.link_box.isEnabled()
+    assert view.calibrated and view.experiment.calibration_source == "entered" and view.actions["link"].isEnabled()
     assert view.calibration_label.isHidden() and view.experiment_canvas.scale_bar() is not None
-    view.link_box.setChecked(True)
+    view.actions["link"].setChecked(True)
     view.experiment_canvas.zoom_by(3, QPointF(60, 70))
     (a, scale_a), (b, scale_b) = view.experiment_canvas.view(), view.simulation_canvas.view()
     assert a == pytest.approx(b) and scale_a == pytest.approx(scale_b)
@@ -431,7 +491,7 @@ def test_linking_needs_calibration(comparison):
         offsets += [(spot.x() - canvas.width() / 2, spot.y() - canvas.height() / 2)]
     assert offsets[0] == pytest.approx(offsets[1], abs=1.5)
     view.pixel_field.setValue(0)
-    assert not view.link_box.isChecked() and not view.link_box.isEnabled()
+    assert not view.actions["link"].isChecked() and not view.actions["link"].isEnabled()
 
 
 def test_alignment_undo_reset_and_untouched_originals(comparison):
@@ -439,7 +499,7 @@ def test_alignment_undo_reset_and_untouched_originals(comparison):
     view.pixel_field.setValue(0.02)
     before, image = view.experiment.array.copy(), view.result_data.image.copy()
     assert np.nanargmax(view._aligned) == np.argmax(image)
-    view.shift_right.setValue(0.1)   # 1 Å = 5 columns
+    view.shift_right.setValue(0.1)  # 1 Å = 5 columns
     assert np.unravel_index(np.nanargmax(view._aligned), image.shape) == (10, 20)
     view.rotation.setValue(30)
     view.mirror.setChecked(True)
@@ -459,15 +519,15 @@ def test_overlay_blink_and_profile(comparison):
     view = comparison
     view.pixel_field.setValue(0.02)
     view.set_view("overlay")
-    assert view.experiment_pane.isHidden() and view.overlay_panel.isVisible()
+    assert view.experiment_pane.isHidden() and view.sections["overlay"].isVisible()
     view.opacity_slider.setValue(0)
     np.testing.assert_allclose(view.simulation_canvas._shown, view.result_data.image)
     view.set_view("blink")
     assert "Simulation" in view.simulation_pane.caption.text()
-    view.switch_button.click()
+    view.actions["switch"].trigger()
     assert "Experiment" in view.simulation_pane.caption.text()
     view.set_view("side")
-    view.profile_button.setChecked(True)
+    view.actions["profile"].setChecked(True)
     view.simulation_canvas.set_line(((10, 10), (20, 10)))
     distance, unit, curves = view.profiles()
     assert unit == "nm" and distance[-1] == pytest.approx(0.2)
@@ -482,7 +542,7 @@ def test_comparison_is_saved_with_a_complete_record(comparison, tmp_path):
     view = comparison
     view.pixel_field.setValue(0.02)
     view.set_alignment(Alignment(1.0, -0.5, 12.0, True, view.alignment.centre))
-    view.profile_button.setChecked(True)
+    view.actions["profile"].setChecked(True)
     (tmp_path / "cmp.json").write_text("mine")
     for mode, expected in (("side", "cmp_2"), ("overlay", "cmp_3")):
         view.set_view(mode)
@@ -519,17 +579,19 @@ def test_diffraction_comparison_units(qtbot, tmp_path):
 
 def test_unreadable_experiment_is_explained(qtbot, tmp_path, monkeypatch):
     view = shown(qtbot, CompareView(make()), 1100, 760)
+    (tmp_path / "a.dm4").write_bytes(b"not a microscope file")
     with pytest.raises(WorkbenchError):
         view.open_experiment(tmp_path / "a.dm4")
     monkeypatch.setattr(compare_view.QFileDialog, "getOpenFileName", lambda *a, **k: (str(tmp_path / "a.dm4"), ""))
-    view.open_button.click()
-    box = view.findChild(QMessageBox)
-    assert "TIFF" in box.informativeText()
+    view.actions["open"].trigger()
+    (box,) = view.message_area.messages()
+    assert box.isVisible() and "a.dm4" in box.text()
     box.close()
 
 
 def test_every_control_has_an_accessible_name(comparison, qtbot):
     from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox, QComboBox, QSlider
+
     results = shown(qtbot, ResultsView())
     results.add_result(make("diffraction"))
     for root in (results, comparison):
@@ -543,10 +605,17 @@ def test_every_control_has_an_accessible_name(comparison, qtbot):
 def test_real_diffraction_readout(qtbot):
     """End to end: the displayed silicon {220} spot reads a/√8 under the cursor."""
     view = shown(qtbot, ResultsView())
-    view.add_result(run_simulation(SimulationRequest(
-        SpecimenSnapshot.from_atoms(bulk("Si", "diamond", a=5.43, cubic=True) * (1, 1, 6)), np.eye(3),
-        mode="diffraction", numerics=NumericalSettings(128),
-        diffraction=DiffractionSettings(block_direct_beam=False, log_scale=False))))
+    view.add_result(
+        run_simulation(
+            SimulationRequest(
+                SpecimenSnapshot.from_atoms(bulk("Si", "diamond", a=5.43, cubic=True) * (1, 1, 6)),
+                np.eye(3),
+                mode="diffraction",
+                numerics=NumericalSettings(128),
+                diffraction=DiffractionSettings(block_direct_beam=False, log_scale=False),
+            )
+        )
+    )
     row, column = np.unravel_index(view.current.image.argmax(), view.current.image.shape)
     view.canvas.set_cursor(column, row)
     assert "Central beam" in view.readout.text()

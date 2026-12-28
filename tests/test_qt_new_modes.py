@@ -1,46 +1,78 @@
 """The window's controls for the modes added in 2.1, scripts, and the ASE window."""
-from dataclasses import replace
+
 import json
-from pathlib import Path
 import sys
+from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
-from ase.build import bulk  # noqa: E402
-from ase.io import read  # noqa: E402
-from PySide6.QtCore import QProcess  # noqa: E402
-from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QMessageBox  # noqa: E402
+from ase.build import bulk
+from ase.io import read
+from PySide6.QtCore import QProcess
+from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QMessageBox
+from test_qt_main import finish, make_window, settings, window  # noqa: F401
 
-from abtem_ase_workbench.application.project_store import load_project  # noqa: E402
-from abtem_ase_workbench.application.sweeps import SweepPlan  # noqa: E402
-from abtem_ase_workbench.core import (Channel, MicroscopeSettings, NumericalSettings, ProbeSettings,  # noqa: E402
-                                      ScanSettings, SimulationRequest, SimulationResult, SpecimenSnapshot,
-                                      ThermalSettings)
-from abtem_ase_workbench.core.api import run_simulation  # noqa: E402
-from abtem_ase_workbench.core.models import DEFAULT_DETECTORS, Detector  # noqa: E402
-from abtem_ase_workbench.gui_qt.compare_view import CompareView  # noqa: E402
-from abtem_ase_workbench.gui_qt.microscope_panel import EXTRA_FIELDS, MicroscopePanel, setting_value  # noqa: E402
-from abtem_ase_workbench.gui_qt.results_view import ResultsView, changed_inputs, detail_rows, export_items  # noqa: E402
-from abtem_ase_workbench.gui_qt.script_window import ScriptWindow  # noqa: E402
-from abtem_ase_workbench.gui_qt.setting_dialogs import AberrationsDialog, DetectorsDialog, parse_amplitudes  # noqa: E402
-from abtem_ase_workbench.gui_qt.sweep_dialog import SweepDialog  # noqa: E402
-from test_qt_main import finish, make_window, settings, window  # noqa: E402,F401
+from abtem_ase_workbench.application.project_store import load_project
+from abtem_ase_workbench.application.sweeps import SweepPlan
+from abtem_ase_workbench.core import (
+    Channel,
+    MicroscopeSettings,
+    NumericalSettings,
+    OccupancySettings,
+    ProbeSettings,
+    ScanSettings,
+    SimulationRequest,
+    SimulationResult,
+    SpecimenSnapshot,
+    ThermalSettings,
+)
+from abtem_ase_workbench.core.api import run_simulation
+from abtem_ase_workbench.core.models import DEFAULT_DETECTORS, Detector
+from abtem_ase_workbench.gui_qt.compare_view import CompareView
+from abtem_ase_workbench.gui_qt.export_dialog import export_items
+from abtem_ase_workbench.gui_qt.microscope_panel import MicroscopePanel
+from abtem_ase_workbench.gui_qt.result_text import changed_inputs, detail_rows
+from abtem_ase_workbench.gui_qt.results_view import ResultsView
+from abtem_ase_workbench.gui_qt.script_window import ScriptWindow
+from abtem_ase_workbench.gui_qt.setting_dialogs import AberrationsDialog, DetectorsDialog, parse_amplitudes
+from abtem_ase_workbench.gui_qt.setting_fields import EXTRA_FIELDS, setting_value
+from abtem_ase_workbench.gui_qt.sweep_dialog import SweepDialog
 
 pytestmark = pytest.mark.gui
 SILICON = SpecimenSnapshot.from_atoms(bulk("Si", cubic=True))
 EVERYTHING = dict(
-    microscope=MicroscopeSettings(voltage_kv=123.456789, defocus_angstrom=1.23456789, objective_aperture_mrad=11.123456,
-                                  beam_tilt_right_mrad=1.234567, beam_tilt_up_mrad=-2.345678,
-                                  higher_aberrations={"C23": 123.456789, "phi23": 12.3456789}),
+    microscope=MicroscopeSettings(
+        voltage_kv=123.456789,
+        defocus_angstrom=1.23456789,
+        objective_aperture_mrad=11.123456,
+        beam_tilt_right_mrad=1.234567,
+        beam_tilt_up_mrad=-2.345678,
+        higher_aberrations={"C23": 123.456789, "phi23": 12.3456789},
+    ),
     numerics=NumericalSettings(320, 0.7654321, "kirkland", "finite", 7),
     thermal=ThermalSettings(9, {"Si": 0.0761234567}, 77),
     probe=ProbeSettings(21.2345678, 0.8765432, (0.1234567, -1.2345678), 17.654321),
-    scan=ScanSettings(0.2345678, (0.1234567, 0.2, 3.4567891, 4.5), (Detector("a", 1.23456, 9.87654), Detector("q", 0, None, "quadrant")),
-                      1234.56789, 12345, 2, 33.456789),
-    thickness_step_angstrom=5.4321987)
+    scan=ScanSettings(
+        0.2345678,
+        (0.1234567, 0.2, 3.4567891, 4.5),
+        (Detector("a", 1.23456, 9.87654), Detector("q", 0, None, "quadrant")),
+        1234.56789,
+        12345,
+        2,
+        33.456789,
+    ),
+    occupancy=OccupancySettings(24, 11),
+    thickness_step_angstrom=5.4321987,
+)
+
+
+def setup_message(window):  # noqa: F811
+    (message,) = window.message_area.messages("setup")
+    return message.text()
 
 
 def full(mode, **changes):
@@ -55,6 +87,7 @@ def visible(panel):
 def test_every_setting_survives_the_panel_without_rounding(qtbot, settings, mode):  # noqa: F811
     panel = MicroscopePanel(settings)
     qtbot.addWidget(panel)
+    panel.show_shared_sites(True)
     request = full(mode)
     panel.set_settings(request)
     back = SimulationRequest(SILICON, np.eye(3), mode=panel.requested_modes()[0], **panel.settings())
@@ -62,12 +95,13 @@ def test_every_setting_survives_the_panel_without_rounding(qtbot, settings, mode
     if mode in ("stem", "cbed", "4dstem"):  # these have no thickness series
         assert got.pop("thickness_step_angstrom") is None and expected.pop("thickness_step_angstrom")
     assert got == expected
-    assert changed_inputs(request, back) == ([] if mode not in ("stem",) else [])
+    assert changed_inputs(request, back) == []
 
 
 def test_only_settings_that_matter_are_shown(qtbot, settings):  # noqa: F811
     panel = MicroscopePanel(settings)
     qtbot.addWidget(panel)
+    panel.show_shared_sites(True)
     for index in range(panel.mode.count()):
         panel.mode.setCurrentIndex(index)
         modes = set(panel.requested_modes())
@@ -100,9 +134,18 @@ def test_editing_a_field_changes_only_that_setting(qtbot, settings):  # noqa: F8
     assert len(panel.scan.region_angstrom) == 4
 
 
-@pytest.mark.parametrize("text,value", [("0.08", 0.08), ("Si 0.076, O 0.1", {"Si": 0.076, "O": 0.1}),
-                                        ("Si=0.076;O:0.1", {"Si": 0.076, "O": 0.1}), ("Q 1", None), ("Si", None),
-                                        ("Si 1, Si 2", None), ("", None)])
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("0.08", 0.08),
+        ("Si 0.076, O 0.1", {"Si": 0.076, "O": 0.1}),
+        ("Si=0.076;O:0.1", {"Si": 0.076, "O": 0.1}),
+        ("Q 1", None),
+        ("Si", None),
+        ("Si 1, Si 2", None),
+        ("", None),
+    ],
+)
 def test_vibration_amplitudes(text, value):
     out = parse_amplitudes(text)
     assert out == value if value is not None else np.isnan(out)
@@ -113,10 +156,10 @@ def test_an_unreadable_amplitude_blocks_the_run(window):  # noqa: F811
     assert window.simulate_button.isEnabled()
     window.panel.amplitudes.setText("silicon much")
     window.panel._amplitudes_changed()
-    assert not window.simulate_button.isEnabled() and "amplitudes" in window.notice.text()
+    assert not window.simulate_button.isEnabled() and "amplitudes" in setup_message(window)
     window.panel.amplitudes.setText("Au 0.08")  # the other elements have no value
     window.panel._amplitudes_changed()
-    assert not window.simulate_button.isEnabled() and "every element" in window.notice.text()
+    assert not window.simulate_button.isEnabled() and "every element" in setup_message(window)
 
 
 def test_detector_dialog(qtbot):
@@ -165,12 +208,27 @@ def test_centring_on_a_selected_atom(window):  # noqa: F811
 def several(mode="stem", unit="Å"):
     rows, columns = 12, 18
     ramp = np.arange(rows * columns, dtype=float).reshape(rows, columns)
-    channels = (Channel("HAADF", ramp * 1e-4, (0.2, 0.3), "Å", "fraction of the beam"),
-                Channel("Average pattern", ramp[::-1] + 5, (0.1, 0.1), "1/Å", "fraction of the beam per pixel"))
-    return SimulationResult(full(mode), ramp / ramp.max(), {
-        "display_channel": "HAADF", "actual_sampling_angstrom": [0.2, 0.3], "zero_angle_index": [9, 6],
-        "reciprocal_sampling_inverse_angstrom": [0.1, 0.1], "angular_sampling_mrad": [2.5, 2.5],
-        "abtem_version": "1", "ase_version": "1"}, "2026-01-02T03:04:05+00:00", 1.0, channels, {"data_4d": np.ones((2, 2, 3, 3))})
+    channels = (
+        Channel("HAADF", ramp * 1e-4, (0.2, 0.3), "Å", "fraction of the beam"),
+        Channel("Average pattern", ramp[::-1] + 5, (0.1, 0.1), "1/Å", "fraction of the beam per pixel"),
+    )
+    return SimulationResult(
+        full(mode),
+        ramp / ramp.max(),
+        {
+            "display_channel": "HAADF",
+            "actual_sampling_angstrom": [0.2, 0.3],
+            "zero_angle_index": [9, 6],
+            "reciprocal_sampling_inverse_angstrom": [0.1, 0.1],
+            "angular_sampling_mrad": [2.5, 2.5],
+            "abtem_version": "1",
+            "ase_version": "1",
+        },
+        "2026-01-02T03:04:05+00:00",
+        1.0,
+        channels,
+        {"data_4d": np.ones((2, 2, 3, 3))},
+    )
 
 
 def test_choosing_a_picture(qtbot):
@@ -221,11 +279,21 @@ def test_comparison_uses_the_shown_picture(qtbot):
 
 
 CHANGES = {
-    "probe": {"stem", "cbed", "4dstem"}, "position": {"cbed"}, "source": {"stem", "4dstem"}, "detectors": {"stem"},
-    "step": {"stem", "4dstem"}, "pattern": {"4dstem"}, "vibration": {"tem", "diffraction", "stem", "cbed", "4dstem"},
-    "slices": {"tem", "diffraction", "stem", "cbed", "4dstem", "exit_wave"}, "thickness": {"tem", "diffraction", "exit_wave"},
-    "aperture": {"tem"}, "tilt": {"tem", "diffraction", "stem", "cbed", "4dstem", "exit_wave"},
-    "higher": {"tem", "stem", "cbed", "4dstem"}, "defocus": {"tem", "stem", "cbed", "4dstem"}, "device": set()}
+    "probe": {"stem", "cbed", "4dstem"},
+    "position": {"cbed"},
+    "source": {"stem", "4dstem"},
+    "detectors": {"stem"},
+    "step": {"stem", "4dstem"},
+    "pattern": {"4dstem"},
+    "vibration": {"tem", "diffraction", "stem", "cbed", "4dstem"},
+    "slices": {"tem", "diffraction", "stem", "cbed", "4dstem", "exit_wave"},
+    "thickness": {"tem", "diffraction", "exit_wave"},
+    "aperture": {"tem"},
+    "tilt": {"tem", "diffraction", "stem", "cbed", "4dstem", "exit_wave"},
+    "higher": {"tem", "stem", "cbed", "4dstem"},
+    "defocus": {"tem", "stem", "cbed", "4dstem"},
+    "device": set(),
+}
 
 
 @pytest.mark.parametrize("name", list(CHANGES))
@@ -236,7 +304,8 @@ def test_a_result_is_out_of_date_only_if_its_own_inputs_changed(name):
         "position": {"probe": replace(e["probe"], position_angstrom=(0, 0))},
         "source": {"probe": replace(e["probe"], source_size_angstrom=0)},
         "detectors": {"scan": replace(e["scan"], detectors=DEFAULT_DETECTORS)},
-        "step": {"scan": replace(e["scan"], step_angstrom=1)}, "pattern": {"scan": replace(e["scan"], max_angle_mrad=1)},
+        "step": {"scan": replace(e["scan"], step_angstrom=1)},
+        "pattern": {"scan": replace(e["scan"], max_angle_mrad=1)},
         "vibration": {"thermal": replace(e["thermal"], seed=3)},
         "slices": {"numerics": replace(e["numerics"], slice_thickness_angstrom=2)},
         "thickness": {"thickness_step_angstrom": 1.0},
@@ -244,7 +313,8 @@ def test_a_result_is_out_of_date_only_if_its_own_inputs_changed(name):
         "tilt": {"microscope": replace(e["microscope"], beam_tilt_up_mrad=0)},
         "higher": {"microscope": replace(e["microscope"], higher_aberrations={})},
         "defocus": {"microscope": replace(e["microscope"], defocus_angstrom=0)},
-        "device": {"numerics": replace(e["numerics"], device="gpu")}}[name]
+        "device": {"numerics": replace(e["numerics"], device="gpu")},
+    }[name]
     for mode in ("tem", "diffraction", "stem", "cbed", "4dstem", "exit_wave"):
         assert bool(changed_inputs(full(mode), full(mode, **change))) == (mode in CHANGES[name]), mode
 
@@ -257,7 +327,12 @@ def test_sweeps_reach_probe_and_grid_settings(qtbot):
     assert dialog.rows["numerics.grid_points"][1].value() == 320
     plan = SweepPlan(full("stem"), {"probe.semiangle_mrad": [10, 20], "numerics.grid_points": [64, 128]})
     runs = plan.requests()
-    assert [(r.probe.semiangle_mrad, r.numerics.grid_points) for r in runs] == [(10, 64), (10, 128), (20, 64), (20, 128)]
+    assert [(r.probe.semiangle_mrad, r.numerics.grid_points) for r in runs] == [
+        (10, 64),
+        (10, 128),
+        (20, 64),
+        (20, 128),
+    ]
     assert all(r.numerics.parametrization == "kirkland" and r.probe.source_size_angstrom == 0.8765432 for r in runs)
     assert setting_value(runs[0], "microscope.voltage_kv") == 123.456789
 
@@ -269,18 +344,21 @@ def command(*args):
 
 def test_script_window_runs_only_when_asked(window, qtbot, tmp_path, monkeypatch):  # noqa: F811
     marker, script = tmp_path / "ran", tmp_path / "my script.py"
-    script.write_text(f"""
+    script.write_text(
+        f"""
 import numpy as np, pathlib
 pathlib.Path({str(marker)!r}).touch()
 print("atoms:", len(atoms), view_axes.tolist() == request.view_axes.tolist())
 workbench.show("Ramp", np.arange(12.).reshape(3, 4), spacing=(0.5, 0.25), quantity="things")
 atoms.positions += 1
 workbench.open_atoms(atoms, "moved")
-""", encoding="utf-8")
+""",
+        encoding="utf-8",
+    )
     asked = []
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.No)
     window.open_script_window()
-    dialog = window._script_window
+    dialog = window.tools.script_window
     assert not dialog.run_button.isEnabled()
     dialog.path.setText(str(script))
     qtbot.wait(100)
@@ -293,14 +371,14 @@ workbench.open_atoms(atoms, "moved")
     assert marker.exists() and f"atoms: {atoms} True" in dialog.output.toPlainText()
     result = window.results.current
     assert result.request.mode == "script" and result.channel == "Ramp" and result.pixel_size == (0.5, 0.25)
-    np.testing.assert_array_equal(result.channels[0].array, np.arange(12.).reshape(3, 4))
-    assert not window.results.is_stale and not window.results.use_button.isEnabled()
+    np.testing.assert_array_equal(result.channels[0].array, np.arange(12.0).reshape(3, 4))
+    assert not window.results.is_stale and not window.results.actions["use"].isEnabled()
     assert len(asked) == 1 and "Replace the current specimen" in asked[0]
 
 
 def test_script_errors_and_stop(window, qtbot, tmp_path):  # noqa: F811
     window.open_script_window()
-    dialog = window._script_window
+    dialog = window.tools.script_window
     broken, endless = tmp_path / "broken.py", tmp_path / "endless.py"
     broken.write_text("print('first')\nraise ValueError('my own mistake')\n")
     endless.write_text("import time\nprint('started', flush=True)\nwhile True: time.sleep(0.1)\n")
@@ -326,7 +404,7 @@ def test_opening_documents_never_runs_code(window, tmp_path):  # noqa: F811
     script.write_text(f"open({str(marker)!r}, 'w')")
     window._dirty = False
     assert window.open_document(script) is False
-    assert not marker.exists() and window._script_window is None
+    assert not marker.exists() and window.tools.script_window is None
 
 
 def test_missing_program_is_explained(window, qtbot, tmp_path):  # noqa: F811
@@ -379,11 +457,20 @@ def test_scan_in_the_window_shows_progress_and_detectors(make_window, qtbot, tmp
 def test_scan_can_be_cancelled(make_window, qtbot):  # noqa: F811
     window = make_window(None)  # noqa: F811
     window.view.set_specimen(bulk("Si", cubic=True), "silicon", np.eye(3))
-    window.panel.set_settings(SimulationRequest(SILICON, np.eye(3), mode="stem", numerics=NumericalSettings(256),
-                                                scan=ScanSettings(step_angstrom=0.05, detectors=(Detector("a", 20, 90),))))
+    window.panel.set_settings(
+        SimulationRequest(
+            SILICON,
+            np.eye(3),
+            mode="stem",
+            numerics=NumericalSettings(256),
+            scan=ScanSettings(step_angstrom=0.05, detectors=(Detector("a", 20, 90),)),
+        )
+    )
     window.simulate()
-    qtbot.waitUntil(lambda: window.jobs_adapter.service.current is not None
-                    and "%" in window.jobs_adapter.service.current.stage, timeout=120000)
+    qtbot.waitUntil(
+        lambda: window.jobs_adapter.service.current is not None and "%" in window.jobs_adapter.service.current.stage,
+        timeout=120000,
+    )
     window.cancel()
     assert not window.jobs_adapter.busy and window.results.current is None
     assert "Cancelled" in window.status.text()
@@ -397,22 +484,28 @@ def test_engine_refusals_reach_the_window(make_window, qtbot):  # noqa: F811
     window.panel.set_settings(SimulationRequest(SILICON, np.eye(3), mode="stem", numerics=NumericalSettings(64)))
     window.simulate()
     finish(window, qtbot)
-    texts = [box.text() for box in window.findChildren(QMessageBox) if box.isVisible()]
-    assert len(texts) == 1 and "detector reaches 150 mrad" in texts[0]
-    box = next(box for box in window.findChildren(QMessageBox) if box.isVisible())
+    (box,) = window.message_area.messages("run")
+    assert box.isVisible() and "detector reaches 150 mrad" in box.text()
     button = next(b for b in box.buttons() if "grid points" in b.text())
+    text = button.text()
     button.click()
-    assert f"Use {window.panel.settings()['numerics'].grid_points} grid points" == button.text()
+    qtbot.waitUntil(lambda: not window.message_area.messages("run"))
+    qtbot.wait(20)
+    assert f"Use {window.panel.settings()['numerics'].grid_points} grid points" == text
 
 
 @pytest.mark.slow
 def test_vacuum_cbed_disc_is_centred(qtbot):
     """The displayed calibration puts zero angle in the middle of the undiffracted disc."""
     from ase import Atoms
+
     atoms = Atoms("H", positions=[[8, 9, 5]], cell=[16, 18, 10])
     for grid in (96, 97):
-        result = run_simulation(SimulationRequest(SpecimenSnapshot.from_atoms(atoms), np.eye(3), mode="cbed",
-                                                  numerics=NumericalSettings(grid)))
+        result = run_simulation(
+            SimulationRequest(
+                SpecimenSnapshot.from_atoms(atoms), np.eye(3), mode="cbed", numerics=NumericalSettings(grid)
+            )
+        )
         view = ResultsView()
         qtbot.addWidget(view)
         view.add_result(result)

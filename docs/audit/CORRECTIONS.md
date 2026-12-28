@@ -18,6 +18,12 @@ affected" says whether earlier results should be repeated.
 | LAMMPS type numbers read as hydrogen and helium | Wrong elements | **LAMMPS data files without masses** | 2.1, warning | `test_partial_occupancy_and_type_numbers…` |
 | Zone-axis views with an unlucky roll, or indices above 5, refused | No image, although one exists | None | 2.1 | `test_cubic_zone_axes…`, `test_centred_lattice…` |
 | Constraints, energies, cell offset and tags lost in projects | Lost data | None | 2.1 | `test_snapshot_and_project_keep_everything` |
+| Scans drawn half a step to the right and up | Every position in a scan wrong by half a step, 0.14 Å with the automatic step at 200 kV and 20 mrad. Signals right | **Positions read from scans of 2.1.** A repeated run stands half a step further | 2.2 | `test_scan_geometry.py` |
+| Atoms shared between four grid points, which is abTEM's default | Equal atoms look unequal in dark-field scans: 23 % error for silicon at standard quality | **Dark-field scans of 2.1**, most with a ring above 50 mrad. TEM images and spots change little | 2.2 in the window; scripts keep abTEM's default until they set `projection="infinite_exact"` | `test_atom_placement.py` |
+| Rings near the grid's largest angle accepted without a word | Up to 43 % of the signal missing | **Scans of 2.1 whose detector ends within one probe semi-angle of the limit** | 2.2, warning | `test_the_outermost_ring_of_a_grid_is_incomplete_and_warned_about` |
+| Slices above 1 Å accepted without a word up to 2 Å | Layers of atoms displaced along the beam; 16 % to a factor of two in a narrow dark-field ring of silicon | Scans of 2.1 with a slice thickness set between 1 and 2 Å. The start value of 1 Å is not affected | 2.2, warning | `test_slices_that_do_not_fit_the_layers…` |
+| `FixedPlane` and similar constraints not turned in an exported oriented specimen | A relaxation of the exported file moved atoms in wrong directions | None | 2.2 | `test_specimen_transforms.py` |
+| [Numerics](../NUMERICS.md) gave the loss between grid points as sin²(π*kd*/2); the program used sin²(π*kd*) | Wrong formula on the page, right numbers | None | 2.2 | `test_atom_placement.py` |
 
 The [ASE audit](ASE_LAYER_AUDIT.md) lists the smaller editing errors.
 

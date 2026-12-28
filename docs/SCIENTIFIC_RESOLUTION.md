@@ -67,8 +67,7 @@ For the original QA matrix `ase.utils.rotate('31x,-17y,63z')`, independently
 rotate positions and cell, then center with ASE. In installed abTEM:
 
 ```python
-cut, affine = abtem.orthogonalize_cell(
-    oriented.copy(), allow_transform=False, return_transform_matrix=True)
+cut, affine = abtem.orthogonalize_cell(oriented.copy(), allow_transform=False, return_transform_matrix=True)
 ```
 
 | Specimen | max(abs(affine - identity)) | Max off-diagonal unstrained cell component (Å) |

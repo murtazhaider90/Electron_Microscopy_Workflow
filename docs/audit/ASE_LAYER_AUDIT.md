@@ -126,9 +126,17 @@ differed by 0.0 Å. This was a single comparison, not an automated test.
 
 ## Open points
 
-- Constraints that hold a direction, such as `FixedPlane`, are not turned when an
-  oriented specimen is exported.
 - Constraints defined by a user's own Python class cannot be stored in a project.
 - A specimen that repeats along one direction only is not supported by the engine,
   nor is a slab whose vacuum is not along the third cell vector.
 - The read-back check after saving is skipped above 20 000 atoms.
+- Extended XYZ drops `FixedPlane` and most other constraints without a message; ASE does this.
+
+Closed in 2.2, in `tests/test_specimen_transforms.py`:
+
+- Constraints that hold a direction are turned with an exported oriented specimen, and when every
+  atom is turned in the editor. Fourteen kinds were compared by the motion and the energy that they allow.
+  What cannot be turned is left out with a warning. A turned *part* of a specimen leaves directions
+  alone, as `Atoms.rotate` does.
+- LAMMPS type numbers can be given elements with `assign_elements_by_type`.
+- Partly occupied sites can be simulated as random arrangements.

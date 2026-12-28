@@ -11,7 +11,7 @@ on screen is exactly the orientation that is simulated. You do not need to write
 code. Atomic structures are handled by [ASE](https://ase-lib.org) and electron
 scattering by [abTEM](https://abtem.readthedocs.io).
 
-![The workbench window. On the left are numbered steps for specimen, orientation and microscope; in the centre a 3D view of the atoms; on the right the simulated image with its scale bar.](docs/images/workbench.png)
+![The workbench window. Settings on the left, the crystal and its simulated image with axes and colour bar in the middle, the list of runs on the right.](docs/images/workbench.png)
 
 > **Coming from version 1.x?** Earlier versions applied the beam angular spread
 > about 1000 times too weakly. TEM images made with a nonzero angular spread,
@@ -39,7 +39,7 @@ git clone https://github.com/murtazhaider90/electron_microscopy_workflow
 cd electron_microscopy_workflow
 python -m venv .venv
 . .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install ".[qt]"
+pip install ".[qt,microscopy]"   # microscopy: opens DM3, DM4, MRC, EMD and SER files
 emw
 ```
 
@@ -50,15 +50,15 @@ the installation by running a small simulation.
 
 ## First simulation
 
-1. **Specimen.** Choose **Silicon crystal, [110]** under the examples, or
-   **Open…** a CIF, XYZ, POSCAR or other structure file, or **Build…** one.
+1. **Specimen.** Choose **Silicon crystal, [110]** under the examples, or open a CIF, XYZ,
+   POSCAR or other structure file, or build one.
 2. **Orientation.** Drag the specimen, or set a zone axis. The beam is
    perpendicular to the screen.
 3. **Microscope.** Choose a preset, then set the voltage and defocus. Positive
    defocus is underfocus.
 4. **Simulate.** The result appears on the right with its scale.
 
-Point at any **?** for an explanation. The [user guide](docs/USER_GUIDE.md) goes
+Point at a setting to read what it does. The [user guide](docs/USER_GUIDE.md) goes
 through each step, and what to do when a simulation stops.
 
 ## What it can do
@@ -76,7 +76,9 @@ through each step, and what to do when a simulation stops.
 - Simulate plane-wave diffraction, similar to selected-area diffraction, and read
   d-spacings from it
 - Run defocus series and other parameter sweeps
-- Compare a result with your own image side by side
+- Compare a result with your own image, also straight from DM3, DM4, MRC, EMD and SER files: align it
+  automatically, measure the agreement and see the difference
+- Average mixed crystals over random fillings of their shared sites
 - Save everything in one project file, export images with a full record of the
   settings, unscaled numbers for analysis, and a bundle that repeats a run
 - Run your own Python scripts with all of ASE and abTEM, and send the results back to
@@ -111,10 +113,12 @@ support, and how to compare them with your own.
 | py4DSTEM, every point of convergent-beam discs | Silicon: correlation 0.985 or better. Gold: within 0.02 of the beam |
 | Published tilt data for two-layer graphene | Spots vanish and peak within 1° of the published angles |
 | Measured spot intensities of graphene | Within about 15 %, mostly because bonding is not modelled |
-| A complete experimental micrograph | Not done yet |
+| Two atomic-resolution scans, silicon and strontium titanate | Atom columns in the right places. Titanium is much brighter than simulated |
+| Ring pattern of gold nanoparticles | Radii within 0.5 % after calibration, intensities 20 % off |
+| An HRTEM image, a convergent-beam pattern | Not done yet |
 
 Details, sources and the comparisons that did **not** agree are in
-[Verification](docs/VERIFICATION.md).
+[Verification](docs/VERIFICATION.md) and [Validation with real images](docs/validation/README.md).
 
 ## Use it from Python
 
@@ -139,7 +143,7 @@ pattern = run_simulation(request.with_changes(mode="diffraction"))
 
 print(image.image.shape, image.pixel_size, image.unit)
 print(pattern.image.shape, pattern.pixel_size, pattern.unit)
-save_result(image, "silicon_110.png")       # also writes silicon_110.json
+save_result(image, "silicon_110.png")  # also writes silicon_110.json
 save_result(pattern, "silicon_110_diffraction.png")
 ```
 
@@ -193,6 +197,8 @@ result that disagrees with your microscope?
 - What is available: [ASE](docs/capabilities/ASE_CAPABILITIES.md), [abTEM](docs/capabilities/ABTEM_CAPABILITIES.md)
 - [Science notes](docs/SCIENCE_NOTES.md)
 - [Verification against software and experiment](docs/VERIFICATION.md)
+- [Validation with real images](docs/validation/README.md)
+- [Python interface](docs/API.md)
 - [Limitations](docs/LIMITATIONS.md)
 - [Changelog](CHANGELOG.md)
 - [All documents](docs/README.md)
@@ -215,6 +221,6 @@ version, and the abTEM and ASE versions from the JSON record.
 ## Licence
 
 The source code is under the [MIT licence](LICENSE). The Windows installer also
-contains abTEM, which is under GPL-3.0-or-later, so the installer as a whole is
+contains abTEM and RosettaSciIO, which are under GPL-3.0-or-later, so the installer as a whole is
 distributed under those terms. See
 [Windows distribution](docs/WINDOWS_DISTRIBUTION.md#licences).

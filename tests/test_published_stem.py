@@ -1,7 +1,7 @@
 """STEM detector signals against published measurements. Values and sources: published_stem.py."""
-import pytest
 
 import published_stem as published
+import pytest
 
 pytestmark = pytest.mark.slow
 
@@ -22,4 +22,6 @@ def test_mean_signals_of_three_sheets():
     for pair, exponents in published.PUBLISHED_EXPONENTS.items():
         first, second = (found[name] for name in pair.split(", "))
         for index, exponent in enumerate(exponents):
-            assert second[0][index] / first[0][index] == pytest.approx(signal_ratio(exponent, first, second), rel=0.12), pair
+            assert second[0][index] / first[0][index] == pytest.approx(
+                signal_ratio(exponent, first, second), rel=0.12
+            ), pair

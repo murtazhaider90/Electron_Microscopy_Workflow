@@ -9,4 +9,7 @@ release/
 .venv/
 venv/
 .ruff_cache/
-smoke*.json
+/smoke*.json
+.hypothesis/
+.coverage
+coverage.xml

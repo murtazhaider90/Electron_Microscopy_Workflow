@@ -1,4 +1,5 @@
 """Draw the small arrow images used by gui_qt/theme.py. Run after changing their colours."""
+
 from pathlib import Path
 
 from PIL import Image, ImageDraw

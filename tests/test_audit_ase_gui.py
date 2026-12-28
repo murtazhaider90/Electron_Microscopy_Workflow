@@ -1,4 +1,5 @@
 """Window side of the ASE audit: what the user is told, and features of ``ase.gui``."""
+
 import ase.io
 import numpy as np
 import pytest
@@ -8,9 +9,9 @@ from ase.constraints import FixAtoms
 
 pytest.importorskip("PySide6")
 pytest.importorskip("vispy")
-from abtem_ase_workbench.core.specimen_tools import fixed_mask  # noqa: E402
-from abtem_ase_workbench.gui_qt import specimen_dialogs as dialogs  # noqa: E402
-from abtem_ase_workbench.gui_qt.specimen_view import SpecimenView  # noqa: E402
+from abtem_ase_workbench.core.specimen_tools import fixed_mask
+from abtem_ase_workbench.gui_qt import specimen_dialogs as dialogs
+from abtem_ase_workbench.gui_qt.specimen_view import SpecimenView
 
 pytestmark = pytest.mark.gui
 
@@ -27,7 +28,7 @@ def view(qtbot, monkeypatch):
 
 
 def molecule():
-    atoms = Atoms("OCSN", positions=[[0, 0, 0], [1.2, .1, 0], [1.9, 1.4, .3], [3.0, 1.2, 1.5]])
+    atoms = Atoms("OCSN", positions=[[0, 0, 0], [1.2, 0.1, 0], [1.9, 1.4, 0.3], [3.0, 1.2, 1.5]])
     atoms.set_constraint(FixAtoms([1]))
     return atoms
 
@@ -45,7 +46,7 @@ def trajectory(tmp_path):
 
 
 def notice(view):
-    return "" if view.notice.isHidden() else view.notice_label.text()
+    return view.notice_text
 
 
 def test_opening_keeps_constraints_and_results(view, tmp_path):
@@ -62,26 +63,26 @@ def test_opening_keeps_constraints_and_results(view, tmp_path):
 
 def test_frames_can_be_stepped_edited_and_played(view, trajectory, qtbot):
     view.open_path(trajectory)
-    assert not view.frame_bar.isHidden() and view.frame_label.text() == "Frame 4 of 4"  # the last, as in ASE
+    assert not view.frame_bar.isHidden() and view.frame_bar.label.text() == "Frame 4 of 4"  # the last, as in ASE
     view.tilt("left")
     axes, document, scale = view.view_axes(), view.document_id, view.canvas.model.view.scale
     view.model.select([0])
     view.model.move([0, 0, 1])
-    view.previous_frame.click()
+    view.frame_bar.previous.click()
     assert view.frame_index == 2 and "(frame 3 of 4)" in view.source
     span = view.model.structure.get_distance(1, 3)
     assert span == pytest.approx(ase.io.read(trajectory, index=2).get_distance(1, 3))
     assert np.array_equal(view.view_axes(), axes) and view.document_id == document
     assert view.model.view.scale == scale
-    view.next_frame.click()
+    view.frame_bar.next.click()
     assert view.model.structure.get_distance(0, 1) != pytest.approx(molecule().get_distance(0, 1))  # the edit is kept
-    view.play_timer.setInterval(1)
+    view.frame_bar.timer.setInterval(1)
     seen = []
     view.model.observers.append(lambda: seen.append(view.source[-8:]))
-    view.play_button.click()
-    qtbot.waitUntil(lambda: view.frame_index == 3 and not view.play_timer.isActive(), timeout=5000)
-    assert len(set(seen)) == 4 and view.play_button.text() == "Play"
-    view.frame_slider.setValue(1)
+    view.frame_bar.play.click()
+    qtbot.waitUntil(lambda: view.frame_index == 3 and not view.frame_bar.timer.isActive(), timeout=5000)
+    assert len(set(seen)) == 4 and view.frame_bar.play.accessibleName() == "Play"
+    view.frame_bar.slider.setValue(1)
     assert view.frame_index == 1
     view.set_specimen(molecule(), "another")
     assert view.frame_bar.isHidden() and not view.frames
@@ -116,11 +117,15 @@ def test_fix_release_and_selection_actions(view):
 def test_readout_measures_the_selected_atoms(view):
     view.set_specimen(molecule(), "test")
     a = view.model.structure
-    for chosen, value in (([0], "O1 at ("), ([0, 1], f"{a.get_distance(0, 1):.3f} Å"), ([0, 1, 2], "at C2"),
-                          ([0, 1, 2, 3], f"{a.get_dihedral(0, 1, 2, 3):.1f}°")):
+    for chosen, value in (
+        ([0], "O1 at ("),
+        ([0, 1], f"{a.get_distance(0, 1):.3f} Å"),
+        ([0, 1, 2], "at C2"),
+        ([0, 1, 2, 3], f"{a.get_dihedral(0, 1, 2, 3):.1f}°"),
+    ):
         view.model.select(chosen)
-        assert value in view.beam_label.full_text()
-    assert "Dihedral O1–C2–S3–N4" in view.beam_label.full_text()
+        assert value in view.beam_label.text()
+    assert "Dihedral O1–C2–S3–N4" in view.beam_label.text()
 
 
 def test_rotate_dialog_turns_only_the_selection(view, qtbot):
@@ -140,13 +145,15 @@ def test_rotate_dialog_turns_only_the_selection(view, qtbot):
 
 def test_partial_occupancy_and_type_numbers_are_announced(view, tmp_path):
     from test_audit_ase_layer import PARTIAL
+
     path = tmp_path / "alloy.cif"
     path.write_text(PARTIAL + "Fe1 Fe 0 0 0 0.6\nCo1 Co 0 0 0 0.4\nO1 O 0.5 0.5 0.5 1.0\n")
     view.open_path(path)
     assert "shared by Co/Fe" in notice(view)
     path = tmp_path / "types.lammps-data"
-    path.write_text("x\n\n2 atoms\n2 atom types\n0 5 xlo xhi\n0 5 ylo yhi\n0 5 zlo zhi\n\nAtoms # atomic\n\n"
-                    "1 1 0 0 0\n2 2 1 1 1\n")
+    path.write_text(
+        "x\n\n2 atoms\n2 atom types\n0 5 xlo xhi\n0 5 ylo yhi\n0 5 zlo zhi\n\nAtoms # atomic\n\n1 1 0 0 0\n2 2 1 1 1\n"
+    )
     view.open_path(path)
     assert "names no elements" in notice(view)
 
@@ -168,6 +175,7 @@ def test_saving_says_what_the_format_cannot_store(view, tmp_path):
 def test_other_constraints_are_announced_when_a_cut_drops_them(view, qtbot):
     from ase.build import bulk
     from ase.constraints import FixCom
+
     crystal = bulk("NaCl", "rocksalt", 5.64, cubic=True)
     crystal.set_constraint([FixAtoms([0]), FixCom()])
     view.set_specimen(crystal, "test")
@@ -183,13 +191,15 @@ def test_toolbar_still_fits(view):
 
 def test_an_atom_in_front_hides_the_mark_of_a_fixed_atom_behind(view, qtbot):
     """Seen along a column, a mark must not suggest that the top atom is fixed."""
+
     def middle(fixed):
         atoms = Atoms("Au2", positions=[[0, 0, 0], [0, 0, 3]])  # the second is nearer to the observer
         atoms.set_constraint(FixAtoms(fixed))
         view.set_specimen(atoms, "column")
         picture = view.canvas.canvas.render(alpha=False).astype(int)
         h, w = picture.shape[:2]
-        return picture[h // 2 - 3:h // 2 + 3, w // 2 - 3:w // 2 + 3]
+        return picture[h // 2 - 3 : h // 2 + 3, w // 2 - 3 : w // 2 + 3]
+
     plain = middle([])
     assert np.abs(middle([0]) - plain).max() <= 2
     assert np.abs(middle([1]) - plain).max() > 60

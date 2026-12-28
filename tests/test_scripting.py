@@ -1,28 +1,36 @@
 """Scripts run only on request, in their own process, with native ASE and abTEM."""
+
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
-from ase.build import bulk
-from ase.io import write
 import numpy as np
 import pytest
+from ase.build import bulk
+from ase.io import write
+from test_core import TILT, particle
 
 from abtem_ase_workbench.application.project_store import ProjectState, load_project, load_request, save_project
 from abtem_ase_workbench.core import NumericalSettings, SimulationRequest, SpecimenSnapshot
 from abtem_ase_workbench.core.api import run_simulation, validate_request
 from abtem_ase_workbench.scripting import returned_files, run_script
-from test_core import TILT, particle
 
 ROOT = Path(__file__).parents[1]
 EXAMPLES = sorted((ROOT / "examples" / "scripts").glob("*.py"))
 
 
 def emw(*args, **env):
-    return subprocess.run([sys.executable, "-m", "emworkbench.desktop", *map(str, args)], capture_output=True,
-                          text=True, encoding="utf-8", cwd=ROOT, timeout=600, env={**os.environ, **env, "PYTHONIOENCODING": "utf-8"})
+    return subprocess.run(
+        [sys.executable, "-m", "emworkbench.desktop", *map(str, args)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=ROOT,
+        timeout=600,
+        env={**os.environ, **env, "PYTHONIOENCODING": "utf-8"},
+    )
 
 
 def setup(grid=64, **changes):
@@ -38,9 +46,12 @@ def test_example_scripts_work(script, tmp_path, monkeypatch):
     write(folder / "two.cif", bulk("Si", cubic=True))  # cannot be tilted like this: must be reported, not fatal
     monkeypatch.setenv("EMW_BATCH", str(folder))
     run_script(script, setup(), tmp_path / "out")
-    results = [r for file in returned_files(tmp_path / "out") if file.suffix == ".emw" for r in load_project(file).results]
+    results = [
+        r for file in returned_files(tmp_path / "out") if file.suffix == ".emw" for r in load_project(file).results
+    ]
     if script.stem == "large_4dstem_to_disk":
         import abtem
+
         data = abtem.from_zarr(str(tmp_path / "out" / "scan.zarr")).compute()
         assert np.allclose(data.array.sum(axis=(-2, -1)), 1, atol=0.05)
     else:
@@ -52,16 +63,20 @@ def test_example_scripts_work(script, tmp_path, monkeypatch):
 def test_native_objects_give_the_same_image_as_the_window(tmp_path):
     """The script route and the window's route agree, including the focus reference."""
     from dataclasses import replace
+
     request = setup(96)
     request = request.with_changes(microscope=replace(request.microscope, voltage_kv=200, defocus_angstrom=50.0))
     script = tmp_path / "a.py"
-    script.write_text("""
+    script.write_text(
+        """
 import abtem
 run = workbench.native(request)
 wave = run.wave.multislice(run.potential)
 extra = run.preparation["specimen_centre_to_exit_face_angstrom"]
 workbench.show("image", wave.apply_ctf(abtem.CTF(energy=200e3, defocus=50 + extra)).intensity())
-""", encoding="utf-8")
+""",
+        encoding="utf-8",
+    )
     run_script(script, request, tmp_path / "out")
     scripted = load_project(tmp_path / "out" / "result-0001.emw").results[0]
     direct = run_simulation(request)
@@ -72,7 +87,9 @@ workbench.show("image", wave.apply_ctf(abtem.CTF(energy=200e3, defocus=50 + extr
 def test_command_line_script(tmp_path):
     specimen, script = tmp_path / "my specimen.extxyz", tmp_path / "my script.py"
     write(specimen, particle())
-    script.write_text("import numpy as np\nprint(len(atoms), 'Å')\nworkbench.show('a', np.eye(4), spacing=1)\n", encoding="utf-8")
+    script.write_text(
+        "import numpy as np\nprint(len(atoms), 'Å')\nworkbench.show('a', np.eye(4), spacing=1)\n", encoding="utf-8"
+    )
     done = emw("--script", script, specimen, "--output", tmp_path / "out")
     assert done.returncode == 0, done.stderr
     assert f"{len(particle())} Å" in done.stdout
@@ -109,9 +126,11 @@ def test_opening_files_never_runs_code(tmp_path):
 
 def test_show_checks_its_input(tmp_path):
     script = tmp_path / "s.py"
-    for code in ("workbench.show('a', __import__('numpy').ones((2, 2, 2)), spacing=1)",
-                 "workbench.show('a', __import__('numpy').ones((2, 2)))",
-                 "workbench.show('a', 1j * __import__('numpy').ones((2, 2)), spacing=1)"):
+    for code in (
+        "workbench.show('a', __import__('numpy').ones((2, 2, 2)), spacing=1)",
+        "workbench.show('a', __import__('numpy').ones((2, 2)))",
+        "workbench.show('a', 1j * __import__('numpy').ones((2, 2)), spacing=1)",
+    ):
         script.write_text(code)
         with pytest.raises(ValueError):
             run_script(script, setup(), tmp_path / "out")

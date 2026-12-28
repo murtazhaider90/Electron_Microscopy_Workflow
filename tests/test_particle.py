@@ -1,4 +1,5 @@
 """Any displayed particle can be simulated at any displayed angle, unchanged."""
+
 import numpy as np
 import pytest
 from ase import Atoms
@@ -86,8 +87,12 @@ def test_particle_survives_common_file_formats(tmp_path, suffix):
 
 
 def test_crystals_and_layers_are_not_mistaken_for_particles():
-    graphite = Atoms("C4", scaled_positions=[(0, 0, .25), (0, 0, .75), (1/3, 2/3, .25), (2/3, 1/3, .75)],
-                     cell=[2.46, 2.46, 6.71, 90, 90, 120], pbc=True)
+    graphite = Atoms(
+        "C4",
+        scaled_positions=[(0, 0, 0.25), (0, 0, 0.75), (1 / 3, 2 / 3, 0.25), (2 / 3, 1 / 3, 0.75)],
+        cell=[2.46, 2.46, 6.71, 90, 90, 120],
+        pbc=True,
+    )
     sheet = mx2("MoS2", size=(3, 3, 1), vacuum=8)
     sheet.pbc = True
     for atoms in (bulk("Si", cubic=True), bulk("Ti"), graphite, graphite.repeat((2, 2, 3)), sheet):
@@ -119,29 +124,40 @@ def test_storage_does_not_change_the_image(axes):
         ready, _ = as_viewed(PARTICLES[name](), axes)
         ready.set_cell(np.eye(3) * 32.0)  # equal pixel size, so images can be compared
         image, meta = backend.simulate_tem_from_atoms(
-            ready, view_axes=axes, voltage=200e3, defocus=50, defocus_reference="specimen_centre",
-            astigmatism=0, coma=0, dose=1e12, wave_resolution=160, image_size=160)
+            ready,
+            view_axes=axes,
+            voltage=200e3,
+            defocus=50,
+            defocus_reference="specimen_centre",
+            astigmatism=0,
+            coma=0,
+            dose=1e12,
+            wave_resolution=160,
+            image_size=160,
+        )
         assert meta["preparation"]["specimen_type"] == "finite"
         images.append(image)
     for image in images[1:]:
         np.testing.assert_allclose(image, images[0], atol=0.02)
 
 
-@pytest.mark.parametrize("change", [lambda a: a.positions.__setitem__((0, 0), np.nan),
-                                    lambda a: a.__delitem__(slice(None))])
+@pytest.mark.parametrize(
+    "change", [lambda a: a.positions.__setitem__((0, 0), np.nan), lambda a: a.__delitem__(slice(None))]
+)
 def test_impossible_input_is_explained(change):
     atoms = grain()
     change(atoms)
-    with pytest.raises(ValueError, match="atoms|positions"):
+    with pytest.raises(ValueError, match=r"atoms|positions"):
         as_viewed(atoms, np.eye(3))
 
 
-@pytest.mark.parametrize("turn", [
-    lambda a: backend.apply_view_rotation(a, VIEWS[2]),
-    lambda a: backend.apply_xyz_rotation(a, 31, -17, 63)])
+@pytest.mark.parametrize(
+    "turn", [lambda a: backend.apply_view_rotation(a, VIEWS[2]), lambda a: backend.apply_xyz_rotation(a, 31, -17, 63)]
+)
 def test_fixed_atoms_turn_with_the_rest(turn):
     """Relaxed structures often carry FixAtoms; it used to hold atoms in place."""
     from ase.constraints import FixAtoms
+
     free = boxed(10, False)
     fixed = free.copy()
     fixed.set_constraint(FixAtoms(indices=range(len(free) // 2)))

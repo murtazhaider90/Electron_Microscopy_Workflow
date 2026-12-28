@@ -1,0 +1,43 @@
+{
+ "python": "3.12.3",
+ "processor": "x86_64",
+ "cores": 2,
+ "cases": {
+  "import of the core, without engines": {
+   "seconds": 0.012551822001114488,
+   "peak_mb": 79.00390625
+  },
+  "window ready": {
+   "seconds": 0.7949118150008871,
+   "peak_mb": 302.16015625
+  },
+  "show 50 000 atoms": {
+   "seconds": 0.6467316490015946,
+   "peak_mb": 381.5546875
+  },
+  "turn 50 000 atoms, one frame": {
+   "seconds": 0.48881585350009116,
+   "peak_mb": 388.4765625
+  },
+  "check a request": {
+   "seconds": 0.00013852583997504554,
+   "peak_mb": 80.41015625
+  },
+  "TEM image, 43 \u00c5 silicon, 512 points": {
+   "seconds": 2.14166191699951,
+   "peak_mb": 361.14453125
+  },
+  "STEM, one cell, 256 points": {
+   "seconds": 15.709309309000673,
+   "peak_mb": 457.4375
+  },
+  "save a 100 MB project": {
+   "seconds": 0.06586526099999901,
+   "peak_mb": 196.17578125
+  },
+  "open a 100 MB project": {
+   "seconds": 0.08217857199997525,
+   "peak_mb": 297.12890625
+  }
+ }
+}
